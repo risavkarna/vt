@@ -6,8 +6,20 @@ are MACER records and its behaviour is MAVEN; every step that depends on an abse
 seal, and nothing stored is ever overwritten or deleted.
 
 For now vt lives in `cosys-work/tda` at `apps/vt/` (Risav, 2026-12-10), until it has a repository of its
-own; `git subtree split --prefix apps/vt` then gives that repository its history. It is not a tda
-workspace yet: it gets a `package.json` with its first code.
+own; `git subtree split --prefix apps/vt` then gives that repository its history. It is the tda
+workspace `vt`, and depends on `@cosys/meta` and `@cosys/crypto` by name.
+
+## Running it
+
+- `npm run vt:test` from the repository root: typecheck and every test, including the laws, the
+  ratchet and the differential runner against upstream's recorded answers. It runs in `verify`.
+- `npm run relay -w vt -- --key-file <path>` starts vt's loopback relay; put the
+  `RELAY_MULTIADDR=` line it prints in a 0600 `relay.env`.
+- `npm run vt -w vt -- <role> start --state <run>/<party>/<label> --relay <relay.env> --party <party>`
+  starts a daemon, with its state outside this repository; `npm run vt -w vt -- <role> <verb> --peer <dir>`
+  calls it.
+- `npm run diff:live -w vt` runs upstream live beside vt, with `VT_UPSTREAM` naming a built clone
+  (`docs/baseline.md` says how to build one); `npm run diff:record -w vt` records its answers again.
 
 Start with `docs/adr/0000-what-vt-is.md`, then `docs/adr/0009-bisimulation.md` and `docs/plan.md`.
 
@@ -21,3 +33,4 @@ Start with `docs/adr/0000-what-vt-is.md`, then `docs/adr/0009-bisimulation.md` a
 | `docs/spec/time-based-vote.md` | The vote: private drafts, a witnessed close, cast together |
 | `docs/spec/lean/VoteTime.lean` | Lean statements of the time laws, to prove |
 | `docs/handoff.md` | The brief for the session that starts the build |
+| `docs/baseline.md` | Upstream's baseline and what vt carries so far (plan 0.1) |

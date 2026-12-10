@@ -10,17 +10,26 @@ so the meeting plans from results. The order after that follows the election's o
 
 ## Track 0: the harness
 
-- [ ] **0.1 Upstream baseline.** Clone `gotchoices/votetorrent` at `a8b3835` outside this repo, build
+- [x] **0.1 Upstream baseline.** Clone `gotchoices/votetorrent` at `a8b3835` outside this repo, build
       `vote-core`, `vote-engine`, `workflows` and `vote-cli` in that order, and run one loopback
       rehearsal (`vt run election`). Record what passes. Never commit upstream code here.
-- [ ] **0.2 The law kit.** Depend on the workspace package `@cosys/meta` and add `forAll` laws to the test run.
-- [ ] **0.3 The differential runner.** Drive a seeded script of verb calls through upstream `vt` and
+      *(2026-12-10: all four build, `vt selfcheck` passes 8 of 8, and the rehearsal ends
+      `SUMMARY PASS`, 157 checks in 24 minutes; recorded in `docs/baseline.md`.)*
+- [x] **0.2 The law kit.** Depend on the workspace package `@cosys/meta` and add `forAll` laws to the test run.
+      *(2026-12-10: `vt` is a workspace on `@cosys/meta` and `@cosys/crypto`; `keeps(id, ...)` in
+      `test/support/law.ts` names a law's test, and `npm run vt:test` runs in `verify`.)*
+- [x] **0.3 The differential runner.** Drive a seeded script of verb calls through upstream `vt` and
       CoSys `vt`, normalise answers (ADR-0009) and compare after every call. Starts with the read verbs
       `verbs`, `readback`, `stop`. *C3.*
-- [ ] **0.4 The ratchet test.** Fails if a law marked kept has no passing test, if the "not yet" list
-      grows, or if a verb marked `bisimilar` stops passing.
-- [ ] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
-      agent, two TSA doubles (one late, one silent).
+      *(2026-12-10: four seeded scripts pass live against upstream and replay from
+      `test/upstream/read-verbs.json` in every test run; the doors law passes 300 runs on seed 1.
+      `readback` and `stop` are `bisimilar` for all three roles; C3 is off the not-yet list.)*
+- [x] **0.4 The ratchet test.** Fails if a law marked kept has no passing test, if the "not yet" list
+      grows, or if a verb marked `bisimilar` stops passing. *(2026-12-10: `test/ratchet.test.ts`,
+      against the list in `docs/spec/laws.md` and the statuses in `docs/spec/verbs.md`.)*
+- [x] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
+      agent, two TSA doubles (one late, one silent). *(2026-12-10: `test/support/personas.ts`. The
+      doubles sit behind the one `Tsa` interface in `src/time/tsa.ts`, since ADR-0003 is still open.)*
 
 ## Track 1: records and the store
 
