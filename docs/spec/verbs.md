@@ -113,8 +113,8 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `owner-setup` | Set up the network owner | 1 network and officers | todo |
 | officer | `authority-id` | Read the authority id | 1 network and officers | todo |
 | officer | `registrations` | Read the registration queue | 3 registration | todo |
-| officer | `readback` | Read peer readiness and memory use | 1 network and officers | built |
-| officer | `stop` | Stop this peer daemon | 1 network and officers | built |
+| officer | `readback` | Read peer readiness and memory use | 1 network and officers | bisimilar |
+| officer | `stop` | Stop this peer daemon | 1 network and officers | bisimilar |
 | keyholder | `join` | Join the officer's network | 4 keys | todo |
 | keyholder | `accept` | Accept the seat invitation | 4 keys | todo |
 | keyholder | `dkg` | Drive the distributed key generation | 4 keys | todo |
@@ -123,8 +123,8 @@ daemon serves it, and the runner compares it from the first build.
 | keyholder | `dkg-status` | Read the DKG phase, this seat's state and overdue keyholders | 4 keys | todo |
 | keyholder | `results` | Read results for peer agreement | 6 results | todo |
 | keyholder | `capability` | Read the shared voter-invite capability | 4 keys | todo |
-| keyholder | `readback` | Read peer readiness and memory use | 4 keys | built |
-| keyholder | `stop` | Stop this peer daemon | 4 keys | built |
+| keyholder | `readback` | Read peer readiness and memory use | 4 keys | bisimilar |
+| keyholder | `stop` | Stop this peer daemon | 4 keys | bisimilar |
 | voter | `join` | Join with the code | 3 registration | todo |
 | voter | `register` | Register the device | 3 registration | todo |
 | voter | `stage-association` | Stage the association request | 3 registration | todo |
@@ -145,5 +145,5 @@ daemon serves it, and the runner compares it from the first build.
 | voter | `timeline` | Read the derived election timeline | 3 registration | todo |
 | voter | `keyholders` | Read the election's keyholders and released key count | 3 registration | todo |
 | voter | `forget-networks` | Clear this peer's recent-networks list | 3 registration | todo |
-| voter | `readback` | Read peer readiness and memory use | 3 registration | built |
-| voter | `stop` | Stop this peer daemon | 3 registration | built |
+| voter | `readback` | Read peer readiness and memory use | 3 registration | bisimilar |
+| voter | `stop` | Stop this peer daemon | 3 registration | bisimilar |
