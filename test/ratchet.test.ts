@@ -4,11 +4,13 @@
  * - The laws in the `ratchet` block of `docs/spec/laws.md` are the ones vt does not keep yet.
  *   Every other law has a test that keeps it (`keeps('<id>', ...)`), and that test runs in this
  *   same run, so a kept law with a failing test fails the run.
- * - A law on the list whose test already passes comes off it: the list only shrinks.
- * - The list never grows beside the one on `origin/main`.
+ * - A law on the list whose test already passes comes off it.
+ * - A law kept on the base (`origin/main`, or `VT_RATCHET_BASE` for a stacked branch) never goes
+ *   back on the list. A law new to the catalogue joins it, unkept, until its test passes: a flaw
+ *   found while formalising is fixed with a new law, never by weakening an old one (ADR-0000).
  * - Each role serves exactly the built rows of `docs/spec/verbs.md`, a `bisimilar` row has an
  *   answer in the recorded upstream transcript that vt is compared with, and a row that was
- *   `bisimilar` on `origin/main` stays so.
+ *   `bisimilar` on the base stays so.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -44,10 +46,12 @@ const tested = new Set(
   ),
 );
 
-/** A spec file as `origin/main` has it, or `null` where git or the branch is not at hand. */
+const BASE = process.env.VT_RATCHET_BASE ?? 'origin/main';
+
+/** A spec file as the base has it, or `null` where git or the base is not at hand. */
 function onMain(name: string): string | null {
   try {
-    return execFileSync('git', ['show', `origin/main:apps/vt/docs/spec/${name}`], {
+    return execFileSync('git', ['show', `${BASE}:apps/vt/docs/spec/${name}`], {
       cwd: HERE,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -80,10 +84,12 @@ describe('ratchet: laws', () => {
     expect(pending.filter((id) => tested.has(id))).toEqual([]);
   });
 
-  test('the not-yet list never grows', () => {
+  test('a law kept on the base never goes back on the list; a new law may join it', () => {
     const main = onMain('laws.md');
-    const before = main && main.includes('```ratchet') ? notYet(main) : lawIds(main ?? undefined);
-    expect(pending.filter((id) => !before.includes(id))).toEqual([]);
+    // Without the base at hand, every law in today's catalogue counts as known and listed.
+    const known = lawIds(main ?? undefined);
+    const before = main && main.includes('```ratchet') ? notYet(main) : known;
+    expect(pending.filter((id) => known.includes(id) && !before.includes(id))).toEqual([]);
   });
 });
 

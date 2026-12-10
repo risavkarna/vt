@@ -2,6 +2,8 @@
 
 Where CoSys `vt` (C) fixes or improves VoteTorrent's core specs, so it may differ from upstream `vt`
 (U). The bisimulation (ADR-0009) holds modulo exactly these rows. Upstream commit: `a8b3835`.
+No row may weaken the voting intent, I1 to I15 in ADR-0000 (amendment of 2026-12-10); each row's
+ADR says which intent rows it touches.
 
 | # | Deviation | Kind | ADR | Verbs touched | The checker compares instead |
 | --- | --- | --- | --- | --- | --- |

@@ -42,7 +42,8 @@ so the meeting plans from results. The order after that follows the election's o
 - [ ] **1.4 Translation.** T from upstream rows to vt records for every concept the read verbs show,
       with naturality laws. *A2, G1, G3.*
 - [ ] **1.5 Signing.** Domain-separated signatures over deterministic CBOR; reserved operations refused
-      for agent keys. *A1, A3, H1.*
+      for agent keys. *A1, A3, H1.* Propose the law for intent I4 here: no verb, line or record
+      carries a private key (ADR-0000, amendment of 2026-12-10).
 
 ## Track 2: network, officers and elections (verbs in `verbs.md` tracks 1 and 2)
 
@@ -53,7 +54,7 @@ so the meeting plans from results. The order after that follows the election's o
 ## Track 3: registration (verbs track 3)
 
 - [ ] **3.1 to 3.5** Registration requests, decisions as records (`p→a`, `p→r`), associations
-      (`p→c→a`, `p→c→r`), registrant lifecycle, disclosure and attestation policies. *B4, C1.*
+      (`p→c→a`, `p→c→r`), registrant lifecycle, disclosure and attestation policies. *B4, C1, A5.*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*
@@ -67,13 +68,13 @@ so the meeting plans from results. The order after that follows the election's o
 
 - [ ] **5.1 Private drafts with strike-outs.** *T2, T9.*
 - [ ] **5.2 The witnessed close.** *T3, T5, T6.*
-- [ ] **5.3 The final vote and the common casting period; pools form only then.** *T8, E3, B5.*
+- [ ] **5.3 The final vote and the common casting period; pools form only then.** *T8, E3, B5, H6.*
 - [ ] **5.4 The anchor.** *T8.*
 
 ## Track 6: results (verbs track 6)
 
-- [ ] **6.1 Polls closed seal; key release waits for it.** *E4, F6.*
-- [ ] **6.2 Tally, result seal, certification.** *E5, F5.*
+- [ ] **6.1 Polls closed seal; key release waits for it.** *E4, F6, F8.*
+- [ ] **6.2 Tally, result seal, certification, validation records.** *E5, F5, F9, E8.*
 
 ## Proofs, alongside every track
 
