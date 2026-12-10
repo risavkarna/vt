@@ -2,7 +2,9 @@
 
 CoSys's implementation of VoteTorrent's workflows as a headless command line, bisimilar to upstream
 VoteTorrent's `vt` and following its core specs, except where it fixes or improves them. Its records
-are MACER records and its behaviour is MAVEN; every step that depends on an absence waits for a named
+are MACER records and its behaviour is MAVEN. Storage and transport are boxes: CoSys's stack by
+default (SQLite, DataFusion, CouchDB on k3s for mailboxes, iroh), with a bridge to Sereus,
+Optimystic, Quereus and FRET, the two bisimilar; every step that depends on an absence waits for a named
 seal, and nothing stored is ever overwritten or deleted.
 
 For now vt lives in `cosys-work/tda` at `apps/vt/` (Risav, 2026-12-10), until it has a repository of its

@@ -7,8 +7,11 @@ or improving them."
 ## Decision
 
 1. **vt is CoSys's own implementation of VoteTorrent's workflows**, as a headless command line with
-   officer, keyholder and voter roles. It is a new codebase, not a fork. It uses no GotChoices code
-   (Sereus, Quereus, Optimystic, Fret).
+   officer, keyholder and voter roles. It is a new codebase, not a fork. It uses no GotChoices code,
+   except in its bridge boxes (ADR-0010, amended 2026-12-10).
+   *(2026-12-10, Risav: storage and transport are boxes. CoSys's stack is the default (SQLite,
+   DataFusion, CouchDB on k3s for mailboxes, iroh), with a bridge to Sereus, Optimystic, Quereus and
+   FRET, and the two stacks bisimilar. ADR-0010.)*
 2. **It is bisimilar to upstream `vt`** (`gotchoices/votetorrent`, `packages/vote-cli`, at
    `feat/VoterConnectNetwork` `a8b3835`): for every verb in `docs/spec/verbs.md`, the same seeded
    script through both gives related answers, and their views agree through a translation of records.
@@ -25,10 +28,9 @@ or improving them."
 
 ## Founder calls left open
 
-- **V1. Transport.** CoSys's peer stack (iroh, as in tda ADR-15 and ADR-37), or an in-process
-  transport only until the laws hold. Recommended: in-process first; the bisimulation and the laws do
-  not need a network, and the transport is a handler swap later (a natural transformation that keeps
-  every view, tda ADR-41 §5).
+- **V1. Transport.** Settled 2026-12-10 by Risav: iroh with CouchDB mailboxes by default, the
+  GotChoices courier through the bridge (ADR-0010). An in-process courier stays as the test double
+  every courier box is checked against.
 - **V2. How vt takes `@cosys/meta`.** Settled while vt lives in tda (`apps/vt/`, Risav, 2026-12-10):
   a workspace dependency by name. If vt moves to its own repository, a vendored copy under
   `vendor/meta` with its commit noted, until the package is published.
