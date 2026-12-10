@@ -1,0 +1,85 @@
+/**
+ * ADR-0009's normalisation: removes what neither side chooses, so two answers compare by meaning.
+ *
+ * - Random ids (peer ids, network hashes, owner-set hashes) become `#1`, `#2`, ... in the order
+ *   each side first shows them, so the same script must show them in the same order.
+ * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`) and host measures (`rssMb`,
+ *   `heapUsedMb`) keep only their kind.
+ * - `verbs` lists keep the built verbs only: a `todo` verb is compared once it is built.
+ * - Deviation X8: `circuitAddrs` compares as "one or more" (upstream shows one address per relay
+ *   transport, vt one).
+ * - A usage text is presentation: it compares as `<usage>`.
+ *
+ * @module
+ */
+
+import type { Role } from '../../src/ctl/protocol';
+
+export interface Outcome {
+  readonly exit: number;
+  readonly out: readonly unknown[];
+  readonly err: readonly unknown[];
+}
+
+export class Ids {
+  private readonly seen = new Map<string, string>();
+  name(raw: string): string {
+    let n = this.seen.get(raw);
+    if (!n) this.seen.set(raw, (n = `#${this.seen.size + 1}`));
+    return n;
+  }
+}
+
+const EMPTY_OWNER_SET = 'e3b0c442:0';
+const TIMES = new Set(['ms', 'uptimeMs', 'readyMs', 'relayReadyMs']);
+const MEASURES = new Set(['rssMb', 'heapUsedMb']);
+const IDS = new Set(['peerId8', 'recent0']);
+
+export function normaliseValue(
+  v: unknown,
+  ids: Ids,
+  built: (role: Role) => readonly string[],
+): unknown {
+  if (Array.isArray(v)) return v.map((x) => normaliseValue(x, ids, built));
+  if (typeof v !== 'object' || v === null) return v;
+  const o = v as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(o)) {
+    if (TIMES.has(k) && typeof x === 'number') out[k] = '<time>';
+    else if (MEASURES.has(k) && typeof x === 'number') out[k] = '<measure>';
+    else if (IDS.has(k) && typeof x === 'string') out[k] = ids.name(x);
+    else if (k === 'ownerSetTag' && typeof x === 'string' && x !== EMPTY_OWNER_SET) {
+      const [hash, count] = x.split(':');
+      out[k] = `${ids.name(hash ?? '')}:${count ?? ''}`;
+    } else if (k === 'circuitAddrs' && typeof x === 'number') out[k] = x >= 1 ? '1+' : 0;
+    else out[k] = normaliseValue(x, ids, built);
+  }
+  if (typeof o['role'] === 'string' && Array.isArray(o['verbs'])) {
+    const keep = new Set(built(o['role'] as Role));
+    out['verbs'] = (o['verbs'] as unknown[]).filter((x) => typeof x === 'string' && keep.has(x));
+  }
+  return out;
+}
+
+/** One printed line: JSON is normalised as a value, a daemon line field by field, a usage text as `<usage>`. */
+export function normaliseLine(
+  line: string,
+  ids: Ids,
+  built: (role: Role) => readonly string[],
+): unknown {
+  if (line.startsWith('usage:')) return '<usage>';
+  if (line.startsWith('{')) {
+    try {
+      return normaliseValue(JSON.parse(line), ids, built);
+    } catch {
+      return line;
+    }
+  }
+  return line.replace(/\b(readyMs|relayReadyMs|ms)=\d+/g, '$1=<time>');
+}
+
+/** Splits printed text into lines, keeping a multi-line usage block as one line. */
+export function lines(text: string): string[] {
+  if (text.startsWith('usage:')) return [text.split('\n')[0] ?? ''];
+  return text.split('\n').filter((l) => l !== '');
+}

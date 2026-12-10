@@ -6,6 +6,13 @@ name, arguments and observable result, except where a deviation in `deviations.m
 *Status* starts at `todo` for every row; the differential checker moves a row to `bisimilar` once
 the same seeded script gives related results through both.
 
+The statuses: `todo` (not served by vt), `built` (served, not yet compared), `bisimilar` (served
+and compared with upstream's recorded answers on every pre-push run), `deviation` (served, and
+compared as a row of `deviations.md` says). vt serves exactly the rows that are not `todo`, and
+`test/ratchet.test.ts` checks that, that a `bisimilar` row has upstream answers to compare with,
+and that no row goes back from `bisimilar`. The built-in `verbs` listing is not a row: every
+daemon serves it, and the runner compares it from the first build.
+
 | Role | Verb | Upstream meaning | Track | Status |
 | --- | --- | --- | --- | --- |
 | officer | `found` | Found the network | 1 network and officers | todo |
@@ -106,8 +113,8 @@ the same seeded script gives related results through both.
 | officer | `owner-setup` | Set up the network owner | 1 network and officers | todo |
 | officer | `authority-id` | Read the authority id | 1 network and officers | todo |
 | officer | `registrations` | Read the registration queue | 3 registration | todo |
-| officer | `readback` | Read peer readiness and memory use | 1 network and officers | todo |
-| officer | `stop` | Stop this peer daemon | 1 network and officers | todo |
+| officer | `readback` | Read peer readiness and memory use | 1 network and officers | built |
+| officer | `stop` | Stop this peer daemon | 1 network and officers | built |
 | keyholder | `join` | Join the officer's network | 4 keys | todo |
 | keyholder | `accept` | Accept the seat invitation | 4 keys | todo |
 | keyholder | `dkg` | Drive the distributed key generation | 4 keys | todo |
@@ -116,8 +123,8 @@ the same seeded script gives related results through both.
 | keyholder | `dkg-status` | Read the DKG phase, this seat's state and overdue keyholders | 4 keys | todo |
 | keyholder | `results` | Read results for peer agreement | 6 results | todo |
 | keyholder | `capability` | Read the shared voter-invite capability | 4 keys | todo |
-| keyholder | `readback` | Read peer readiness and memory use | 4 keys | todo |
-| keyholder | `stop` | Stop this peer daemon | 4 keys | todo |
+| keyholder | `readback` | Read peer readiness and memory use | 4 keys | built |
+| keyholder | `stop` | Stop this peer daemon | 4 keys | built |
 | voter | `join` | Join with the code | 3 registration | todo |
 | voter | `register` | Register the device | 3 registration | todo |
 | voter | `stage-association` | Stage the association request | 3 registration | todo |
@@ -138,5 +145,5 @@ the same seeded script gives related results through both.
 | voter | `timeline` | Read the derived election timeline | 3 registration | todo |
 | voter | `keyholders` | Read the election's keyholders and released key count | 3 registration | todo |
 | voter | `forget-networks` | Clear this peer's recent-networks list | 3 registration | todo |
-| voter | `readback` | Read peer readiness and memory use | 3 registration | todo |
-| voter | `stop` | Stop this peer daemon | 3 registration | todo |
+| voter | `readback` | Read peer readiness and memory use | 3 registration | built |
+| voter | `stop` | Stop this peer daemon | 3 registration | built |
