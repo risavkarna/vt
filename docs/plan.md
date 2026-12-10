@@ -26,7 +26,7 @@ so the meeting plans from results. The order after that follows the election's o
 
 ## Track 1: records and the store
 
-- [ ] **1.1 Concepts.** Declare vt's concepts with metatype and archetype in a `Registry`; closed
+- [ ] **1.1 Concepts.** Read upstream's schema (tda `upstream/gotchoices/votetorrent/`) and declare vt's concepts with metatype and archetype in a `Registry`; closed
       admits at every door. *H3.*
 - [ ] **1.2 Pen-only store.** `PenLog` over a store that offers no overwrite or delete; `penGuard` on
       any SQL. *A4, T1.*

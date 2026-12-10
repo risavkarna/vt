@@ -22,6 +22,9 @@ pre-push checks apply.
 registration schema split, waits for upstream). If Risav has not decided them, take the
 recommended option and say so in the PR.
 
+**Upstream's schema** is in tda at `upstream/gotchoices/votetorrent/`: the `.qsql` files only, at
+`a8b3835`, never edited. Read it there; clone upstream only for the differential runner.
+
 **Upstream is read only.** Clone it outside this repository at the pinned commit for the
 differential runner. Never copy its source here and never open PRs or issues on gotchoices.
 GotChoices packages (Sereus, Quereus, Optimystic, FRET) are imported only by the bridge boxes'
