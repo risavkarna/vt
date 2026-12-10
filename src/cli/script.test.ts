@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { key, sharedRegistry, VOTE_BLOCK } from '../concepts';
+import { SqliteStorageBox } from '../boxes/sqlite';
 import { World } from '../world';
 import { run, type Outcome, type Script } from './script';
 
@@ -46,5 +47,13 @@ describe('scenarios/full-election.json', () => {
       expect(await w.party(p.name).store.quarantined()).toEqual([]);
     }
     expect(out.filter((o) => 'refused' in o)).toHaveLength(2);
+  });
+});
+
+describe('the stores do not change what the verbs answer (K1, ADR-0010 §4)', () => {
+  it('the scenario answers the same over SQLite boxes as over in-process ones', async () => {
+    const memory = await run(script);
+    const sqlite = await run(script, new World(script.parties, (a) => new SqliteStorageBox(a)));
+    expect(sqlite).toEqual(memory);
   });
 });

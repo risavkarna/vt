@@ -31,6 +31,13 @@ stack's own commit or acknowledgement is never read as a seal.
 These are the stacks tda already runs (tda ADR-15 for iroh and the CouchDB mailbox). vt adds no host
 of its own.
 
+*Added 2026-12-10 (plan 7.1):* the SQLite box runs on Node through **`better-sqlite3` 13**, the
+driver tda's `@tapp/data` tests and `@tapp/patient-cli` already use, so vt adds no package to the
+tree. Its triggers abort UPDATE and DELETE on both tables, with `recursive_triggers` on: without it,
+SQLite's INSERT OR REPLACE removes a held row without firing a delete trigger, which the box's tests
+caught. Rejected: Node's built-in `node:sqlite`, which needs no package but is still marked
+experimental in Node 22 and would be a second driver beside the one tda tests against.
+
 ### §3. A bridge to the GotChoices stack
 
 Two more boxes implement the same interfaces over upstream's stack:

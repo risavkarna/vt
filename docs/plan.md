@@ -92,6 +92,11 @@ so the meeting plans from results. The order after that follows the election's o
 
 - [ ] **7.1 CoSys storage box.** SQLite append-only tables behind `penGuard`; DataFusion for views.
       Passes the storage conformance suite. *A4, K3.*
+      *(2026-12-10, SQLite half: `src/boxes/sqlite.ts` passes the storage conformance laws; triggers
+      refuse UPDATE, DELETE, INSERT OR REPLACE and upserts in the database itself; a store reopened
+      from its file keeps what it held; the full election scenario answers the same over SQLite boxes
+      as over in-process ones; `vt run <script> --store <dir>` keeps one file per party. DataFusion
+      views are open.)*
 - [ ] **7.2 CoSys courier box.** iroh direct; CouchDB on k3s for mailboxes (deposit, collect, deleted
       on collection). Passes the courier conformance suite. *K2.*
 - [ ] **7.3 Bridge storage box.** Quereus and Optimystic in a Sereus strand, behind vt's write fence.

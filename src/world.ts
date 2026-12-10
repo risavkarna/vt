@@ -13,7 +13,7 @@ import type { PenLog, Rec } from '@cosys/meta';
 
 import type { CourierBox } from './boxes/courier';
 import { MemoryNetwork, MemoryStorageBox } from './boxes/memory';
-import type { StorageBox } from './boxes/storage';
+import type { Arrival, StorageBox } from './boxes/storage';
 import { sharedRegistry } from './concepts';
 import type { ElectionBody } from './election/election';
 import type { FinalBody } from './election/vote';
@@ -37,13 +37,17 @@ export class World {
   /** The world's time: the stamp the next record gets unless a step names one. */
   now = 0;
 
-  constructor(parties: readonly { readonly name: string; readonly role: Role }[]) {
+  /** `storage` makes each party's store; the in-process box unless a test or `--store` names another. */
+  constructor(
+    parties: readonly { readonly name: string; readonly role: Role }[],
+    storage: (arrival: Arrival, party: string) => StorageBox = (a) => new MemoryStorageBox(a),
+  ) {
     const reg = sharedRegistry();
     for (const p of parties) {
       if (this.parties.has(p.name)) throw new Error(`party ${p.name} named twice`);
       this.parties.set(p.name, {
         ...p,
-        store: new MemoryStorageBox((r) => reg.refusal(r)),
+        store: storage((r) => reg.refusal(r), p.name),
         courier: this.net.courier(p.name),
       });
     }

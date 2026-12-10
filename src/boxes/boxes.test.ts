@@ -1,9 +1,14 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { LawFailure, PenLog, type Rec } from '@cosys/meta';
 
 import { courierConformance, storageConformance } from './conformance';
 import { MemoryNetwork, MemoryStorageBox } from './memory';
+import { SqliteStorageBox } from './sqlite';
 import type { Arrival, StorageBox } from './storage';
 
 describe('in-process boxes pass the conformance laws (ADR-0010 §4)', () => {
@@ -82,5 +87,67 @@ describe('the mailbox', () => {
     net.setOnline('voter-a', true);
     expect((await b.collect()).map((x) => x.id)).toEqual(['x']);
     expect(net.waiting('voter-a')).toBe(0);
+  });
+});
+
+describe('the SQLite storage box (plan 7.1)', () => {
+  it('passes the same conformance laws as the in-process box (K3)', async () => {
+    const runs = await storageConformance((arrival) => new SqliteStorageBox(arrival));
+    expect(Object.keys(runs)).toContain('pen-only');
+  });
+
+  it('refuses UPDATE and DELETE in the database itself, on records and quarantine', async () => {
+    const box = new SqliteStorageBox((r) => (r.author === 'mallory' ? 'not on the roll' : null));
+    const r = {
+      id: 'r1',
+      concept: 'c',
+      author: 'a',
+      stamp: 1,
+      entity: 'e',
+      refs: [],
+      body: { n: 1 },
+    };
+    await box.append(r);
+    await box.append({ ...r, id: 'r2', author: 'mallory' });
+    expect(() => box.unguardedForTests("update records set stamp = 2 where id = 'r1'")).toThrow(
+      /pen only/,
+    );
+    expect(() => box.unguardedForTests('delete from records')).toThrow(/pen only/);
+    expect(() => box.unguardedForTests('delete from quarantine')).toThrow(/pen only/);
+    expect(() =>
+      box.unguardedForTests(
+        "insert or replace into records (id, stamp, rec) values ('r1', 1, '{}')",
+      ),
+    ).toThrow(/pen only/);
+    expect(() =>
+      box.unguardedForTests(
+        "insert into records (id, stamp, rec) values ('r1', 1, '{}') on conflict (id) do update set rec = excluded.rec",
+      ),
+    ).toThrow(/pen only/);
+    expect((await box.log()).records()).toEqual([r]);
+    expect(await box.quarantined()).toHaveLength(1);
+    box.close();
+  });
+
+  it('keeps what it holds across a reopen of the same file', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vt-sqlite-'));
+    const path = join(dir, 'party.db');
+    const r = {
+      id: 'r1',
+      concept: 'c',
+      author: 'a',
+      stamp: 1,
+      entity: 'e',
+      refs: [],
+      body: { n: 1 },
+    };
+    const a = new SqliteStorageBox(undefined, path);
+    await a.append(r);
+    a.close();
+    const b = new SqliteStorageBox(undefined, path);
+    expect(await b.append(r)).toEqual({ kind: 'held' });
+    await expect(b.append({ ...r, body: { n: 2 } })).rejects.toThrow(/different record/);
+    b.close();
+    rmSync(dir, { recursive: true });
   });
 });
