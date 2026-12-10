@@ -95,7 +95,7 @@ export async function run(script: Script, w = new World(script.parties)): Promis
       if (s.verb !== 'verbs' && !verb) throw new Error(`${role} has no verb ${s.verb}`);
       const answer = verb
         ? await verb(w, s.as, resolve(s.args ?? {}, saved))
-        : { verbs: Object.keys(VERBS[role]).sort() };
+        : { role, verbs: Object.keys(VERBS[role]).sort() };
       if (s.save) saved.set(s.save, answer);
       out.push({ ...base, answer });
     } catch (err) {

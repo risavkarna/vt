@@ -22,6 +22,13 @@ by the first time each is shown; bookkeeping times keep only their order; peer i
 their last 8 characters, as upstream already shows them. Times a person or script chooses (deadlines,
 `--at` arguments) match exactly. Exit codes match.
 
+*Added 2026-12-10 (plan 0.3, first pass):* **measurements are dropped**: keys ending in `Ms` or `Mb`,
+and `ms`, are how long a call took or how much memory a daemon holds, which neither side chooses.
+Upstream's `readback` carries `rssMb`, `heapUsedMb` and `uptimeMs`, and its reply envelope carries
+`ms`. Bookkeeping times are the keys ending in `At`. Random ids are hex of 32 or more characters,
+base58 of 40 or more, and `peerId8`. Rejected: comparing measurements within a tolerance, which
+would make the relation depend on the machine.
+
 ## Deviations
 
 A deviation is a place where C fixes or improves the core specs, so U and C may disagree. Each one is

@@ -21,7 +21,14 @@ so the meeting plans from results. The order after that follows the election's o
       *(2026-12-10, vt's side: `src/cli/script.ts` runs a script of verb calls by named parties at
       given times over an in-process world, with settling and pool forming as silent internal steps;
       `vt run <script.json>` prints one JSON answer per step; `scenarios/full-election.json` runs a
-      whole election and is a test. Driving upstream `vt` waits for 0.1.)*
+      whole election and is a test.)*
+      *(2026-12-10, first pass against upstream: `vt diff read-verbs --upstream <clone>/packages/vote-cli/dist/bin/vt.js --relay <relay.env> --state <dir>`
+      starts upstream's officer, keyholder and voter daemons, reads `verbs` and `readback`, checks an
+      unknown verb's exit code, and stops them (`src/diff/`). Run against `a8b3835` the same day:
+      exit codes match upstream's table (0, 0, 2, 0 per role); upstream serves 132 verbs (officer
+      100, keyholder 10, voter 22), pinned in `docs/spec/upstream-verbs.json`; vt serves 15 of them
+      and adds 4 under rows X3 to X5. The 117 missing are the build backlog (ADR-0009: a gap is a
+      bug). Normalisation is `src/diff/normalise.ts`. Comparing write verbs needs vt daemons, open.)*
 - [ ] **0.4 The ratchet test.** Fails if a law marked kept has no passing test, if the "not yet" list
       grows, or if a verb marked `bisimilar` stops passing.
 - [ ] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
