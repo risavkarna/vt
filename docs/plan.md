@@ -10,9 +10,17 @@ so the meeting plans from results. The order after that follows the election's o
 
 ## Track 0: the harness
 
-- [ ] **0.1 Upstream baseline.** Clone `gotchoices/votetorrent` at `a8b3835` outside this repo, build
+- [x] **0.1 Upstream baseline.** Clone `gotchoices/votetorrent` at `a8b3835` outside this repo, build
       `vote-core`, `vote-engine`, `workflows` and `vote-cli` in that order, and run one loopback
       rehearsal (`vt run election`). Record what passes. Never commit upstream code here.
+      *(2026-12-10: built in a cloud session. Yarn 4.7.0 from `@yarnpkg/cli-dist` on npm (corepack's
+      own download fails through the proxy), with `YARN_HTTPS_PROXY`, `YARN_HTTPS_CA_FILE_PATH` and
+      `YARN_ENABLE_SCRIPTS=false`, then `yarn workspaces focus @votetorrent/vote-cli p2p-probe-host`
+      and the four builds in order. The loopback relay is `p2p-probe-host/relay-only.mjs`. With the
+      defaults (`--lead-ms` 600000) one run passed registration and was cut off by the session's
+      10-minute command limit; with `--lead-ms 240000 --window-ms 180000` all six legs passed
+      (network, h6-election, h7-accept, h8-dkg, h9-voters, h10-release-decrypt; 154 checks), in about
+      13 minutes. Party ids match `^[a-z0-9][a-z0-9-]{2,62}$`.)*
 - [x] **0.2 The law kit.** Depend on the workspace package `@cosys/meta` and add `forAll` laws to the test run.
       *(2026-12-10: `apps/vt` is a workspace on `@cosys/meta`; `npm run vt:test` runs in tda's `verify`.)*
 - [ ] **0.3 The differential runner.** Drive a seeded script of verb calls through upstream `vt` and
