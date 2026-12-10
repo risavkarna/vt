@@ -144,3 +144,25 @@ Races generated on purpose:
 - a strike-out stamped exactly at the window close;
 - many strike-outs of one draft from two devices, arriving out of order;
 - a TSA that answers late or not at all.
+
+## vt's ratchet
+
+The laws vt does not keep yet. Every other law has a test that keeps it (`keeps('<id>', ...)` in
+`test/`), and `test/ratchet.test.ts` fails if a kept law has no such test, if a law on this list
+already has one, or if the list grows beside `origin/main`. A law comes off the list in the PR
+whose task closes it.
+
+```ratchet
+not yet: A1 A2 A3 A4
+not yet: B1 B2 B3 B4 B5
+not yet: C1 C2 C4 C5
+not yet: D1 D2 D3 D4
+not yet: E1 E2 E3 E4 E5 E6 E7
+not yet: F1 F2 F3 F4 F5 F6 F7
+not yet: G1 G2 G3 G4
+not yet: H1 H2 H3 H4 H5
+not yet: T1 T2 T3 T4 T5 T6 T7 T8 T9
+```
+
+Kept so far: C3 for the read verbs, through the command line and the in-process door (plan 0.3).
+It covers each verb as it is built, since the doors law draws from every verb vt serves.
