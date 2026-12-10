@@ -56,13 +56,15 @@ export const SHARED_CONCEPTS: readonly Concept[] = [
   REGISTRATION_DECISION,
   ROLL_FINAL,
   WITNESS_STAMP,
-  FINAL_VOTE,
   VOTE_BLOCK,
   RESULT_SEAL,
   ANCHOR,
 ];
 
-/** The registry a shared store admits: no draft concept, so a draft is refused there (law T9). */
+/**
+ * The registry a shared store admits. It declares neither drafts nor final votes, so a store refuses
+ * both (law T9): a final vote lives only in the ephemeral pool until it is inside a vote block.
+ */
 export const sharedRegistry = (): Registry => new Registry(SHARED_CONCEPTS);
 
 /** The registry a voter's own devices admit: the shared concepts and the drafts. */

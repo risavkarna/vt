@@ -1,0 +1,261 @@
+/**
+ * vt's verbs, by role. A verb's name and meaning follow upstream `vt` where upstream has one
+ * (docs/spec/verbs.md); a verb upstream lacks belongs to a deviation (docs/spec/deviations.md):
+ * `officer roll-final`, `officer anchor` and `tsa stamp` (X3, X4, X5), `voter drafts` (X5).
+ *
+ * Every verb takes the world, the acting party and its arguments, and returns a JSON answer. The
+ * answer is what the differential runner compares (ADR-0009). Errors are refusals with a reason.
+ *
+ * @module
+ */
+
+import type { Rec } from '@cosys/meta';
+
+import { ELECTION, REGISTRATION_REQUEST, VOTE_BLOCK, key } from '../concepts';
+import {
+  anchor,
+  finalSetHash,
+  formBlocks,
+  result,
+  signResult,
+  type BlockBody,
+} from '../election/count';
+import { createElection, electionIn, type ElectionBody } from '../election/election';
+import {
+  approved,
+  decide,
+  finalRoll,
+  requestRegistration,
+  signRoll,
+  status,
+  type RequestBody,
+} from '../election/registration';
+import type { FinalBody } from '../election/vote';
+import { stamp, type WitnessedEvent } from '../election/witness';
+import type { Role, World } from '../world';
+
+export type Args = Readonly<Record<string, string | number | boolean | undefined>>;
+export type Answer = Readonly<Record<string, unknown>>;
+export type Verb = (w: World, actor: string, args: Args) => Promise<Answer>;
+
+const str = (a: Args, k: string): string => {
+  const v = a[k];
+  if (typeof v !== 'string' || v === '') throw new Error(`--${k} is required`);
+  return v;
+};
+const at = (w: World, a: Args): number =>
+  typeof a['at'] === 'number' ? (a['at'] as number) : w.now;
+
+async function electionOf(
+  w: World,
+  actor: string,
+  a: Args,
+): Promise<{ id: string; e: ElectionBody }> {
+  const id = str(a, 'election');
+  const e = electionIn(await w.log(actor), id);
+  if (!e) throw new Error(`no election ${id} on this peer`);
+  return { id, e };
+}
+
+async function requestOf(w: World, actor: string, electionId: string, voter: string): Promise<Rec> {
+  const req = (await w.log(actor))
+    .records()
+    .find(
+      (r) =>
+        r.concept === key(REGISTRATION_REQUEST) &&
+        r.author === voter &&
+        (r.body as RequestBody).election === electionId,
+    );
+  if (!req) throw new Error(`no registration request from ${voter}`);
+  return req;
+}
+
+async function rollOf(
+  w: World,
+  actor: string,
+  id: string,
+  e: ElectionBody,
+): Promise<readonly string[]> {
+  return finalRoll(await w.log(actor), e, id) ?? [];
+}
+
+const officer: Readonly<Record<string, Verb>> = {
+  async 'create-election'(w, actor, a) {
+    const body = JSON.parse(str(a, 'json')) as ElectionBody;
+    const r = createElection(actor, at(w, a), body);
+    await w.publish(actor, r);
+    return { election: r.id, title: body.title };
+  },
+  async elections(w, actor) {
+    const log = await w.log(actor);
+    return {
+      elections: log
+        .records()
+        .filter((r) => r.concept === key(ELECTION))
+        .map((r) => ({ election: r.id, title: (r.body as ElectionBody).title })),
+    };
+  },
+  async tasks(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const log = await w.log(actor);
+    const pending = log
+      .records()
+      .filter(
+        (r) => r.concept === key(REGISTRATION_REQUEST) && (r.body as RequestBody).election === id,
+      )
+      .map((r) => r.author)
+      .filter((v) => status(log, e, id, v) === 'p')
+      .sort();
+    return { pending };
+  },
+  async approve(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const voter = str(a, 'voter');
+    await w.publish(actor, decide(actor, e, await requestOf(w, actor, id, voter), 'a', at(w, a)));
+    return { voter, status: status(await w.log(actor), e, id, voter) };
+  },
+  async refuse(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const voter = str(a, 'voter');
+    await w.publish(actor, decide(actor, e, await requestOf(w, actor, id, voter), 'r', at(w, a)));
+    return { voter, status: status(await w.log(actor), e, id, voter) };
+  },
+  async registrants(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const log = await w.log(actor);
+    return { approved: approved(log, e, id), roll: finalRoll(log, e, id) };
+  },
+  async 'roll-final'(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    await w.publish(actor, signRoll(actor, e, id, await w.log(actor), at(w, a)));
+    return { roll: finalRoll(await w.log(actor), e, id) };
+  },
+  async tally(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const r = result(await w.log(actor), e, id, await rollOf(w, actor, id, e));
+    return r.status === 'open'
+      ? { status: 'open' }
+      : { status: r.status, counts: r.tally.counts, disputed: r.tally.disputed };
+  },
+  async publish(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const r = result(await w.log(actor), e, id, await rollOf(w, actor, id, e));
+    if (r.status === 'open') throw new Error('polls are not closed: no tally to sign');
+    await w.publish(actor, signResult(actor, e, id, r.tally, at(w, a)));
+    return { status: result(await w.log(actor), e, id, await rollOf(w, actor, id, e)).status };
+  },
+  async results(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const r = result(await w.log(actor), e, id, await rollOf(w, actor, id, e));
+    return r.status === 'sealed'
+      ? { status: 'sealed', counts: r.tally.counts, root: r.root }
+      : { status: r.status };
+  },
+  async anchor(w, actor, a) {
+    const { id } = await electionOf(w, actor, a);
+    const rec = anchor(actor, id, await w.log(actor), str(a, 'store'), at(w, a));
+    await w.publish(actor, rec);
+    return { setHash: finalSetHash(await w.log(actor), id) };
+  },
+};
+
+const voter: Readonly<Record<string, Verb>> = {
+  async register(w, actor, a) {
+    const { id } = await electionOf(w, actor, a);
+    await w.publish(actor, requestRegistration(actor, id, at(w, a)));
+    return { status: 'p' };
+  },
+  async 'read-decision'(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    return { status: status(await w.log(actor), e, id, actor) };
+  },
+  async cast(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const d = w.device(actor, e, id);
+    d.observe(await w.log(actor));
+    const r = d.draft(str(a, 'ballot'), str(a, 'choice'), at(w, a));
+    return {
+      ballot: str(a, 'ballot'),
+      drafts: d.drafts().filter((x) => x.entity === r.entity).length,
+    };
+  },
+  async drafts(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const d = w.device(actor, e, id);
+    d.observe(await w.log(actor));
+    const ballot = str(a, 'ballot');
+    return {
+      live: d.liveDraft(ballot)?.body.choice ?? null,
+      versions: d.drafts().filter((x) => x.entity === `${id}/${ballot}`).length,
+      closed: d.closed(),
+    };
+  },
+  async send(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const t = at(w, a);
+    if (t < e.castingOpens || t >= e.castingCloses) throw new Error('outside the casting period');
+    const d = w.device(actor, e, id);
+    if (!d.observe(await w.log(actor)))
+      throw new Error('drafts are not closed yet: waiting for the TSAs');
+    const f = d.finalVote(str(a, 'ballot'));
+    if (!f) throw new Error('no draft to cast on this ballot');
+    const q = w.pool.get(id) ?? [];
+    if (!q.some((x) => x.id === f.id)) q.push(f as Rec<FinalBody>);
+    w.pool.set(id, q);
+    return { sent: true };
+  },
+  async receipt(w, actor, a) {
+    const { id } = await electionOf(w, actor, a);
+    const ballot = str(a, 'ballot');
+    const block = (await w.log(actor))
+      .records()
+      .find(
+        (r) =>
+          r.concept === key(VOTE_BLOCK) &&
+          (r.body as BlockBody).election === id &&
+          (r.body as BlockBody).ballot === ballot &&
+          (r.body as BlockBody).voters.includes(actor),
+      );
+    return { found: block !== undefined };
+  },
+  async results(w, actor, a) {
+    return officer['results'] ? officer['results'](w, actor, a) : {};
+  },
+};
+
+const tsa: Readonly<Record<string, Verb>> = {
+  async stamp(w, actor, a) {
+    const { id } = await electionOf(w, actor, a);
+    const event = str(a, 'event') as WitnessedEvent;
+    if (event !== 'drafts_close' && event !== 'polls_closed') throw new Error(`no event ${event}`);
+    await w.publish(actor, stamp(actor, id, event, at(w, a)));
+    return { event };
+  },
+};
+
+/** Forms the pools of an election from every final vote handed in, and publishes the blocks. */
+export async function formPools(w: World, electionId: string, reader: string): Promise<Answer> {
+  const log = await w.log(reader);
+  const e = electionIn(log, electionId);
+  if (!e) throw new Error(`no election ${electionId}`);
+  const finals = w.pool.get(electionId) ?? [];
+  const { blocks, refused } = formBlocks(
+    finals,
+    e,
+    electionId,
+    finalRoll(log, e, electionId) ?? [],
+    w.now,
+  );
+  for (const b of blocks) await w.publish(b.author, b);
+  w.pool.delete(electionId);
+  return { blocks: blocks.length, refused };
+}
+
+export const VERBS: Readonly<Record<Role, Readonly<Record<string, Verb>>>> = {
+  officer,
+  voter,
+  tsa,
+};
+
+/** Every verb this vt serves, by role: the answer to `vt <role> verbs`. */
+export const verbList = (role: Role): string[] => Object.keys(VERBS[role]).sort();

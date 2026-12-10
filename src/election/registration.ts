@@ -1,7 +1,8 @@
 /**
  * Registration as records (ADR-0001, law B4). A request is never changed: an officer's decision is a
- * new record that `decides` it, and a registrant's status is a fold over the decisions. Two
- * officers who decide differently both stand, and the status is `disputed` (tda ADR-39's rule).
+ * new record that `decides` it, and a registrant's status is a fold over the decisions, which need
+ * the officer quorum. Two officers who decide differently both stand, and the status is `disputed`
+ * (tda ADR-39's rule).
  *
  * The roll closes by a quorum seal (ADR-0004, law E2): each officer signs the roll as they see it,
  * and the roll is the one a quorum signed identically. A decision outside that roll never counts.
@@ -75,7 +76,12 @@ const requestsOf = (log: PenLog, electionId: string): Rec<RequestBody>[] =>
         r.concept === key(REGISTRATION_REQUEST) && (r.body as RequestBody).election === electionId,
     ) as Rec<RequestBody>[];
 
-/** A voter's status: a fold of the officers' decisions on their request, in any order. */
+/**
+ * A voter's status: a fold of the officers' decisions on their request, in any order. A decision
+ * needs the election's officer quorum, as upstream's threshold signing does (law D2): `a` or `r`
+ * once that many distinct officers decided the same way and none the other, `disputed` once
+ * officers disagree, `p` until then.
+ */
 export function status(
   log: PenLog,
   election: ElectionBody,
@@ -84,20 +90,16 @@ export function status(
 ): Status | null {
   const req = requestsOf(log, electionId).find((r) => r.author === voter);
   if (!req) return null;
-  const outcomes = new Set(
-    log
-      .records()
-      .filter(
-        (r) =>
-          r.concept === key(REGISTRATION_DECISION) &&
-          election.officers.includes(r.author) &&
-          targets(r, 'decides').includes(req.id),
-      )
-      .map((r) => (r.body as DecisionBody).outcome),
-  );
-  if (outcomes.size === 0) return 'p';
-  if (outcomes.size > 1) return 'disputed';
-  return [...outcomes][0] as Outcome;
+  const by = { a: new Set<string>(), r: new Set<string>() };
+  for (const r of log.records()) {
+    if (r.concept !== key(REGISTRATION_DECISION) || !election.officers.includes(r.author)) continue;
+    if (!targets(r, 'decides').includes(req.id)) continue;
+    by[(r.body as DecisionBody).outcome].add(r.author);
+  }
+  if (by.a.size > 0 && by.r.size > 0) return 'disputed';
+  if (by.a.size >= election.officerNeed) return 'a';
+  if (by.r.size >= election.officerNeed) return 'r';
+  return 'p';
 }
 
 /** The voters approved so far, sorted. */

@@ -18,6 +18,10 @@ so the meeting plans from results. The order after that follows the election's o
 - [ ] **0.3 The differential runner.** Drive a seeded script of verb calls through upstream `vt` and
       CoSys `vt`, normalise answers (ADR-0009) and compare after every call. Starts with the read verbs
       `verbs`, `readback`, `stop`. *C3.*
+      *(2026-12-10, vt's side: `src/cli/script.ts` runs a script of verb calls by named parties at
+      given times over an in-process world, with settling and pool forming as silent internal steps;
+      `vt run <script.json>` prints one JSON answer per step; `scenarios/full-election.json` runs a
+      whole election and is a test. Driving upstream `vt` waits for 0.1.)*
 - [ ] **0.4 The ratchet test.** Fails if a law marked kept has no passing test, if the "not yet" list
       grows, or if a verb marked `bisimilar` stops passing.
 - [ ] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one

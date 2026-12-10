@@ -67,6 +67,8 @@ describe('registration as records (ADR-0001, B4, E2)', () => {
     let log = PenLog.of<unknown>([e, req]);
     expect(status(log, ELECTION, EID, 'v1')).toBe('p');
     log = log.append(decide('o1', ELECTION, req, 'a', 3));
+    expect(status(log, ELECTION, EID, 'v1')).toBe('p');
+    log = log.append(decide('o3', ELECTION, req, 'a', 3));
     expect(status(log, ELECTION, EID, 'v1')).toBe('a');
     log = log.append(decide('o2', ELECTION, req, 'r', 4));
     expect(status(log, ELECTION, EID, 'v1')).toBe('disputed');
@@ -98,7 +100,12 @@ describe('registration as records (ADR-0001, B4, E2)', () => {
 
   it('no roll before a quorum signs', () => {
     const req = requestRegistration('v1', EID, 2);
-    const log = PenLog.of<unknown>([e, req, decide('o1', ELECTION, req, 'a', 3)]);
+    const log = PenLog.of<unknown>([
+      e,
+      req,
+      decide('o1', ELECTION, req, 'a', 3),
+      decide('o2', ELECTION, req, 'a', 3),
+    ]);
     expect(approved(log, ELECTION, EID)).toEqual(['v1']);
     expect(finalRoll(log.append(signRoll('o1', ELECTION, EID, log, 10)), ELECTION, EID)).toBeNull();
   });
@@ -229,6 +236,13 @@ describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
     const d = new VoterDevice('v1', ELECTION, EID);
     const draft = d.draft('chair', 'asha', 11);
     expect(reg.refusal(draft)).toMatch(/undeclared concept/);
+    d.observe(
+      PenLog.of<unknown>([
+        stamp('t1', EID, 'drafts_close', 20),
+        stamp('t2', EID, 'drafts_close', 20),
+      ]),
+    );
+    expect(reg.refusal(d.finalVote('chair') as never)).toMatch(/undeclared concept/);
   });
 
   it('no tally before polls close are witnessed (E4)', () => {
