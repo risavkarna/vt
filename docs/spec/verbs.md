@@ -1,0 +1,142 @@
+# The vt surface: verbs to keep bisimilar
+
+Every verb upstream `vt` serves at `gotchoices/votetorrent` `feat/VoterConnectNetwork` `a8b3835`, read from
+`packages/vote-cli/README.md` (MIT, VoteTorrent authors). CoSys `vt` serves each one with the same
+name, arguments and observable result, except where a deviation in `deviations.md` says otherwise.
+*Status* starts at `todo` for every row; the differential checker moves a row to `bisimilar` once
+the same seeded script gives related results through both.
+
+| Role | Verb | Upstream meaning | Track | Status |
+| --- | --- | --- | --- | --- |
+| officer | `found` | Found the network | 1 network and officers | todo |
+| officer | `join` | Join a second officer's network (registered, not used by a one-officer run) | 1 network and officers | todo |
+| officer | `mint` | Mint a voter join code | 1 network and officers | todo |
+| officer | `create-election` | Create the election | 2 elections | todo |
+| officer | `keyholder-policy` | Set the keyholder policy | 4 keys | todo |
+| officer | `invite-keyholder` | Invite keyholders to their seats | 4 keys | todo |
+| officer | `ballot-submit` | Propose and submit the ballot | 2 elections | todo |
+| officer | `task-sign` | Sign or reject a signature task: the ballot's (`--election --ballot`) or any kind by `--task <key>` | 1 network and officers | todo |
+| officer | `tasks` | List every approval waiting on the officer: signature tasks (registrations included) with their `--task` key, and with `--authority` the device-change requests | 1 network and officers | todo |
+| officer | `invite-officer` | Invite an officer (share written to a 0600 `--share-file`) | 1 network and officers | todo |
+| officer | `invite-authority` | Invite another authority (share written to a 0600 `--share-file`) | 1 network and officers | todo |
+| officer | `accept-invite` | Accept or `--decline` an officer or authority invitation from a share file | 1 network and officers | todo |
+| officer | `invites` | List the live officer invitations and the authority invitations | 1 network and officers | todo |
+| officer | `resend-invite` | Resend a live officer invitation | 1 network and officers | todo |
+| officer | `cancel-invite` | Withdraw a live officer invitation | 1 network and officers | todo |
+| officer | `admin` | Read the administration: officers, thresholds, pending change, accepted invitees | 1 network and officers | todo |
+| officer | `propose-admin` | Propose an administration change (add, edit or remove an officer, or thresholds) | 1 network and officers | todo |
+| officer | `cancel-admin-change` | Cancel the pending administration change | 1 network and officers | todo |
+| officer | `network` | Read the network: name, relay count, policies, proposed revision | 1 network and officers | todo |
+| officer | `propose-network-revision` | Propose a network revision (new relays only from a 0600 `--relays-file`) | 2 elections | todo |
+| officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | todo |
+| officer | `resend-network-revision` | Re-propose the proposed network revision | 2 elections | todo |
+| officer | `apply-network-revision` | Sign and apply the proposed network revision (single approver) | 2 elections | todo |
+| officer | `authorities` | List pinned authorities and search authorities by name | 1 network and officers | todo |
+| officer | `pin-authority` | Pin an authority | 1 network and officers | todo |
+| officer | `unpin-authority` | Unpin an authority | 1 network and officers | todo |
+| officer | `authority-peers` | List the authority's peers (last 8 chars), whether each is this peer, reachable or not, and the presence warning | 1 network and officers | todo |
+| officer | `add-authority-peer` | Add an authority peer from a 0600 `--peer-id-file` | 1 network and officers | todo |
+| officer | `remove-authority-peer` | Remove an authority peer | 1 network and officers | todo |
+| officer | `polling-devices` | List the in-person polling-device whitelist | 1 network and officers | todo |
+| officer | `add-polling-device` | Whitelist a polling device by its sha256 device hash | 1 network and officers | todo |
+| officer | `remove-polling-device` | Remove a whitelisted polling device | 1 network and officers | todo |
+| officer | `served-authorities` | List the authorities this officer can serve from this peer ('cap') and whether it does | 1 network and officers | todo |
+| officer | `serve-authority` | List this peer in an authority's peers (Settings > Serve) | 1 network and officers | todo |
+| officer | `unserve-authority` | Remove this peer from an authority's peers | 1 network and officers | todo |
+| officer | `elections` | Read current, proposed and past elections | 2 elections | todo |
+| officer | `revise-election` | Propose an election revision from a JSON `--revision-file` | 2 elections | todo |
+| officer | `withdraw-ballot` | Withdraw a ballot from confirmation | 2 elections | todo |
+| officer | `registration-policy` | Read the registration policy, its issues and the confirmation gate | 3 registration | todo |
+| officer | `set-registration-field` | Add or replace a registration field | 3 registration | todo |
+| officer | `remove-registration-field` | Remove a registration field | 3 registration | todo |
+| officer | `use-default-registration-fields` | Write the default questions as the election's own (refused when it has questions) | 3 registration | todo |
+| officer | `set-disclosure-policy` | Set a field's disclosure audience | 3 registration | todo |
+| officer | `remove-disclosure-policy` | Remove a field's disclosure policy | 3 registration | todo |
+| officer | `set-attestation-policy` | Set whether attestation is required | 3 registration | todo |
+| officer | `remove-attestation-policy` | Revert to the default attestation requirement | 3 registration | todo |
+| officer | `certifications` | Every authority's certification of an election, certified or waiting for co-signers | 6 results | todo |
+| officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | todo |
+| officer | `registrants` | List the registrant roster | 3 registration | todo |
+| officer | `registrant` | Read one registrant and its lifecycle actions (sealed tiers to a 0600 `--out-file`) | 3 registration | todo |
+| officer | `access-history` | Read a registrant's access history | 1 network and officers | todo |
+| officer | `set-registrant-status` | Renew, reinstate, suspend or revoke a registrant | 3 registration | todo |
+| officer | `associations` | List a registrant's device associations | 3 registration | todo |
+| officer | `remove-association` | Remove a device association | 3 registration | todo |
+| officer | `attestation-challenges` | List attestation challenges | 3 registration | todo |
+| officer | `remove-attestation-challenge` | Remove an attestation challenge | 3 registration | todo |
+| officer | `reassociations` | List pending re-association requests | 3 registration | todo |
+| officer | `reassociation-review` | Review one re-association request | 3 registration | todo |
+| officer | `approve-reassociation` | Approve a re-association request | 3 registration | todo |
+| officer | `reject-reassociation` | Reject a re-association request | 3 registration | todo |
+| officer | `user` | Read this officer's user record and keys | 1 network and officers | todo |
+| officer | `add-key` | Add a key (`--recovery` for a vault-held recovery key) | 1 network and officers | todo |
+| officer | `revoke-key` | Revoke a key | 1 network and officers | todo |
+| officer | `revise-user` | Revise the user's name, signed over the engine digest | 2 elections | todo |
+| officer | `replace-signing-key` | Replace the signing key under the recovery key and renew the intake key | 1 network and officers | todo |
+| officer | `renew-intake-key` | Renew a stranded officer intake key | 3 registration | todo |
+| officer | `export-founding-bundle` | Export the founding bundle and its fingerprint to 0600 `--bundle-file` / `--fingerprint-file` | 1 network and officers | todo |
+| officer | `inspect-founding-bundle` | Inspect a founding bundle file | 1 network and officers | todo |
+| officer | `import-founding-bundle` | Import a founding bundle confirmed by a 0600 `--fingerprint-file` | 1 network and officers | todo |
+| officer | `paired-browsers` | List the dashboard browsers this peer paired | 1 network and officers | todo |
+| officer | `revoke-browser` | Revoke a paired browser | 1 network and officers | todo |
+| officer | `network-stats` | Read the network statistics | 1 network and officers | todo |
+| officer | `transparency-stats` | Read the registration transparency counts | 1 network and officers | todo |
+| officer | `owners` | List the cadre owner keys | 1 network and officers | todo |
+| officer | `sync-status` | Read the sync state: commits no other member holds yet (the sync chip) | 1 network and officers | todo |
+| officer | `owner-key` | Write this peer's owner public key to a 0600 `--key-file` | 1 network and officers | todo |
+| officer | `add-owner` | Add an owner key from a 0600 `--key-file` | 1 network and officers | todo |
+| officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | todo |
+| officer | `bridge-config` | Read the REST registration bridge URL | 3 registration | todo |
+| officer | `set-bridge-url` | Save the REST registration bridge URL | 3 registration | todo |
+| officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | todo |
+| officer | `election` | Read one election: details, ballots and confirmation states | 2 elections | todo |
+| officer | `user-history` | Read this officer's user event history | 1 network and officers | todo |
+| officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | todo |
+| officer | `association-requests` | List the authority's association requests | 3 registration | todo |
+| officer | `enable-intake` | Enable encrypted registration intake | 3 registration | todo |
+| officer | `approve` | Approve a registration | 3 registration | todo |
+| officer | `refuse` | Refuse a registration (negative control) | 3 registration | todo |
+| officer | `peer-sync` | Sync peer registrations | 3 registration | todo |
+| officer | `release-window` | Open the release window | 6 results | todo |
+| officer | `tally` | Tally the votes | 6 results | todo |
+| officer | `publish` | Publish the tally | 6 results | todo |
+| officer | `results` | Read the election results | 6 results | todo |
+| officer | `dashboard-code` | Mint a dashboard pairing code | 1 network and officers | todo |
+| officer | `capability` | Read the shared voter-invite capability | 1 network and officers | todo |
+| officer | `owner-setup` | Set up the network owner | 1 network and officers | todo |
+| officer | `authority-id` | Read the authority id | 1 network and officers | todo |
+| officer | `registrations` | Read the registration queue | 3 registration | todo |
+| officer | `readback` | Read peer readiness and memory use | 1 network and officers | todo |
+| officer | `stop` | Stop this peer daemon | 1 network and officers | todo |
+| keyholder | `join` | Join the officer's network | 4 keys | todo |
+| keyholder | `accept` | Accept the seat invitation | 4 keys | todo |
+| keyholder | `dkg` | Drive the distributed key generation | 4 keys | todo |
+| keyholder | `release` | Release the key share | 4 keys | todo |
+| keyholder | `decline` | Decline the seat invitation from its share file | 4 keys | todo |
+| keyholder | `dkg-status` | Read the DKG phase, this seat's state and overdue keyholders | 4 keys | todo |
+| keyholder | `results` | Read results for peer agreement | 6 results | todo |
+| keyholder | `capability` | Read the shared voter-invite capability | 4 keys | todo |
+| keyholder | `readback` | Read peer readiness and memory use | 4 keys | todo |
+| keyholder | `stop` | Stop this peer daemon | 4 keys | todo |
+| voter | `join` | Join with the code | 3 registration | todo |
+| voter | `register` | Register the device | 3 registration | todo |
+| voter | `stage-association` | Stage the association request | 3 registration | todo |
+| voter | `answer-challenge` | Answer the registration challenge | 3 registration | todo |
+| voter | `read-decision` | Read the registration decision | 3 registration | todo |
+| voter | `cast` | Build and sign the vote | 5 vote | todo |
+| voter | `send` | Pool and send the vote | 5 vote | todo |
+| voter | `results` | Read the election results | 5 vote | todo |
+| voter | `registration-code` | Write the registration code to a 0600 `--code-file` (registered device) | 3 registration | todo |
+| voter | `reassociate` | Re-associate a new device with a code or identity file | 3 registration | todo |
+| voter | `reassociate-advance` | Advance a pending re-association | 3 registration | todo |
+| voter | `reassociation-status` | Read the re-association resume state | 3 registration | todo |
+| voter | `device-retired` | Read whether this device was retired | 3 registration | todo |
+| voter | `receipt` | Reveal the saved vote receipt into a 0600 `--out-file` | 5 vote | todo |
+| voter | `eligibility` | Read whether this voter may vote now | 3 registration | todo |
+| voter | `registration-fields` | Read the registration form an election asks for (its field policy) | 3 registration | todo |
+| voter | `election` | Read the election card (title, state, key counts) | 3 registration | todo |
+| voter | `timeline` | Read the derived election timeline | 3 registration | todo |
+| voter | `keyholders` | Read the election's keyholders and released key count | 3 registration | todo |
+| voter | `forget-networks` | Clear this peer's recent-networks list | 3 registration | todo |
+| voter | `readback` | Read peer readiness and memory use | 3 registration | todo |
+| voter | `stop` | Stop this peer daemon | 3 registration | todo |

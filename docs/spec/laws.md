@@ -1,0 +1,146 @@
+# The law catalogue
+
+Each law is written with its quantifier first. *Connective* says which kind of statement it is.
+*Kept by* says whether it is proved on the Lean model, tested against the code, or fenced by an API
+that cannot express the forbidden path (ADR-0008). *VoteTorrent today* is the state at `a8b3835`,
+read from upstream's code; it says where upstream stands, so the bisimulation (ADR-0009) knows which
+laws vt keeps that upstream does not. For vt itself every law starts unchecked, and the ratchet test
+tracks vt: the list of laws vt does not keep yet only shrinks.
+
+Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026), chapters 3, 4 and 9.
+
+## A. Records
+
+| # | Law | Connective | Kept by | VoteTorrent today |
+| --- | --- | --- | --- | --- |
+| A1 | For every record r and every two peers, encode(r) gives the same bytes (float-free deterministic CBOR), checked against fixed vectors. | put | tested | partly: rows are signed, no shared vectors seen |
+| A2 | For every record r, decode(encode(r)) = r. For every VoteTorrent row v, back(to(v)) = v when translated into CoSys records. | and | tested | not yet: no translation exists |
+| A3 | For every signature, the signed bytes include kind, election id and content, so a signature made for one kind never verifies as another. | not | tested | partly: officer signatures carry a scope |
+| A4 | For every log L and step, L ⊆ next(L). A change is a new record that cites the old one. This holds in every schema, the registration schema included: no UPDATE, DELETE or INSERT OR REPLACE anywhere, and the engine refuses them. No pencils, no erasers. | never (no edit) | fenced | not yet: engines in eight files change rows in place (ADR-0001) |
+
+## B. Merges, by archetype
+
+| # | Law | Connective | Kept by | VoteTorrent today |
+| --- | --- | --- | --- | --- |
+| B1 | Algebraic kinds: for all a, b, c, merge is commutative, associative and idempotent. | and | proved (join_comm) | holds for status and key sets |
+| B2 | Monoidal kinds: for all vote sets, combining is associative with the empty set as unit; with distinct ids it is a join. | with | proved | holds by primary key |
+| B3 | Numerical kinds: for every log, the tally is a fold that ignores order and duplicates. | and | proved (fold_perm, fold_dup) | holds per revision |
+| B4 | Categorical kinds: for every chain, each step cites its predecessor and only allowed arrows compose: registration p→a or p→r, association p→c→a or p→c→r. | and | tested | holds: the p→a skip is refused |
+| B5 | Ephemeral kinds: for every pool message m, m is in no durable log after its pool ends. | never | fenced | holds by design, not fenced |
+
+## C. Models
+
+| # | Law | Connective | Kept by | VoteTorrent today |
+| --- | --- | --- | --- | --- |
+| C1 | For every box B and log L, the state of B is a fold of L, and rebuilding from L gives the live state. | and | tested | holds for workflows; pool timers are ephemeral |
+| C2 | For every L ⊆ L′ and monotone kind, view(L) ≤ view(L′). | and | proved | partly: the timeline stage reads the writer's clock |
+| C3 | Doors: for every input x, the app, vt and an agent tool give the same records. Bookkeeping times keep only their order; chosen times match exactly. | and | tested (differential) | partly: shared workflows package, no differential checker |
+| C4 | Congruence: for every wiring W, if B is bisimilar to B′ then C(W, B) is bisimilar to C(W, B′). | and | proved (CosysCalco) | not yet stated |
+| C5 | For every replicated row, validation runs before the row enters any view. | not | tested | not yet: schema note 62-48 |
+
+## D. Wiring
+
+| # | Law | Connective | Kept by | VoteTorrent today |
+| --- | --- | --- | --- | --- |
+| D1 | For every record sent from u to v, a pairing of u and v stands at send time. | and | tested | holds through InviteSlots and admission |
+| D2 | For every composite, outsiders verify one facade: AdminSignature (a quorum of officers per scope), ElectionKey (all keyholders agree, none dissent), VoteBlock (every member signs). | with | tested | holds |
+| D3 | The pairing registry has an identity and composes associatively, so a collaboration is again a unit. | and | proved (on paper) | not yet stated |
+| D4 | For every admin change, effect time ≥ signing time + 300 s. | and | tested | holds (ADMIN_CHANGE_DELAY_MS) |
+
+## E. Seals
+
+| # | Law | Connective | Kept by | VoteTorrent today |
+| --- | --- | --- | --- | --- |
+| E1 | For every step that depends on absence, its kind names a seal_rule (quorum, witness or lease). | not | fenced (admits) | not yet: three steps settle by an Optimystic cluster majority |
+| E2 | Roll final: no registration counts for an election after a quorum seals the roll. | not | tested | partly: registrationEnds is read from the writer's clock |
+| E3 | Once: for every registrant r and ballot b, at most one vote of r on b is counted, settled by a named seal. Before casting, a vote may be revised privately on the voter's own devices, and the last version is the vote: a revision is a strike-out record that names the version it strikes. Nothing is erased (no pencils, no erasers), and the latest unstruck version in the window counts. At the window's seal the latest version becomes the immutable vote, and later versions are refused. One data model covers both states, with time as part of the record. | once | tested | partly: primary key plus cluster majority, no named seal, no edit window |
+| E4 | Polls closed: every counted vote is witnessed before close by the network's time-stamping authorities. The same witness law holds wherever the original spec (doc/election.md) asks for TSAs: revisions before the cut-off, key share release, tree nodes, and anomaly records. | not | tested | not yet: TSAs exist but are unchecked |
+| E5 | Result: one tally per revision is published under a seal, and certified by a mel quorum. | once | tested | partly: certification holds; publish has one signer |
+| E6 | Adding signatures never unseals: quorum is monotone. | and | proved (quorum_monotone) | holds |
+| E7 | Once sealed, a claim is positive data, so everything downstream of a seal is monotone again. | and | proved (sealed_positive) | holds where seals exist |
+
+## F. Voting
+
+| # | Law | Connective | Kept by | VoteTorrent today |
+| --- | --- | --- | --- | --- |
+| F1 | Every member of a counted vote block is an active registrant on the sealed roll. | and | tested | holds in workflows |
+| F2 | Secrecy: no record, durable or not, links a registrant to an option. | never | fenced | holds by pool design, not fenced |
+| F3 | For every vote block, the number of votes equals the number of voters. | and | tested | holds (VoteBlock, VoteBlockVoter) |
+| F4 | Receipt: every voter in a committed block can find that block in the log. | and | tested | holds |
+| F5 | For every log, the tally equals the sum of decrypted votes, whatever the order of blocks. | and | proved (fold_perm) | holds |
+| F6 | Keyholders release shares only after the polls-closed seal is in their log. | and | tested | partly: release is triggered by the clock |
+| F7 | The election key exists only when all keyholders agree and none dissent, and the DKG evaluator gives the same phase for the same inputs. | and | tested | holds (dkg-evaluator.ts) |
+
+## G. Natural transformations
+
+| # | Law | Connective | Kept by | VoteTorrent today |
+| --- | --- | --- | --- | --- |
+| G1 | A translation T of schemas keeps composition: T(g∘f) = T(g)∘T(f), and keeps each kind's archetype. | and | proved | not yet: no translation |
+| G2 | Two handlers that keep the effect equations give equal views for every log (for example, two different stores). | and | proved, then tested | not yet stated |
+| G3 | Views commute with translation: for every log L, T(view(L)) = view(T(L)). | and | tested | not yet |
+| G4 | Instances and models move together: a translation of records comes with a translation of the handlers that read them. | with | proved | not yet |
+
+## H. Fences
+
+| # | Law | Kept by | VoteTorrent today |
+| --- | --- | --- | --- |
+| H1 | Never: a reserved kind (vote, seal, certification) signed by an agent key alone. Agents draft, people sign. | type of the signing API | not yet stated |
+| H2 | Never: a pool message in a durable store. | module boundary | holds, not fenced |
+| H3 | Never: a record of a kind the spec does not list. admits(spec, r) is false, so it is refused. | closed-world check at every door | not yet |
+| H4 | Never: a replicated row in a view without validation. | store API | not yet |
+| H5 | Never: a seal that rests on the writer's clock alone. | seal API takes witnesses | not yet |
+
+## T. Time-based MACER
+
+| # | Law | Connective | Kept by |
+| --- | --- | --- | --- |
+| T1 | For every schema, every log L and every step, L ⊆ next(L). | never (no overwrite) | fenced by the engine, proved on the model |
+| T2 | Every strike-out names exactly one earlier version of the same entity, signed by the same party. | and | tested |
+| T3 | A strike-out is admitted only if its witnessed stamp is before the window's sealed close. | not | tested |
+| T4 | For every log, the live version of an entity is the latest unstruck admitted version, whatever the order the records arrived in. | and | proved (as fold_perm) |
+| T5 | After the window seal, the live version never changes, for every later extension of the log. | and | proved |
+| T6 | A window closes only with stamps from at least NumberRequiredTSAs of the TSAs the record declares. | and | tested |
+| T7 | One concept covers open and sealed states: state is a function of the records, the seals and the witnessed time, never a stored flag. | with | proved |
+| T8 | For every registrant and ballot, exactly one final vote is cast: the last version in the voter's private graph at the witnessed close. All final votes enter pools in one casting period, and the hash of the sealed final set matches its anchor in any durable store it was published to. | and | proved on the model, tested against the anchor |
+| T9 | Never: a vote version other than the final one leaves the voter's own log. Drafts and strike-outs are private to the voter's devices. | never | proved for the chosen construction |
+
+## Scenarios
+
+A scenario is a law about a workflow: `Scenario<S, A> { given, when, then, otherwise }`. *Otherwise* says what happens when a step is refused, a party is offline, or a device crashes mid-step. Each runs through every door.
+
+| Scenario | Given | When | Then | Otherwise |
+| --- | --- | --- | --- | --- |
+| Register | An open roll and a person with a key | The person files a RegistrationRequest and an officer decides | One chain p→a or p→r, cited by its decision | A duplicate gets decision d; after the roll seal the request is refused |
+| Associate | An active registrant and an authority | Request, confirmation, then officer decision | p→c→a or p→c→r | A direct p→a is refused (B4) |
+| Change admin | A threshold policy for the scope | Officers co-sign the change | It takes effect after 300 s, at quorum | Below quorum nothing changes; an AdminCancellation inside the delay stops it |
+| Make the key | n keyholders admitted | DKG rounds 0 to 4 run | ElectionKey with all agreeing and none dissenting | A missed 24 h round restarts, at most 3 attempts, then failed |
+| Send a vote | The common casting period open, an eligible voter with a final vote, a pool forming | The voter joins a pool of 3 to 16, adds an encrypted vote, signs the block | One committed block holds the voter's final vote; the voter can find it (F4). Drafts and strike-outs never reach the pool (T9) | Coordinator silent 60 s: dropped. Not signed in 120 s, deadline or already voted: no block, the vote is not cast, the voter is told why |
+| Release shares | The polls-closed seal in the log | Each keyholder releases its share | Votes decrypt once enough shares arrive | No seal: no release (F6). A keyholder overdue: flagged, others continue |
+| Publish and certify | Shares released, a tally revision | The tally is computed and sealed; officers vote at mel quorum | One certified result, outcome p or n | A second tally for the same revision is refused (E5) |
+| Strike out a vote | A draft vote on the voter's own devices, its private window open | The voter strikes out the draft and writes a new version, privately | The struck version stays in the log; the new one is live; at the witnessed close the live version becomes the final vote, the only one cast, in the common casting period (T3 to T9) | A strike-out stamped after the close is refused; with fewer than NumberRequiredTSAs stamps the window stays open | Offline law. For every two devices of one party with the link cut, writes on both converge when the link returns, and the views agree. The exceptions are exactly the sealed steps, which wait for their seal instead of guessing. |
+
+## Offline law
+
+For every two devices of one party with the link cut, writes on both converge when the link returns,
+and the views agree. The exceptions are exactly the sealed steps, which wait for their seal instead
+of guessing.
+
+## Personas and generators
+
+Personas are parties with their own keys and devices, signing through the production code path:
+voters A, B and C (three is the smallest pool); officers 1, 2 and 3 with a threshold of 2 of 3 per
+scope; keyholders 1, 2 and 3 (one slow, one dissenting); one agent that drafts requests and reports;
+two TSAs (one late, one silent). Generators draw from small sets so collisions are common: 3 voters,
+2 ballots, 4 stamps, 2 devices per voter, seeded with Mulberry32.
+
+Races generated on purpose:
+
+- the same final vote sent from two devices of one voter;
+- a revocation and a vote for the same registrant at the same stamp;
+- a vote stamped exactly at the close;
+- a coordinator that goes silent after collecting signatures;
+- a keyholder whose clock runs ahead of the TSAs;
+- an admin change and its cancellation inside the 300 s delay;
+- a strike-out stamped exactly at the window close;
+- many strike-outs of one draft from two devices, arriving out of order;
+- a TSA that answers late or not at all.
