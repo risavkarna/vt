@@ -13,7 +13,8 @@ so the meeting plans from results. The order after that follows the election's o
 - [ ] **0.1 Upstream baseline.** Clone `gotchoices/votetorrent` at `a8b3835` outside this repo, build
       `vote-core`, `vote-engine`, `workflows` and `vote-cli` in that order, and run one loopback
       rehearsal (`vt run election`). Record what passes. Never commit upstream code here.
-- [ ] **0.2 The law kit.** Depend on the workspace package `@cosys/meta` and add `forAll` laws to the test run.
+- [x] **0.2 The law kit.** Depend on the workspace package `@cosys/meta` and add `forAll` laws to the test run.
+      *(2026-12-10: `apps/vt` is a workspace on `@cosys/meta`; `npm run vt:test` runs in tda's `verify`.)*
 - [ ] **0.3 The differential runner.** Drive a seeded script of verb calls through upstream `vt` and
       CoSys `vt`, normalise answers (ADR-0009) and compare after every call. Starts with the read verbs
       `verbs`, `readback`, `stop`. *C3.*
@@ -21,13 +22,18 @@ so the meeting plans from results. The order after that follows the election's o
       grows, or if a verb marked `bisimilar` stops passing.
 - [ ] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
       agent, two TSA doubles (one late, one silent).
-- [ ] **0.6 The two box interfaces** (ADR-0010 §1), with an in-process storage box and courier box and
+- [x] **0.6 The two box interfaces** (ADR-0010 §1), with an in-process storage box and courier box and
       their conformance suites. Every workflow is written against these from the start. *K3.*
+      *(2026-12-10: `src/boxes/`: `StorageBox`, `CourierBox`, the in-process boxes, and `storageConformance` and `courierConformance`, whose laws also fail an overwriting store and a courier that drops mailbox deposits.)*
 
 ## Track 1: records and the store
 
 - [ ] **1.1 Concepts.** Read upstream's schema (tda `upstream/gotchoices/votetorrent/`) and declare vt's concepts with metatype and archetype in a `Registry`; closed
       admits at every door. *H3.*
+      *(2026-12-10, first slice: `src/schema/upstream-tables.ts` names all 80 upstream tables with what
+      each declares about updates and deletes, and a test fails if upstream's schema gains one;
+      `src/concepts.ts` declares the election, registration, seal, vote and anchor concepts, and the
+      shared registry refuses drafts and final votes. Mapping the other upstream tables is open.)*
 - [ ] **1.2 Pen-only store.** `PenLog` over a store that offers no overwrite or delete; `penGuard` on
       any SQL. *A4, T1.*
 - [ ] **1.3 Validate on arrival.** Signature, device chain and validator on every record from any
@@ -49,7 +55,8 @@ so the meeting plans from results. The order after that follows the election's o
       (`p→c→a`, `p→c→r`), registrant lifecycle, disclosure and attestation policies. *B4, C1.*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
-- [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*
+- [x] **3.7 Roll final.** Quorum seal closes registration. *E2.*
+      *(2026-12-10: `finalRoll` in `src/election/registration.ts`: the first roll a quorum signs identically; law E2 tested.)*
 
 ## Track 4: keys (verbs track 4)
 
@@ -58,15 +65,24 @@ so the meeting plans from results. The order after that follows the election's o
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 
-- [ ] **5.1 Private drafts with strike-outs.** *T2, T9.*
-- [ ] **5.2 The witnessed close.** *T3, T5, T6.*
-- [ ] **5.3 The final vote and the common casting period; pools form only then.** *T8, E3, B5.*
+- [x] **5.1 Private drafts with strike-outs.** *T2, T9.*
+      *(2026-12-10: `VoterDevice` in `src/election/vote.ts`; T2 and T4 tested, drafts sync only between one voter's devices.)*
+- [x] **5.2 The witnessed close.** *T3, T5, T6.*
+      *(2026-12-10: the device fixes its cut on seeing enough TSA stamps; T3, T5 and T6 tested.)*
+- [x] **5.3 The final vote and the common casting period; pools form only then.** *T8, E3, B5.*
+      *(2026-12-10: `formBlocks` in `src/election/count.ts`: pools of 3 to 16 from all final votes at once, inside the casting period only; T8, T9, F3 tested.)*
 - [ ] **5.4 The anchor.** *T8.*
+      *(2026-12-10: `anchor` and `anchorsMatch` record and check the hash; publishing it to a store behind an interface is open.)*
 
 ## Track 6: results (verbs track 6)
 
 - [ ] **6.1 Polls closed seal; key release waits for it.** *E4, F6.*
+      *(2026-12-10: the polls-closed witness seal is done and the tally waits for it. Key release
+      waits for track 4.)*
 - [ ] **6.2 Tally, result seal, certification.** *E5, F5.*
+      *(2026-12-10: `tally` (a fold in canonical order, null until polls closed are witnessed) and
+      `result` (sealed at an officer quorum on one tally root) are done, with B3, E4, E5 and F5 tested.
+      Certification is open.)*
 
 ## Track 7: the stacks (ADR-0010)
 

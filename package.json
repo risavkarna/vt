@@ -1,0 +1,15 @@
+{
+  "name": "vt",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CoSys vt: VoteTorrent's workflows as a headless command line, bisimilar to upstream vt, on MACER records and MAVEN boxes (apps/vt/docs/adr).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --config vitest.config.mts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cosys/meta": "0.0.0"
+  }
+}
