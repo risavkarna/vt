@@ -1,0 +1,85 @@
+/**
+ * A peer and the one handler behind every door (ADR-0007 §1).
+ *
+ * The control endpoint (the `vt` command line), the in-process door the tests and an agent tool
+ * use, and any later app all hand a verb call to `handle`. It looks the verb up in the role's
+ * registry, runs it, and turns what happens into a reply. Doors differ only in how a call reaches
+ * it, which is what the doors law (C3) checks.
+ *
+ * @module
+ */
+
+import type { Link } from '../relay/link';
+import {
+  VERBS_VERB,
+  VERB_NAME,
+  VerbError,
+  type Answer,
+  type Reply,
+  type Role,
+} from '../ctl/protocol';
+
+/** What a peer knows about itself. Facts it holds come with track 1; this is its daemon state. */
+export interface PeerInfo {
+  readonly role: Role;
+  readonly label: string;
+  readonly peerId: string;
+  /** This boot's number, from the boot records in the peer's directory. */
+  readonly bootN: number;
+  /** Whether this boot had to make the peer's node state afresh over an unreadable one. */
+  readonly recreated: boolean;
+  readonly acceptTokenAttestations: boolean;
+  readonly startedAt: number;
+}
+
+export interface Peer {
+  readonly info: PeerInfo;
+  readonly link: Link;
+  /** Approval prompts this boot has made (none until approval-class verbs exist). */
+  readonly authPrompts: number;
+  /** Network hashes this peer joined, most recent first. */
+  readonly recentNetworks: readonly string[];
+  /** The officer keys that own this peer's networks (an authority peer only). */
+  readonly owners: readonly string[];
+  /** Asks the daemon to stop once the reply is written. */
+  readonly stop: (reason: string) => void;
+}
+
+export type Verb = (peer: Peer, args: Answer) => Answer | Promise<Answer>;
+export type Registry = Readonly<Record<string, Verb>>;
+
+/** Runs one call through a role's registry: the same code whichever door the call came in by. */
+export async function handle(
+  peer: Peer,
+  registry: Registry,
+  role: string,
+  verb: string,
+  args: Answer,
+): Promise<Reply> {
+  const began = performance.now();
+  const ms = (): number => Math.round(performance.now() - began);
+  if (role !== peer.info.role)
+    return { status: 400, body: { ok: false, error: { name: 'WrongRole' } } };
+  if (!VERB_NAME.test(verb))
+    return { status: 404, body: { ok: false, error: { name: 'NoSuchVerb' } } };
+  if (verb === VERBS_VERB)
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        result: { role: peer.info.role, verbs: Object.keys(registry).sort() },
+        ms: ms(),
+      },
+    };
+  const run = Object.hasOwn(registry, verb) ? registry[verb] : undefined;
+  if (!run) return { status: 404, body: { ok: false, error: { name: 'NoSuchVerb' } } };
+  try {
+    const result = await run(peer, args);
+    return { status: 200, body: { ok: true, result, ms: ms() } };
+  } catch (e) {
+    if (e instanceof VerbError)
+      return { status: 500, body: { ok: false, error: e.view(), ms: ms() } };
+    const name = e instanceof Error && e.name ? e.name : 'Error';
+    return { status: 500, body: { ok: false, error: { name, chain: [name] }, ms: ms() } };
+  }
+}

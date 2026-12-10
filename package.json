@@ -1,0 +1,22 @@
+{
+  "name": "vt",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CoSys vt: VoteTorrent's workflows as a headless command line, bisimilar to upstream vt (ADR-0000, ADR-0009). Pen only and time-based; every step that depends on an absence waits for a named seal.",
+  "type": "module",
+  "scripts": {
+    "vt": "tsx src/bin/vt.ts",
+    "relay": "tsx src/relay/main.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --config vitest.config.mts",
+    "diff:live": "VT_DIFF_LIVE=1 vitest run --config vitest.config.mts test/diff",
+    "diff:record": "VT_DIFF_LIVE=1 VT_DIFF_RECORD=1 vitest run --config vitest.config.mts test/diff"
+  },
+  "dependencies": {
+    "@cosys/crypto": "0.0.0",
+    "@cosys/meta": "0.0.0"
+  },
+  "devDependencies": {
+    "tsx": "4.23.13"
+  }
+}

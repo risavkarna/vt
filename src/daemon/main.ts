@@ -1,0 +1,182 @@
+/**
+ * A role daemon: one peer, its link to the relay, and its control endpoint.
+ *
+ * Boot order: take the directory's lock, read or make the peer key, add this boot's record, link
+ * to the relay, write the control token, serve, and write `ctl.port` last, so a port file means the
+ * daemon is ready. Stopping removes the port file first, then the token and the lock. Those three
+ * files are local working state (ADR-0001 §4); the peer key and the boot records are never
+ * rewritten or removed.
+ *
+ * The bin runs it as a process; the tests run it in-process with their own `exit` and `out`.
+ *
+ * @module
+ */
+
+import { mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import {
+  bytesToHex,
+  generateSigningKey,
+  hexToBytes,
+  randomBytes,
+  signingPublicKey,
+} from '@cosys/crypto';
+
+import { dialRelay, readRelayEnv, unlinked, type Link } from '../relay/link';
+import { LOCK_FILE, PORT_FILE, TOKEN_FILE, type ExitCode } from '../ctl/protocol';
+import { serveCtl } from '../ctl/server';
+import { REGISTRIES } from '../verbs/common';
+import { handle, type Peer, type Registry } from './peer';
+import type { StartOptions } from './start-args';
+
+export interface DaemonDeps {
+  readonly out: (line: string) => void;
+  readonly exit: (code: ExitCode) => void;
+  /** Overrides the role's registry (tests). */
+  readonly registry?: Registry;
+  /** Skip the relay and run unlinked (the in-process tests). */
+  readonly noRelay?: boolean;
+}
+
+export interface Daemon {
+  readonly peer: Peer;
+  readonly registry: Registry;
+  readonly stop: (reason: string) => Promise<void>;
+  readonly stopped: Promise<string>;
+}
+
+const write = (path: string, text: string): void =>
+  writeFileSync(path, text, { mode: 0o600, flag: 'wx' });
+
+function lock(dir: string): string | null {
+  const path = join(dir, LOCK_FILE);
+  try {
+    write(path, `${process.pid}\n`);
+    return null;
+  } catch {
+    const pid = Number(readFileSync(path, 'utf8').trim());
+    try {
+      if (pid > 0) process.kill(pid, 0);
+      return 'locked';
+    } catch {
+      unlinkSync(path); // the process that held it is gone
+      return lock(dir);
+    }
+  }
+}
+
+function peerKey(dir: string): string {
+  const path = join(dir, 'node', 'peer-key.json');
+  mkdirSync(join(dir, 'node'), { recursive: true, mode: 0o700 });
+  try {
+    const held = JSON.parse(readFileSync(path, 'utf8')) as { secret: string };
+    return bytesToHex(signingPublicKey(hexToBytes(held.secret)));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('peer-key');
+    const secret = generateSigningKey();
+    write(path, `${JSON.stringify({ secret: bytesToHex(secret) })}\n`);
+    return bytesToHex(signingPublicKey(secret));
+  }
+}
+
+export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<Daemon | null> {
+  const began = Date.now();
+  const { role, label, peerDir } = opts;
+  const fail = (token: string): null => {
+    deps.out(`VT-DAEMON-BOOT-FAILED role=${role} peer=${label} token=${token}`);
+    deps.out(`VT-DAEMON-STOPPED role=${role} peer=${label} reason=boot-failed`);
+    deps.exit(1);
+    return null;
+  };
+  mkdirSync(peerDir, { recursive: true, mode: 0o700 });
+  const locked = lock(peerDir);
+  if (locked) return fail(locked);
+  const unlock = (): void => unlinkSync(join(peerDir, LOCK_FILE));
+  let peerId: string;
+  try {
+    peerId = peerKey(peerDir);
+  } catch {
+    unlock();
+    return fail('peer-key');
+  }
+  const bootN = readdirSync(peerDir).filter((f) => /^boot-\d+\.json$/.test(f)).length + 1;
+  write(
+    join(peerDir, `boot-${bootN}.json`),
+    `${JSON.stringify({ bootN, role, label, at: new Date(began).toISOString() })}\n`,
+  );
+
+  let link: Link;
+  const relayBegan = Date.now();
+  if (deps.noRelay) link = unlinked(peerId);
+  else {
+    const address = readRelayEnv(opts.relayEnv);
+    if ('refused' in address) {
+      unlock();
+      return fail('relay-env');
+    }
+    try {
+      link = await dialRelay(address, peerId, opts.relayReadyMs);
+    } catch {
+      unlock();
+      return fail('relay');
+    }
+  }
+  const relayReadyMs = Date.now() - relayBegan;
+
+  let resolveStopped: (reason: string) => void = () => {};
+  const stopped = new Promise<string>((r) => (resolveStopped = r));
+  let stopping = false;
+  const registry = deps.registry ?? REGISTRIES[role];
+  let close: () => Promise<void> = async () => {};
+  const stop = async (reason: string): Promise<void> => {
+    if (stopping) return;
+    stopping = true;
+    for (const f of [PORT_FILE, TOKEN_FILE, LOCK_FILE]) {
+      try {
+        unlinkSync(join(peerDir, f));
+      } catch {
+        // already gone
+      }
+    }
+    await close();
+    await link.close();
+    deps.out(`VT-DAEMON-STOPPED role=${role} peer=${label} reason=${reason}`);
+    resolveStopped(reason);
+    deps.exit(0);
+  };
+  const peer: Peer = {
+    info: {
+      role,
+      label,
+      peerId,
+      bootN,
+      recreated: false,
+      acceptTokenAttestations: opts.acceptTokenAttestations,
+      startedAt: began,
+    },
+    link,
+    authPrompts: 0,
+    recentNetworks: [],
+    owners: [],
+    // The reply is written before the daemon goes.
+    stop: (reason) => void setTimeout(() => void stop(reason), 50),
+  };
+  const token = bytesToHex(randomBytes(32));
+  write(join(peerDir, TOKEN_FILE), `${token}\n`);
+  const { server, port } = await serveCtl(
+    token,
+    (callerRole, verb, args) => handle(peer, registry, callerRole, verb, args),
+    (verb, status, ms) => deps.out(`VT-CALL peer=${label} verb=${verb} status=${status} ms=${ms}`),
+  );
+  close = () =>
+    new Promise((done) => {
+      server.close(() => done());
+      server.closeAllConnections();
+    });
+  write(join(peerDir, PORT_FILE), `${port}\n`);
+  deps.out(
+    `VT-DAEMON-READY role=${role} peer=${label} boot=${bootN} readyMs=${Date.now() - began} recreated=false relayReadyMs=${relayReadyMs}`,
+  );
+  return { peer, registry, stop, stopped };
+}

@@ -28,7 +28,11 @@ or improving them."
 - **V1. Transport.** CoSys's peer stack (iroh, as in tda ADR-15 and ADR-37), or an in-process
   transport only until the laws hold. Recommended: in-process first; the bisimulation and the laws do
   not need a network, and the transport is a handler swap later (a natural transformation that keeps
-  every view, tda ADR-41 §5).
+  every view, tda ADR-41 §5). *(2026-12-10, the build session: no answer yet, so the build takes the
+  recommended option. Upstream's daemons are separate processes that meet through a loopback relay,
+  so vt's do too, through its own relay on 127.0.0.1. That relay is the in-process transport with a
+  socket in front of it, and nothing leaves the host. Today it only links each daemon; forwarding
+  comes with the first verb that sends a record between peers.)*
 - **V2. How vt takes `@cosys/meta`.** Settled while vt lives in tda (`apps/vt/`, Risav, 2026-12-10):
   a workspace dependency by name. If vt moves to its own repository, a vendored copy under
   `vendor/meta` with its commit noted, until the package is published.
