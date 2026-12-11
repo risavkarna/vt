@@ -120,6 +120,12 @@ export const DKG_COMMITMENT = crypto('dkg_commitment', 'categorical');
 /** One round-2 share, sealed to its recipient keyholder: readable by that keyholder alone. */
 export const DKG_SHARE = crypto('dkg_share', 'categorical');
 /**
+ * A keyholder's complaint that a dealer's round-2 share to it does not open or does not match the
+ * dealer's commitment. It reveals the complainant's transport secret for that attempt, so anyone can
+ * open the share and judge; the attempt ends either way, and whoever was wrong is left out after.
+ */
+export const DKG_COMPLAINT = crypto('dkg_complaint', 'categorical');
+/**
  * A keyholder's statement of the group key it derived, `of` an election revision; the key exists
  * when every keyholder agrees (F7), each statement co-signing the election.
  */
@@ -270,6 +276,7 @@ export const SHARED_CONCEPTS: readonly Concept[] = [
   DKG_BINDING,
   DKG_COMMITMENT,
   DKG_SHARE,
+  DKG_COMPLAINT,
   ELECTION_KEY,
   KEY_RELEASE,
   REGISTRATION_BRIDGE_KEY,

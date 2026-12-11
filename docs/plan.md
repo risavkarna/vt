@@ -128,6 +128,14 @@ signature tasks, elections and election.
       (record signatures already bind each package to its election, so a replay into another
       election fails, but attempts and restarts are not modelled), complaints with evidence when a
       share does not open, and round deadlines.)*
+      *(Same day, second slice: attempts, complaints and deadlines, as upstream's evaluator rules 5,
+      8 and 10 have them. A keyholder whose share from a dealer does not open or fails Feldman's
+      check (`dealtShareValid`, ADR-03 §F as amended) publishes `dkg_complaint` with its transport
+      secret for the attempt; the attempt ends and the fold leaves out whoever was wrong. At most 3
+      attempts; fewer than k left fails. A keyholder silent past `dkgRoundMs` (24 h by default) is
+      `overdue` in `dkg-status`, a flag for officers that ends nothing. `test/election/dkg-faults.test.ts`
+      keeps F7 over all of it. Still open: the R0 commit-reveal, and officers revoking a keyholder,
+      which waits for election revisions (2.2).)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 

@@ -92,7 +92,7 @@ export const UPSTREAM_TABLES: Readonly<Record<string, UpstreamTable>> = {
   ProposedOption: to('guarded', 'ballot_proposal'),
   Keyholder: to('none', 'keyholder', 'retraction'),
   KeyholderDkgBinding: to('both', 'dkg_binding'),
-  KeyholderDkgMessage: to('both', 'dkg_commitment', 'dkg_share'),
+  KeyholderDkgMessage: to('both', 'dkg_commitment', 'dkg_share', 'dkg_complaint'),
   ElectionKey: to('both', 'election_key'),
   KeyholderShareRelease: to('both', 'key_release'),
   Task: to('guarded', 'task'),
