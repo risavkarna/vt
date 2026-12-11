@@ -58,6 +58,7 @@ const TIMES = new Set([
   'createMs',
   'proposeMs',
   'submitMs',
+  'joinMs',
   'waitMs',
   'digestMs',
   'completeMs',
@@ -78,6 +79,7 @@ const IDS = new Set([
   'electionId',
   'ballotId',
   'inviteKey8',
+  'userId8',
   'key',
   'task',
 ]);

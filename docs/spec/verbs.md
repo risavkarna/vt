@@ -16,7 +16,7 @@ daemon serves it, and the runner compares it from the first build.
 | Role | Verb | Upstream meaning | Track | Status |
 | --- | --- | --- | --- | --- |
 | officer | `found` | Found the network | 1 network and officers | bisimilar |
-| officer | `join` | Join a second officer's network (registered, not used by a one-officer run) | 1 network and officers | todo |
+| officer | `join` | Join a second officer's network (registered, not used by a one-officer run) | 1 network and officers | built |
 | officer | `mint` | Mint a voter join code | 1 network and officers | bisimilar |
 | officer | `create-election` | Create the election | 2 elections | bisimilar |
 | officer | `keyholder-policy` | Set the keyholder policy | 4 keys | bisimilar |
@@ -115,11 +115,11 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `registrations` | Read the registration queue | 3 registration | todo |
 | officer | `readback` | Read peer readiness and memory use | 1 network and officers | bisimilar |
 | officer | `stop` | Stop this peer daemon | 1 network and officers | bisimilar |
-| keyholder | `join` | Join the officer's network | 4 keys | todo |
-| keyholder | `accept` | Accept the seat invitation | 4 keys | todo |
+| keyholder | `join` | Join the officer's network | 4 keys | built |
+| keyholder | `accept` | Accept the seat invitation | 4 keys | built |
 | keyholder | `dkg` | Drive the distributed key generation | 4 keys | todo |
 | keyholder | `release` | Release the key share | 4 keys | todo |
-| keyholder | `decline` | Decline the seat invitation from its share file | 4 keys | todo |
+| keyholder | `decline` | Decline the seat invitation from its share file | 4 keys | built |
 | keyholder | `dkg-status` | Read the DKG phase, this seat's state and overdue keyholders | 4 keys | todo |
 | keyholder | `results` | Read results for peer agreement | 6 results | todo |
 | keyholder | `capability` | Read the shared voter-invite capability | 4 keys | todo |

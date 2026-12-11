@@ -38,6 +38,7 @@ import {
   NO_NET,
   PEERS,
   SECRET_PREFIX,
+  SHARE_PREFIX,
   TOKEN,
   VERB_FLAGS,
   verbPool,
@@ -236,7 +237,13 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                       ? revisionFile
                       : f.startsWith(SECRET_PREFIX)
                         ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                        : f,
+                        : f.startsWith(SHARE_PREFIX)
+                          ? join(
+                              dirOf('officer', twin),
+                              'secrets',
+                              `${f.slice(SHARE_PREFIX.length)}.share`,
+                            )
+                          : f,
     ),
   ];
 };

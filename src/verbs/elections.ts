@@ -495,7 +495,12 @@ async function election(peer: Peer, args: Answer): Promise<Answer> {
     .map((b) => {
       const v = ballotConfirmation(b, me, ceb?.threshold ?? 1, seenOf(all, drafts, b));
       return { id: b.body.ballot, locked: v.locked, confirmed: v.confirmed };
-    });
+    })
+    // Upstream's `getBallots`: confirmed ballots first, then the proposed ones, each by id.
+    .sort(
+      (x, y) =>
+        Number(y.confirmed) - Number(x.confirmed) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0),
+    );
   return {
     electionId: e.body.election,
     title: e.body.title,

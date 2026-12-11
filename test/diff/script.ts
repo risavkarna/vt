@@ -83,6 +83,9 @@ export const AUTHORITY = '$authority';
  * of that side's own (0700, outside the repository), where `mint` writes and `join` reads.
  */
 export const SECRET_PREFIX = '$secret/';
+/** A flag value naming a seat share the officer's `invite-keyholder` wrote in its peer's `secrets/`. */
+export const SHARE_PREFIX = '$share/';
+export const share = (name: string): string => `${SHARE_PREFIX}${name}`;
 export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
 /** The authority a call names before its peer has read one: well formed, and no authority's. */
 export const NO_AUTHORITY = '0'.repeat(8);
@@ -601,6 +604,59 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       v('readback'),
       o('stop'),
       v('stop'),
+    ];
+  })(),
+  'authority-join': (() => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const k = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'kh-a',
+      role: 'keyholder',
+      verb,
+      flags,
+    });
+    const code = secret('kh-code');
+    const fp = secret('kh-fp');
+    const join = ['--code-file', code, '--expect-fingerprint-file', fp, '--network-hash', NET];
+    return [
+      { kind: 'start', label: 'officer' },
+      o('found', '--name', 'River Town', '--token-file', TOKEN),
+      o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', fp),
+      o('join', ...join, '--expect-name', 'River Town'),
+      o('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      o('join', ...join),
+      o('create-election', '--network', NET, '--token-file', TOKEN),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-b'),
+      { kind: 'start', label: 'kh-a' },
+      k('accept', '--network', NET, '--share-file', share('seat-kh-a')),
+      k('join', ...join),
+      k('join', ...join, '--expect-name', 'River Town', '--code', 'x'),
+      k('join', ...join, '--expect-name', 'River Town', '--x', '1'),
+      k('join', ...join, '--expect-name', 'River Town', '--timeout-ms', '5'),
+      k('join', ...join, '--expect-name', 'Other Town', '--token-file', TOKEN),
+      k('join', ...join, '--expect-name', 'River Town'),
+      k('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      k('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      k('accept', '--network', NET),
+      k('accept', '--network', NET, '--share-file', 'rel/share'),
+      k('accept', '--network', NET, '--share-file', share('seat-none')),
+      k('accept', '--network', NET, '--share-file', share('seat-kh-a'), '--share', 'x'),
+      k('decline', '--network', NET, '--share-file', share('seat-kh-b')),
+      k('decline', '--network', NET, '--share-file', share('seat-kh-b')),
+      k('accept', '--network', NET, '--share-file', share('seat-kh-b'), '--token-file', TOKEN),
+      k('accept', '--network', NET, '--share-file', share('seat-kh-a')),
+      k('accept', '--network', NET, '--share-file', share('seat-kh-a'), '--token-file', TOKEN),
+      k('accept', '--network', NET, '--share-file', share('seat-kh-a'), '--token-file', TOKEN),
+      k('readback'),
+      o('stop'),
+      k('stop'),
     ];
   })(),
 };

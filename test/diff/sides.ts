@@ -22,6 +22,7 @@ import {
   AUTHORITY,
   BALLOT,
   SECRET_PREFIX,
+  SHARE_PREFIX,
   ELECTION,
   ME8,
   NET,
@@ -281,7 +282,14 @@ export async function runScript(
         results.push({ exit: code ?? 0, out: shown.join('\n'), err: '' });
         continue;
       }
-      const flags = made.resolve(step.label, step.flags);
+      const flags = made.resolve(
+        step.label,
+        step.flags.map((f) =>
+          f.startsWith(SHARE_PREFIX)
+            ? join(dir('officer'), 'secrets', `${f.slice(SHARE_PREFIX.length)}.share`)
+            : f,
+        ),
+      );
       const argv = [step.role, step.verb, '--peer', dir(step.label), ...flags];
       const raw = side.call ? await side.call(argv) : await spawnCall(side.vt, argv);
       made.saw(step, raw);
