@@ -229,6 +229,12 @@ signature tasks, elections and election.
       `test/bridge/fence.test.ts`. Open: Optimystic underneath, the Sereus strand around it, and K1
       through the differential runner.)*
 - [ ] **7.4 Bridge courier box.** Sereus networking with FRET over libp2p. *K2.*
+      *(2026-12-11, first slice: `src/bridge/libp2p-courier.ts`, a courier over the client node
+      `@optimystic/db-p2p` 1.32.0 builds (libp2p 3 with TCP, Noise and yamux, FRET beside it), on
+      vt's own protocol `/cosys-vt/courier/1`. It passes the courier conformance suite, the delivery
+      property included, with the iroh courier's `PeerDirectory` and mailboxes in memory. Open:
+      routing to a party through FRET instead of a directory, mailboxes in an Optimystic
+      collection, and K2 through the differential runner.)*
 - [ ] **7.5 The stacks bisimilar.** The differential runner over vt-on-CoSys, vt-on-bridge and upstream
       `vt`, the same seeded scripts. *K1, K2, G2, G4.*
 

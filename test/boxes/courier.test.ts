@@ -19,12 +19,14 @@ import {
   CourierError,
   MAILBOX_BYTES,
   MAX_RECORD_BYTES,
+  Mailboxes,
   MemoryHub,
   type Arrival,
   type CourierBox,
 } from '../../src/boxes/courier';
 import { CouchMailboxes, PREFIX, withMailboxes } from '../../src/boxes/couch-mailbox';
 import { MemoryDirectory, joinIroh, loadIroh } from '../../src/boxes/iroh-courier';
+import { joinLibp2p } from '../../src/bridge/libp2p-courier';
 import { dialRelay } from '../../src/relay/client';
 import { startRelay } from '../../src/relay/server';
 import { startCouchDouble } from '../support/couch-double';
@@ -91,6 +93,17 @@ const NETWORKS: readonly (readonly [string, () => Promise<Network>])[] = [
         ] as const,
       ]
     : []),
+  [
+    'libp2p through Optimystic (bridge)',
+    async () => {
+      const directory = new MemoryDirectory();
+      const mailboxes = new Mailboxes();
+      return {
+        join: (party, on) => joinLibp2p<Body>(directory, 'vt-suite', party, on, mailboxes),
+        stop: async () => {},
+      };
+    },
+  ],
   ...(process.env['VT_COUCHDB_URL']
     ? [
         [
@@ -417,7 +430,7 @@ for (const [name, start] of NETWORKS) {
             await net.stop();
           }
         },
-        { seed: 11, runs: name === 'in-process hub' ? 150 : 25 },
+        { seed: 11, runs: name === 'in-process hub' ? 150 : name.includes('bridge') ? 10 : 25 },
       );
     });
   });

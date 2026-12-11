@@ -221,3 +221,11 @@ does not run that check when `INSERT OR REPLACE` removes a held row, so `penGuar
 every statement the box runs, is the only guard on that path. The test that shows it is kept as it
 is, so a Quereus release that closes the gap is noticed. Optimystic underneath and a Sereus strand
 around it follow; neither changes the box's interface.
+
+The bridge courier's first slice (same day) is `src/bridge/libp2p-courier.ts`: each party runs the
+client node `@optimystic/db-p2p` 1.32.0's `createLibp2pNode` builds, storing no blocks, and speaks
+`/cosys-vt/courier/1` on it. It passes the courier conformance suite. It finds a party through the
+same `PeerDirectory` as the iroh courier for now; routing through FRET's ring is next. Beside the
+pinned row it needs `@multiformats/multiaddr` 13.0.3 (Apache-2.0 OR MIT), which the Optimystic node
+already brings, declared so the bridge can name an address; every package the bridge added is MIT,
+Apache-2.0, or both.
