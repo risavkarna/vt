@@ -31,6 +31,9 @@ import {
   DKG_SHARE,
   ELECTION,
   ELECTION_KEY,
+  INVITATION,
+  INVITATION_ANSWER,
+  INVITATION_CANCELLATION,
   KEY_RELEASE,
   NETWORK,
   OFFICER,
@@ -63,6 +66,7 @@ import {
   toSecond,
 } from './governance/admin';
 import { ALL_SCOPES, MEMBER_KEY } from './governance/found';
+import { INVITATION_SPAN_MS, OFFICER_INVITE, chainOf, inviteeOf } from './governance/invite';
 import { canonicalOf } from './translation/network';
 import { signatureRefusal, type Directory } from './signing';
 
@@ -192,6 +196,8 @@ const namedOf = (
   );
 
 const SCOPES: ReadonlySet<string> = new Set(ALL_SCOPES);
+/** Upstream's `PERSON_TEXT_RE`: a name or title an invitation offers. */
+const PERSON_TEXT = /^[\p{L}\p{N} .,'()&-]{1,80}$/u;
 
 /** Thresholds as upstream's `ThresholdPoliciesValid`: each names a scope and needs one signature or more. */
 const policiesValid = (policies: unknown): boolean =>
@@ -335,6 +341,31 @@ const promotion = (r: Rec, held: PenLog, b: Body): Verdict =>
         ),
       ),
   );
+
+/** Whether `user` accepted an officer invitation of `authority` before `at` (law D1). */
+const acceptedBefore = (held: PenLog, authority: unknown, user: string, at: number): boolean =>
+  held.records().some((a) => {
+    if (a.concept !== key(INVITATION_ANSWER) || a.stamp >= at) return false;
+    const ab = bodyOf(a);
+    if (ab.accepted !== true || ab.user !== user) return false;
+    const inv = held.get(targets(a, 'answers')[0] ?? '');
+    return inv !== undefined && bodyOf(inv).authority === authority;
+  });
+
+/**
+ * Who may resend or withdraw an invitation: the officer who sent it, or a `rad` officer of the
+ * administration current then (upstream's `invite-not-authorized`).
+ */
+const senderOrRad = (r: Rec, held: PenLog, version: Rec, authority: unknown): Verdict => {
+  const original = chainOf(held.records(), version)?.versions[0];
+  if (original?.author === r.author) return 'valid';
+  return currentAt(held, authority, r.stamp, (g) =>
+    ok(
+      holdersIn(g, RAD).includes(r.author),
+      'it is written by the officer who sent the invitation or a rad officer',
+    ),
+  );
+};
 
 const GOVERNANCE: Readonly<Record<string, Validator>> = {
   [key(USER)]: (r) =>
@@ -528,6 +559,147 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
           const missing = roster.find((e) => !users.has(e.user));
           return missing ? { pending: `user ${missing.user} is not held yet` } : 'valid';
         },
+        // An officer the change adds accepted an invitation first (D1).
+        () =>
+          currentAt(held, b.authority, r.stamp, (g) => {
+            const now = new Set(usersOf(g));
+            const unpaired = roster.find(
+              (e) => !now.has(e.user) && !acceptedBefore(held, b.authority, e.user, r.stamp),
+            );
+            return unpaired
+              ? { pending: `no acceptance by ${unpaired.user} of an invitation is held yet` }
+              : 'valid';
+          }),
+      );
+    }),
+
+  [key(INVITATION)]: (r, held) =>
+    shaped(r, ['authority', 'type', 'name', 'title', 'scopes', 'expiration', 'inviteKey'], () => {
+      const b = bodyOf(r);
+      const resent = targets(r, 'supersedes').length > 0;
+      return all(
+        () => ok(text(b.authority) && b.type === OFFICER_INVITE, 'it is an officer invitation'),
+        () =>
+          ok(
+            typeof b.name === 'string' &&
+              PERSON_TEXT.test(b.name) &&
+              typeof b.title === 'string' &&
+              PERSON_TEXT.test(b.title),
+            'it offers a name and a title',
+          ),
+        () => ok(scopesValid(b.scopes) && b.scopes.length > 0, 'its scopes are scopes, each once'),
+        () =>
+          ok(
+            typeof b.inviteKey === 'string' && HASH.test(b.inviteKey),
+            'its key is 32 bytes of hex',
+          ),
+        () => ok(int(b.expiration), 'it names its expiry'),
+        () =>
+          ok(
+            r.entity === `authority/${String(b.authority)}/invitation/${String(b.inviteKey)}`,
+            'its entity',
+          ),
+        () => ok(r.refs.length === (resent ? 2 : 1), 'it names its authority, and what it resends'),
+        () => namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => 'valid'),
+        () =>
+          resent
+            ? named(r, 'supersedes', held, (prev) =>
+                all(
+                  () =>
+                    ok(
+                      prev.concept === r.concept &&
+                        prev.entity === r.entity &&
+                        json(prev.body) === json(r.body),
+                      'it resends the invitation it supersedes, unchanged',
+                    ),
+                  () => ok(prev.stamp < r.stamp, 'it is made after what it resends'),
+                  () =>
+                    ok(
+                      toSecond(r.stamp) < (b.expiration as number),
+                      'it is resent before the invitation expires',
+                    ),
+                  () => senderOrRad(r, held, prev, b.authority),
+                ),
+              )
+            : all(
+                () =>
+                  ok(
+                    b.expiration === r.stamp + INVITATION_SPAN_MS,
+                    'it expires an hour after it is made',
+                  ),
+                () =>
+                  currentAt(held, b.authority, r.stamp, (g) =>
+                    ok(
+                      usersOf(g).includes(r.author),
+                      'it is sent by an officer of the current administration',
+                    ),
+                  ),
+              ),
+      );
+    }),
+
+  [key(INVITATION_ANSWER)]: (r, held) => {
+    const accepted = bodyOf(r).accepted === true;
+    return shaped(
+      r,
+      accepted ? ['authority', 'accepted', 'user'] : ['authority', 'accepted'],
+      () => {
+        const b = bodyOf(r);
+        return all(
+          () => ok(text(b.authority) && typeof b.accepted === 'boolean', 'its fields are named'),
+          () => ok(!accepted || text(b.user), 'an acceptance names its user'),
+          () => ok(r.refs.length === 1, 'it names what it answers alone'),
+          () =>
+            named(r, 'answers', held, (inv) =>
+              all(
+                () =>
+                  ok(
+                    inv.concept === key(INVITATION) && bodyOf(inv).authority === b.authority,
+                    'it answers an invitation of its authority',
+                  ),
+                () =>
+                  ok(
+                    r.author === inviteeOf(String(bodyOf(inv).inviteKey)),
+                    'it is written by the holder of the invitation key',
+                  ),
+                () => ok(r.entity === `${inv.entity}/answer`, 'its entity'),
+                () => ok(r.stamp >= inv.stamp, 'it answers a version made before it'),
+                () =>
+                  ok(
+                    toSecond(r.stamp) < (bodyOf(inv).expiration as number),
+                    'it answers before the invitation expires',
+                  ),
+                () =>
+                  !accepted ||
+                  held.records().some((u) => u.concept === key(USER) && bodyOf(u).id === b.user)
+                    ? 'valid'
+                    : { pending: `user ${String(b.user)} is not held yet` },
+              ),
+            ),
+        );
+      },
+    );
+  },
+
+  [key(INVITATION_CANCELLATION)]: (r, held) =>
+    shaped(r, ['authority'], () => {
+      const b = bodyOf(r);
+      return all(
+        () => ok(text(b.authority), 'its authority is named'),
+        () => ok(r.refs.length === 1, 'it names what it withdraws alone'),
+        () =>
+          named(r, 'cancels', held, (inv) =>
+            all(
+              () =>
+                ok(
+                  inv.concept === key(INVITATION) && bodyOf(inv).authority === b.authority,
+                  'it withdraws an invitation of its authority',
+                ),
+              () => ok(r.entity === `${inv.entity}/cancellation`, 'its entity'),
+              () => ok(r.stamp >= inv.stamp, 'it withdraws a version made before it'),
+              () => senderOrRad(r, held, inv, b.authority),
+            ),
+          ),
       );
     }),
 

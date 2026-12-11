@@ -41,6 +41,13 @@ import {
   type Policy,
 } from '../../src/governance/admin';
 import { ALL_SCOPES, found } from '../../src/governance/found';
+import {
+  answerRecord,
+  invitationRecord,
+  inviteKeyPair,
+  resendRecord,
+  withdrawalRecord,
+} from '../../src/governance/invite';
 import { idOf, record, sha256 } from '../../src/records';
 import { Signer, type Signed } from '../../src/signing';
 import { VALIDATED, validate } from '../../src/validation';
@@ -77,15 +84,26 @@ const VOTERS = ['v1', 'v2', 'v3'];
 /** Each party's key, from its name, so every world here holds the same directory. */
 const secretOf = (name: string): Uint8Array =>
   new Uint8Array(createHash('sha256').update(`vt-arrival-test/1:${name}`).digest());
-const world = (): World => new World(PARTIES, undefined, secretOf);
+/** The key `o1` invites `o2` with, the same in every world. */
+const invite = (): ReturnType<typeof inviteKeyPair> => inviteKeyPair(secretOf('invitation'));
+/** A record signed by its author: a party of the world, or the holder of the invitation key. */
+const signAs = (w: World, author: string, r: Rec): Signed =>
+  author === invite().signer.name ? invite().signer.sign(r) : w.sign(author, r);
+const world = (): World => {
+  const w = new World(PARTIES, undefined, secretOf);
+  const { inviteKey, signer } = invite();
+  w.directory.add(signer.name, inviteKey, 'person');
+  return w;
+};
 
 const policies = (rad: number): Policy[] =>
   ALL_SCOPES.map((policy) => ({ policy, threshold: policy === RAD ? rad : 1 }));
 
 /**
  * Every record of a founding, one election and two administration changes as vt's own flow writes
- * them, each signed by its author. The first change adds `o2` as a second `rad` officer with a
- * `rad` threshold of two, so the second, proposed by `o1`, needs `o2`'s cosign before it is
+ * them, each signed by its author. `o2` accepts `o1`'s invitation, a second invitation is resent
+ * and withdrawn, and the first change adds
+ * `o2` as a second `rad` officer with a `rad` threshold of two, so the second, proposed by `o1`, needs `o2`'s cosign before it is
  * written; `o1` then cancels it before it takes effect.
  */
 async function election(): Promise<Signed[]> {
@@ -93,6 +111,11 @@ async function election(): Promise<Signed[]> {
   const order: string[] = [];
   const publish = async (author: string, r: Rec): Promise<void> => {
     await w.publish(author, r);
+    await w.settle();
+    order.push(r.id);
+  };
+  const publishSigned = async (from: string, r: Signed): Promise<void> => {
+    await w.publishSigned(from, r);
     await w.settle();
     order.push(r.id);
   };
@@ -135,7 +158,8 @@ async function election(): Promise<Signed[]> {
   await publish('o1', signResult('o1', E, id, tally, 32));
   await publish('o1', anchor('o1', id, await w.log('o1'), 'test', 33));
 
-  // `o2` joins the network, then two administration changes, each made the full delay ahead.
+  // `o2` joins the network and accepts `o1`'s invitation, then two administration changes, each
+  // made the full delay ahead.
   await publish(
     'o2',
     record({
@@ -147,6 +171,32 @@ async function election(): Promise<Signed[]> {
     }),
   );
   const authority = founding.records.find((r) => r.concept === key(AUTHORITY))!;
+  const key2 = invite();
+  const invitation = invitationRecord({
+    authority,
+    name: 'Second officer',
+    title: 'Clerk',
+    scopes: [RAD, 'rn'],
+    inviteKey: key2.inviteKey,
+    by: 'o1',
+    at: 34,
+  });
+  await publish('o1', invitation);
+  await publishSigned('o2', key2.signer.sign(answerRecord(invitation, 'o2', 34)));
+  // A second invitation, resent and then withdrawn unanswered.
+  const unanswered = invitationRecord({
+    authority,
+    name: 'Third officer',
+    title: 'Clerk',
+    scopes: ['rn'],
+    inviteKey: inviteKeyPair(secretOf('withdrawn invitation')).inviteKey,
+    by: 'o1',
+    at: 34,
+  });
+  await publish('o1', unanswered);
+  const resent = resendRecord(unanswered, 'o1', 35);
+  await publish('o1', resent);
+  await publish('o1', withdrawalRecord(resent, 'o1', 36));
   const roster = [
     { proposedName: 'vt officer', user: 'o1', title: 'Chair', scopes: [...ALL_SCOPES].sort() },
     { proposedName: 'Second officer', user: 'o2', title: 'Clerk', scopes: [RAD, 'rn'] },
@@ -258,16 +308,16 @@ function altered(w: World, r: Signed, change: Change): Rec {
     }
     case 'extra-field':
       // A field the concept does not name, signed by the author.
-      return w.sign(r.author, reid({ ...bare, body: { ...body, note: 'more' } }));
+      return signAs(w, r.author, reid({ ...bare, body: { ...body, note: 'more' } }));
     case 'undeclared':
-      return w.sign(r.author, reid({ ...bare, concept: 'vote@1' }));
+      return signAs(w, r.author, reid({ ...bare, concept: 'vote@1' }));
     case 'unvalidated':
       // A declared concept no engine validates yet.
-      return w.sign(r.author, reid({ ...bare, concept: key(CERTIFICATION), refs: [] }));
+      return signAs(w, r.author, reid({ ...bare, concept: key(CERTIFICATION), refs: [] }));
     case 'dangling':
       // Names an election no store holds; a record that names none is tampered with instead.
       return 'election' in body
-        ? w.sign(r.author, reid({ ...bare, body: { ...body, election: sha256('nowhere') } }))
+        ? signAs(w, r.author, reid({ ...bare, body: { ...body, election: sha256('nowhere') } }))
         : tampered;
   }
 }

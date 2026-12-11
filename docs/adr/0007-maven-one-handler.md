@@ -143,3 +143,44 @@ change and whether this peer may cancel it. The records follow upstream's engine
    still share a second, the later one made is current. The differential tour found this: a change
    made with no delay in the founding's second was hidden by the founding, which vt then compared
    to the millisecond.
+
+## Amendment, 2026-12-11: officer invitations (plan 2.1, third slice)
+
+An authority pairs with a person it has not met by an invitation, and what that person sends it is
+admitted only while the pairing stands (law D1). The records follow upstream's engine
+(`AuthorityEngine.createOfficerInvite`, `saveInviteWithSigning`, `resendInvite`, `cancelInvite`,
+`InvitationEngine.respondToInvite`, `readInviteChain`), in the shapes T gives upstream's rows
+(`src/governance/invite.ts`).
+
+1. **An invitation is an officer's signature.** An officer of the current administration writes
+   it for a one-time invitation key, with the name, title and scopes it offers and an expiry an
+   hour after it is made. Upstream checks only that the inviter is a current officer, and signs
+   the invitation once under `rad` on the assumption that one signature suffices; vt's record
+   signature is that one signature, and an agent key alone never gives it (rule 5).
+2. **The invitee answers with the invitation key.** An answer's author is the key's holder,
+   `invite-key/<key>`, which the directory names once the invitation is held, so only the person
+   holding the share can answer. Upstream signs its answer with the same key, and its accept takes
+   no approval token; neither does vt's. An acceptance names the user who takes the place, and a
+   replica keeps it waiting until it holds that user's record.
+3. **Which answer counts is a read, not a refusal.** As upstream's `readInviteChain` reads one: at
+   a time, the latest version made by then is the head, and the pairing stands while no answer
+   counts yet, the head is not withdrawn, no earlier version was withdrawn after the head was made
+   (upstream's backstop), and the expiry is ahead, a canonical second before the fractional expiry
+   as upstream compares them. The first answer made while it stood is the one that counts. A
+   replica admits an answer on what the answer itself shows: the key, a held invitation, a time
+   before the expiry. So the order records arrive in changes neither what is admitted nor which
+   answer counts (C5). The rejected alternative refused an answer whose invitation the replica
+   held as withdrawn; a withdrawal that arrived after the answer then left replicas disagreeing.
+4. **A change adds an officer only once they accepted.** A replica keeps a proposal that adds a
+   user waiting until it holds that user's acceptance of an invitation of the authority, made
+   before the proposal. `propose-admin` offers only the invitees whose acceptance counts. The
+   replica's check is the half that only grows: if a withdrawal made before an acceptance arrives
+   after a proposal that relied on it, the proposal stands. Upstream's accepted-invitees read has
+   the same race, as it joins every answer whatever the invitation's state.
+5. **A resend and a withdrawal are records too.** A resend is a new version of the invitation that
+   supersedes the last, unchanged, with the same key and expiry, made before the expiry. A
+   withdrawal names the version it withdraws. Either is by the officer who sent the invitation or
+   a `rad` officer of the current administration, as upstream's `invite-not-authorized` allows.
+   Upstream's `resend-invite` and `cancel-invite` take no approval token, and vt signs every
+   officer record with a key the token unseals, so those two verbs wait for a decision on how a
+   daemon signs without one (plan 2.1).

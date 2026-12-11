@@ -26,6 +26,7 @@ import {
   type RosterEntry,
 } from '../../src/governance/admin';
 import { ALL_SCOPES, found, userIdOf } from '../../src/governance/found';
+import { answerRecord, invitationRecord, inviteKeyPair } from '../../src/governance/invite';
 import { record } from '../../src/records';
 import { Directory, Signer, type Signed } from '../../src/signing';
 import { validate, type Doorway, type Verdict } from '../../src/validation';
@@ -94,6 +95,8 @@ function network(holder: Holder, founder: Person, others: readonly Person[]): Re
     { authority: AUTH, network: NETWORK },
   );
   for (const r of f.records) holder.take(signedBy(founder, r));
+  const authority = holder.log.records().find((r) => r.concept === key(AUTHORITY))!;
+  // Each other user accepts the founder's invitation, so a change may add them (D1).
   for (const [i, p] of others.entries()) {
     const user = record({
       concept: key(USER),
@@ -103,8 +106,21 @@ function network(holder: Holder, founder: Person, others: readonly Person[]): Re
       body: { id: p.id, name: `Officer ${i + 2}`, network: NETWORK },
     });
     holder.take(signedBy(p, user));
+    const { inviteKey, signer } = inviteKeyPair();
+    holder.directory.add(signer.name, inviteKey, 'person');
+    const invitation = invitationRecord({
+      authority,
+      name: `Officer ${i + 2}`,
+      title: 'Clerk',
+      scopes: [...ALL_SCOPES],
+      inviteKey,
+      by: founder.id,
+      at: T0,
+    });
+    holder.take(signedBy(founder, invitation));
+    holder.take(signer.sign(answerRecord(invitation, p.id, T0)));
   }
-  return holder.log.records().find((r) => r.concept === key(AUTHORITY))!;
+  return authority;
 }
 
 const entry = (p: Person, name: string, scopes: readonly string[]): RosterEntry => ({

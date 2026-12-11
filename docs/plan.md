@@ -124,6 +124,11 @@ signature tasks, elections and election.
       `bisimilar`. D4 and E6 came off the ratchet; D2 is tested for its AdminSignature facade and
       stays on until the ElectionKey and VoteBlock facades are kept. ADR-0007's amendment records
       the rules. Open: `join`, invitations, `task-sign` and cosigns through the daemon (D1).)*
+      *(2026-12-11, third slice, records: officer invitations (`src/governance/invite.ts`). An
+      officer writes an invitation for a one-time key; the invitee answers with that key, and the
+      answer that counts is the first made while the invitation was neither withdrawn nor expired.
+      A change adds an officer only once a replica holds their acceptance. D1 came off the
+      ratchet. ADR-0007's amendment records the rules.)*
 - [ ] **2.2 Elections.** Create, revise and confirm, with the revision cut-off as a witness seal. *E4.*
 
 ## Track 3: registration (verbs track 3)

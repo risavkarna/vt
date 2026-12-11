@@ -38,6 +38,8 @@ import {
   ELECTION,
   KEY_RELEASE,
   FINAL_VOTE,
+  INVITATION,
+  INVITATION_CANCELLATION,
   REGISTRATION_DECISION,
   RESULT_SEAL,
   ROLL_FINAL,
@@ -55,8 +57,8 @@ export type KeyKind = 'person' | 'agent';
 
 /**
  * The concepts only a person's key may sign (AGENTS.md rule 5): votes, seals, certifications and
- * officer signatures, which an officer gives by opening a signing session, cosigning one, or
- * cancelling an administration change.
+ * officer signatures, which an officer gives by opening a signing session, cosigning one,
+ * cancelling an administration change, or sending or withdrawing an invitation.
  */
 export const RESERVED: ReadonlySet<string> = new Set(
   [
@@ -69,6 +71,8 @@ export const RESERVED: ReadonlySet<string> = new Set(
     SIGNING_SESSION,
     COSIGN,
     ADMIN_CANCELLATION,
+    INVITATION,
+    INVITATION_CANCELLATION,
   ].map(key),
 );
 

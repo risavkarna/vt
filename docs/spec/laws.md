@@ -171,7 +171,7 @@ catalogue and this list together (ADR-0000, amendment of 2026-12-10).
 not yet: A2 A5
 not yet: B1 B2 B4 B5
 not yet: C1 C2 C4
-not yet: D1 D2 D3
+not yet: D2 D3
 not yet: E1 E3 E4 E5 E7 E8
 not yet: F1 F2 F4 F5 F9
 not yet: G1 G2 G3 G4
@@ -235,3 +235,14 @@ next administration is admitted exactly when that quorum signed it. D2 stays on 
 ElectionKey and VoteBlock facades are kept too. The arrival test (C5) now carries two
 administration changes, a cosign and a cancellation, and fifteen mutations of the quorum, the delay
 floor and the validators each fail a law with its seed.
+
+D1 is kept on officer invitations (plan 2.1, third slice, 2026-12-11), by seeded tests in
+`test/governance/invite.test.ts`. An invitation pairs an authority with a person; the person
+answers with the invitation key, and the answer that counts is the first made while the invitation
+was neither withdrawn nor expired. Seeded histories of an invitation, its resends, withdrawals and
+answers, some made after the expiry, are read as a replay of the same records one at a time reads
+them, and every order of arrival admits the same records and counts the same answer. A change adds
+an officer only once a replica holds that person's acceptance of an invitation. The arrival test
+(C5) now carries an accepted invitation and one resent and withdrawn. Of sixteen mutations of the
+validators and the read, fifteen fail a test; the sixteenth, an invitee read that does not check
+the counted answer accepted, changes nothing, as a decline names no user.

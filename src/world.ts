@@ -138,14 +138,22 @@ export class World {
    * or would keep waiting, is refused before anything is written or sent.
    */
   async publish(author: string, unsigned: Rec): Promise<void> {
-    const p = this.party(author);
-    const r = this.sign(author, unsigned);
-    const v = validate(r, await this.log(author), this.doorway);
+    await this.publishSigned(author, this.sign(author, unsigned));
+  }
+
+  /**
+   * Publishes from a party's device a record another key signed, checked and sent as `publish`
+   * does: an invitee answers an invitation with the invitation key, whose holder the directory
+   * names once the invitation is made.
+   */
+  async publishSigned(from: string, r: Signed): Promise<void> {
+    const p = this.party(from);
+    const v = validate(r, await this.log(from), this.doorway);
     if (v !== 'valid') throw new Error(`refused: ${'refused' in v ? v.refused : v.pending}`);
     const out = await p.store.append(r);
     if (typeof out === 'object') throw new Error(`refused: another record holds id ${r.id}`);
     for (const other of this.parties.keys()) {
-      if (other === author) continue;
+      if (other === from) continue;
       const to = addressOf(other);
       if ((await p.courier.send(to, r)) === 'unreachable') {
         const left = await p.courier.deposit(to, r);
