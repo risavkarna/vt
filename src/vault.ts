@@ -109,13 +109,14 @@ export class Vault {
   }
 
   /**
-   * The officer's signing key, unsealed with the token in `tokenFile`; on the first use, made and
-   * sealed. Refuses a missing or unreadable token, and any token but the first.
+   * The officer's signing key, unsealed with the token in the file `source` names, or with the
+   * token a call carried; on the first use, made and sealed. Refuses a missing or unreadable token,
+   * and any token but the first.
    */
-  key(tokenFile: string): { readonly secret: Uint8Array; readonly made: boolean } {
+  key(source: string | Uint8Array): { readonly secret: Uint8Array; readonly made: boolean } {
     const made = this.publicKey() === null;
     const operation = made ? 'provision' : 'hold';
-    const token = readTokenFile(tokenFile);
+    const token = typeof source === 'string' ? readTokenFile(source) : Uint8Array.from(source);
     if (token === null) throw new TokenRefused(operation);
     try {
       const check = hmacSha256(token, INFO.check);

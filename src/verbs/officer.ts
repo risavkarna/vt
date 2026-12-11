@@ -15,14 +15,34 @@
 import { isAbsolute } from 'node:path';
 
 import { bytesToHex, signingPublicKey } from '@cosys/crypto';
-import { PenLog, type Rec } from '@cosys/meta';
+import { PenLog, targets, type Rec } from '@cosys/meta';
 
-import { AUTHORITY, NETWORK, OFFICER, ADMIN, USER, USER_KEY, key } from '../concepts';
+import {
+  ADMIN,
+  ADMIN_CANCELLATION,
+  ADMIN_PROPOSAL,
+  AUTHORITY,
+  COSIGN,
+  NETWORK,
+  OFFICER,
+  SIGNING_SESSION,
+  USER,
+  USER_KEY,
+  key,
+} from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
+import {
+  RAD,
+  currentAdmin,
+  holdersOf,
+  pendingChange,
+  thresholdsOf,
+  type RosterEntry,
+} from '../governance/admin';
 import { found as founding, userIdOf } from '../governance/found';
 import { Directory, Signer } from '../signing';
-import { h16 } from '../translation/network';
+import { canonicalOf, h16 } from '../translation/network';
 import { validate } from '../validation';
 import { TokenRefused } from '../vault';
 import { adminView, networkView } from '../views/governance';
@@ -72,12 +92,12 @@ const text = (v: string | undefined, re: RegExp, arg: string, fallback: string):
   return v;
 };
 
-async function held(peer: Peer): Promise<PenLog> {
+export async function held(peer: Peer): Promise<PenLog> {
   return PenLog.of(await peer.storage.log());
 }
 
 /** Who may sign on this peer's networks: every user key it holds, and its own officer's. */
-function directoryOf(log: PenLog, officer?: { id: string; key: string }): Directory {
+export function directoryOf(log: PenLog, officer?: { id: string; key: string }): Directory {
   const dir = new Directory();
   const add = (name: string, k: string): void => {
     try {
@@ -104,6 +124,12 @@ function networkByHash(log: PenLog, hash: string): Rec | undefined {
 function networkLog(log: PenLog, net: Rec): PenLog {
   const n = bodyOf(net);
   const authority = n.authority;
+  const sessions = new Set(
+    log
+      .records()
+      .filter((r) => r.concept === key(SIGNING_SESSION) && bodyOf(r).authority === authority)
+      .map((r) => r.id),
+  );
   return PenLog.of(
     log.records().filter((r) => {
       const b = bodyOf(r);
@@ -114,7 +140,12 @@ function networkLog(log: PenLog, net: Rec): PenLog {
           return b.id === authority;
         case key(ADMIN):
         case key(OFFICER):
+        case key(ADMIN_PROPOSAL):
+        case key(SIGNING_SESSION):
+        case key(ADMIN_CANCELLATION):
           return b.authority === authority;
+        case key(COSIGN):
+          return targets(r, 'cosigns').some((s) => sessions.has(s));
         case key(USER):
         case key(USER_KEY):
           return b.network === n.id;
@@ -206,20 +237,34 @@ async function authorityId(peer: Peer, args: Answer): Promise<Answer> {
   return { networkHash8: hash.slice(0, 8), authorityId8: authority.slice(0, 8), count };
 }
 
-/** Upstream's `openOfficerNetwork`, after `pickArgs` and the party check: the network's records. */
-async function openOfficerNetwork(
-  peer: Peer,
-  args: Answer,
-): Promise<{
+/** Upstream's `pickArgs`: every key allow-listed, or `bad-arg`. */
+export function pickArgs(args: Answer, allowed: readonly string[]): void {
+  if (Object.keys(args).some((k) => !allowed.includes(k))) throw verbRefusal('bad-arg');
+}
+
+/** Upstream's `assertTestParty`: the officer verbs serve a test party only. */
+export function assertTestParty(peer: Peer): void {
+  if (peer.info.party.trim() === '') throw verbRefusal('party-missing');
+  if (peer.info.party.trim().toLowerCase() === PRODUCTION_PARTY)
+    throw verbRefusal('production-party');
+}
+
+export interface OpenNetwork {
   readonly log: PenLog;
   readonly net: Rec;
   readonly hash: string;
   readonly me: string;
-}> {
-  if (Object.keys(args).some((k) => k !== 'network')) throw verbRefusal('bad-arg');
-  if (peer.info.party === '') throw verbRefusal('party-missing');
-  if (peer.info.party === PRODUCTION_PARTY) throw verbRefusal('production-party');
-  const hash = args['network'];
+}
+
+/** `pickArgs` to `network` alone, the party check, then upstream's `openOfficerNetwork`. */
+async function openOfficerNetwork(peer: Peer, args: Answer): Promise<OpenNetwork> {
+  pickArgs(args, ['network']);
+  assertTestParty(peer);
+  return openNetwork(peer, args['network']);
+}
+
+/** Upstream's `openOfficerNetwork`: the records of the network a hash names. */
+export async function openNetwork(peer: Peer, hash: unknown): Promise<OpenNetwork> {
   if (typeof hash !== 'string' || !NETWORK_HASH.test(hash)) throw verbRefusal('bad-network-hash');
   if (!peer.recentNetworks.includes(hash)) throw verbRefusal('network-unknown');
   const pub = peer.vault.publicKey();
@@ -257,11 +302,30 @@ async function network(peer: Peer, args: Answer): Promise<Answer> {
   };
 }
 
+/** A pending change as `admin` shows it: upstream's roster rows in their primary key order. */
+function pendingView(proposal: Rec): Answer {
+  const p = bodyOf(proposal);
+  return {
+    effectiveAt: canonicalOf(p.effectiveAt as number),
+    officers: (p.officers as RosterEntry[]).map((o) => ({
+      id8: o.user.slice(0, 8),
+      title: o.title,
+      scopes: o.scopes,
+    })),
+    thresholds: thresholdsOf(p.thresholds),
+  };
+}
+
 async function admin(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   const { log, net, me } = await openOfficerNetwork(peer, args);
-  const view = adminView(String(bodyOf(net).authority), Date.now()).of(log.records());
+  const authority = String(bodyOf(net).authority);
+  const now = Date.now();
+  const view = adminView(authority, now).of(log.records());
   if (!view) throw verbRefusal('authority-unreadable');
+  const pending = pendingChange(log.records(), authority, now);
+  const current = currentAdmin(log.records(), authority, now);
+  const mayCancel = current !== undefined && holdersOf(log.records(), current, RAD).includes(me);
   const names = new Map(
     log
       .records()
@@ -278,9 +342,9 @@ async function admin(peer: Peer, args: Answer): Promise<Answer> {
       scopes: o.scopes,
     })),
     thresholds: view.thresholds,
-    pending: null,
+    pending: pending ? pendingView(pending.proposal) : null,
     invitees: [],
-    canCancel: false,
+    canCancel: pending !== undefined && mayCancel,
     ms: Math.round(performance.now() - began),
   };
 }

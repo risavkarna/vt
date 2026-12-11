@@ -1,8 +1,9 @@
 /**
  * The refusals the officer verbs raise, in upstream's shapes: a name, a code and a fixed message
  * that never carries an input. `NetworkVerbError` is what `found` and `authority-id` raise and may
- * name the argument at fault; `VerbRefusal` is what `network` and `admin` raise; `TokenSignerError`
- * is a use of the officer's key that the token did not open.
+ * name the argument at fault; `VerbRefusal` is what the other officer verbs raise;
+ * `TokenSignerError` is a use of the officer's key that the token did not open in `found`;
+ * `ApprovalRefusal` is a call whose approval token is absent, ambiguous or malformed.
  *
  * @module
  */
@@ -40,3 +41,7 @@ export const tokenRefused = (operation: 'provision' | 'hold'): Refusal =>
     `token signer refused (token-refused, ${operation})`,
     ['TokenSignerError', 'KeyVaultError'],
   );
+
+/** Upstream's `ApprovalRefusal`: the call's approval token is absent, ambiguous or unusable. */
+export const approvalRefusal = (code: string): Refusal =>
+  new Refusal('ApprovalRefusal', code, `approval refused (${code})`);

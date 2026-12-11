@@ -116,6 +116,14 @@ signature tasks, elections and election.
       arguments, with each side's token file and founded network, and the four verbs are
       `bisimilar`. ADR-0007's amendment records the rules. The laws of this task come with `join`,
       invitations and administration changes.)*
+      *(2026-12-11, second slice: `propose-admin` and `cancel-admin-change`, and `admin` shows the
+      pending change. A change is a proposal, a `rad` signing session, cosigns and, once the quorum
+      of the administration the session opened under has signed, the next administration
+      (`src/governance/admin.ts`); every replica validates each record, and one waits for the
+      generation it acts under. Upstream's one-officer path promotes at once, and both verbs are
+      `bisimilar`. D4 and E6 came off the ratchet; D2 is tested for its AdminSignature facade and
+      stays on until the ElectionKey and VoteBlock facades are kept. ADR-0007's amendment records
+      the rules. Open: `join`, invitations, `task-sign` and cosigns through the daemon (D1).)*
 - [ ] **2.2 Elections.** Create, revise and confirm, with the revision cut-off as a witness seal. *E4.*
 
 ## Track 3: registration (verbs track 3)

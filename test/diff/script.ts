@@ -3,8 +3,9 @@
  * draw calls from small sets so the interesting cases come up often: the wrong role, an unknown or
  * malformed verb, bad flags, `--json`, a stop, a call to a stopped peer, and a restart. Every
  * running peer is stopped at the end. A verb that takes arguments draws its own well-formed ones
- * more often than not: a script names an approval token file and the network a peer founded last
- * as `$token` and `$net`, which each side makes at run time (`sides.ts`).
+ * more often than not: a script names an approval token file, the network a peer founded last and
+ * the id prefix its officer answered last as `$token`, `$net` and `$me8`, which each side makes at
+ * run time (`sides.ts`).
  *
  * Only verbs that are built, or that neither side serves, are drawn: a `todo` verb has nothing
  * to compare yet, and the ratchet keeps that list shrinking.
@@ -59,6 +60,10 @@ export const TOKEN = '$token';
 export const NET = '$net';
 /** The network hash a call names before its peer has founded one. */
 export const NO_NET = '0'.repeat(32);
+/** A flag value each side makes: the 8-character id prefix its peer's officer answered last. */
+export const ME8 = '$me8';
+/** The id prefix a call names before its peer has answered one. */
+export const NO_ME8 = '0'.repeat(8);
 
 /** Each verb's own well-formed flags, drawn three times in five. */
 export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>> = {
@@ -103,6 +108,39 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--json'],
     ['--network', 'abc'],
   ],
+  // A delay is 0, so the change is current at once, or the full 300 s, so it is pending until the
+  // run ends: a delay between the two would make an answer depend on how long the run took.
+  'propose-admin': [
+    ['--network', NET, '--threshold', 'rad=1', '--delay-ms', '0', '--token-file', TOKEN],
+    [
+      '--network',
+      NET,
+      '--edit',
+      ME8,
+      '--title',
+      'Clerk',
+      '--scopes',
+      'rad,rn',
+      '--delay-ms',
+      '0',
+      '--token-file',
+      TOKEN,
+    ],
+    ['--network', NET, '--threshold', 'rad=1', '--token-file', TOKEN],
+    ['--network', NET, '--threshold', 'rad=1,rn=1', '--delay-ms', '300000', '--token-file', TOKEN],
+    ['--network', NET, '--remove', ME8, '--token-file', TOKEN],
+    ['--network', NET, '--threshold', 'rad=2', '--token-file', TOKEN],
+    ['--network', NET, '--add', NO_ME8, '--title', 'Clerk', '--token-file', TOKEN],
+    ['--network', NET, '--edit', ME8, '--token-file', TOKEN],
+    ['--network', NET, '--threshold', 'rad=1', '--delay-ms', '300001', '--token-file', TOKEN],
+    ['--network', NET, '--threshold', 'rad=1'],
+    ['--network', NET, '--threshold', 'rad=1', '--approval-token', 'abc'],
+  ],
+  'cancel-admin-change': [
+    ['--network', NET, '--token-file', TOKEN],
+    ['--network', NET, '--token-file', TOKEN],
+    ['--network', NET],
+  ],
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */
@@ -115,7 +153,69 @@ export const verbPool = (built: readonly string[]): string[] => [
   'Bad_Verb',
 ];
 
+/**
+ * Seed 0 is a tour, not a draw: the officer founds a network and walks an administration change
+ * through each of its states in turn, so every answer of the stateful verbs is compared on every
+ * run, which random draws reach only by luck. A change is proposed and seen pending, a second is
+ * refused while it is, it is cancelled and a second cancel refused, then two changes take effect at
+ * once and a third would leave nobody able to revise the administration.
+ */
+function tour(built: readonly string[]): Step[] {
+  const net = ['--network', NET];
+  const token = ['--token-file', TOKEN];
+  const calls: [string, string[]][] = [
+    ['found', ['--name', 'River Town', ...token]],
+    ['admin', net],
+    ['propose-admin', [...net, '--threshold', 'rad=1', ...token]],
+    ['admin', net],
+    ['propose-admin', [...net, '--threshold', 'rad=1', '--delay-ms', '0', ...token]],
+    ['cancel-admin-change', [...net, ...token]],
+    ['admin', net],
+    ['cancel-admin-change', [...net, ...token]],
+    [
+      'propose-admin',
+      [
+        ...net,
+        '--edit',
+        ME8,
+        '--title',
+        'Clerk',
+        '--scopes',
+        'rad,rn',
+        '--delay-ms',
+        '0',
+        ...token,
+      ],
+    ],
+    ['admin', net],
+    ['propose-admin', [...net, '--threshold', 'rad=1,rn=1', '--delay-ms', '0', ...token]],
+    ['propose-admin', [...net, '--remove', ME8, ...token]],
+    ['admin', net],
+    ['readback', []],
+  ];
+  return [
+    ...LABELS.map((label): Step => ({ kind: 'start', label })),
+    ...calls
+      .filter(([verb]) => built.includes(verb))
+      .map(([verb, flags]): Step => ({
+        kind: 'call',
+        label: 'officer',
+        role: 'officer',
+        verb,
+        flags,
+      })),
+    ...LABELS.map((label): Step => ({
+      kind: 'call',
+      label,
+      role: PEERS[label],
+      verb: 'stop',
+      flags: [],
+    })),
+  ];
+}
+
 export function makeScript(seed: number, built: readonly string[], calls = 24): Step[] {
+  if (seed === 0) return tour(built);
   const r = mulberry32(seed);
   const steps: Step[] = LABELS.map((label) => ({ kind: 'start', label }));
   const running = new Set<Label>(LABELS);

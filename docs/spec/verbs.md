@@ -31,8 +31,8 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `resend-invite` | Resend a live officer invitation | 1 network and officers | todo |
 | officer | `cancel-invite` | Withdraw a live officer invitation | 1 network and officers | todo |
 | officer | `admin` | Read the administration: officers, thresholds, pending change, accepted invitees | 1 network and officers | bisimilar |
-| officer | `propose-admin` | Propose an administration change (add, edit or remove an officer, or thresholds) | 1 network and officers | todo |
-| officer | `cancel-admin-change` | Cancel the pending administration change | 1 network and officers | todo |
+| officer | `propose-admin` | Propose an administration change (add, edit or remove an officer, or thresholds) | 1 network and officers | bisimilar |
+| officer | `cancel-admin-change` | Cancel the pending administration change | 1 network and officers | bisimilar |
 | officer | `network` | Read the network: name, relay count, policies, proposed revision | 1 network and officers | bisimilar |
 | officer | `propose-network-revision` | Propose a network revision (new relays only from a 0600 `--relays-file`) | 2 elections | todo |
 | officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | todo |
