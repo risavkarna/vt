@@ -30,10 +30,13 @@ so the meeting plans from results. The order after that follows the election's o
 - [x] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
       agent, two TSA doubles (one late, one silent). *(2026-12-10: `test/support/personas.ts`. The
       doubles sit behind the one `Tsa` interface in `src/time/tsa.ts`, since ADR-0003 is still open.)*
+- [ ] **0.6 The two box interfaces** (ADR-0010 §1), with an in-process storage box and courier box and
+      their conformance suites. Every workflow is written against these from the start. *K3.*
+      Track 0's relay link (`src/relay/link.ts`) moves behind the courier box here.
 
 ## Track 1: records and the store
 
-- [ ] **1.1 Concepts.** Declare vt's concepts with metatype and archetype in a `Registry`; closed
+- [ ] **1.1 Concepts.** Read upstream's schema (tda `upstream/gotchoices/votetorrent/`) and declare vt's concepts with metatype and archetype in a `Registry`; closed
       admits at every door. *H3.*
 - [ ] **1.2 Pen-only store.** `PenLog` over a store that offers no overwrite or delete; `penGuard` on
       any SQL. *A4, T1.*
@@ -75,6 +78,20 @@ so the meeting plans from results. The order after that follows the election's o
 
 - [ ] **6.1 Polls closed seal; key release waits for it.** *E4, F6, F8.*
 - [ ] **6.2 Tally, result seal, certification, validation records.** *E5, F5, F9, E8.*
+
+## Track 7: the stacks (ADR-0010)
+
+- [ ] **7.1 CoSys storage box.** SQLite append-only tables behind `penGuard`; DataFusion for views.
+      Passes the storage conformance suite. *A4, K3.*
+- [ ] **7.2 CoSys courier box.** iroh direct; CouchDB on k3s for mailboxes (deposit, collect, deleted
+      on collection). Passes the courier conformance suite. *K2.*
+- [ ] **7.3 Bridge storage box.** Quereus and Optimystic in a Sereus strand, behind vt's write fence.
+      *K1, K3.*
+- [ ] **7.4 Bridge courier box.** Sereus networking with FRET over libp2p. *K2.*
+- [ ] **7.5 The stacks bisimilar.** The differential runner over vt-on-CoSys, vt-on-bridge and upstream
+      `vt`, the same seeded scripts. *K1, K2, G2, G4.*
+
+7.1 and 7.2 can start as soon as track 0 is done; the in-process boxes carry tracks 1 to 6 until then.
 
 ## Proofs, alongside every track
 

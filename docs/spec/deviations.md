@@ -14,14 +14,16 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | No GotChoices stack: cadre and strand verbs map to CoSys equivalents | presentation | 0000 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback` | mapping per verb, written below when each verb is built; `readback` is written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback` | mapping per verb, written below when each verb is built; `readback` is written, the others are `open` |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
 
 ## X8 per verb
 
 **`readback`** (written 2026-12-10, plan 0.3). C answers with U's field names and meanings. Where
-U reports its libp2p node and cadre, C reports its own link to its relay and its own owner set:
+U reports its libp2p node and cadre, C reports its own link to its relay and its own owner set. From
+plan 0.6 the link fields come from the courier box; on the bridge (ADR-0010) they read the real
+libp2p node, as U's do:
 
 | Field | C's meaning | Compared as |
 | --- | --- | --- |

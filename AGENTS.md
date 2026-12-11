@@ -9,8 +9,12 @@ These add to tda's root `AGENTS.md`, which also binds everything under `apps/vt/
    path. Never skip, weaken or delete a test to make a law or the differential runner pass.
 3. **Bisimilar unless registered.** A difference from upstream `vt` that is not a row in
    `docs/spec/deviations.md` is a bug. A new deviation needs its ADR first.
-4. **No GotChoices code** (Sereus, Quereus, Optimystic, Fret), and no upstream source copied into
-   this repository. Upstream is read from a pinned clone outside it.
+4. **GotChoices code only in the bridge.** Sereus, Quereus, Optimystic and FRET are imported only by
+   the bridge boxes' package (ADR-0010), never elsewhere. No upstream source is copied in, except
+   VoteTorrent's `.qsql` schemas, kept for reading at `upstream/gotchoices/votetorrent/` in tda and never
+   edited or loaded at run time (Risav, 2026-12-10). Upstream
+   `vt` is read from a pinned clone outside this tree. Storage and the network are reached only
+   through the storage and courier boxes.
 5. **Agents draft, people sign.** Reserved operations (vote, seal, certification, officer signature)
    are never signed by an agent key alone.
 6. **Drafts stay private.** No vote draft or strike-out leaves the voter's own devices.

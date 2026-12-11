@@ -109,6 +109,14 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | T8 | For every registrant and ballot, exactly one final vote is cast: the last version in the voter's private graph at the witnessed close. All final votes enter pools in one casting period, and the hash of the sealed final set matches its anchor in any durable store it was published to. | and | proved on the model, tested against the anchor |
 | T9 | Never: a vote version other than the final one leaves the voter's own log. Drafts and strike-outs are private to the voter's devices. | never | proved for the chosen construction |
 
+## K. Stacks (ADR-0010)
+
+| # | Law | Connective | Kept by |
+| --- | --- | --- | --- |
+| K1 | For every log L and view v, the CoSys storage box and the bridge storage box give the same answer, at every `asOf` cut. | and | tested (conformance suite, then the differential runner) |
+| K2 | For every script of sends and every pattern of parties going offline, each party ends holding the same records over the CoSys courier and the bridge courier. | and | tested |
+| K3 | Never: a write to any storage box that overwrites or deletes a fact record. | never | fenced (no such operation in the interface; `penGuard` on SQL) |
+
 ## Scenarios
 
 A scenario is a law about a workflow: `Scenario<S, A> { given, when, then, otherwise }`. *Otherwise* says what happens when a step is refused, a party is offline, or a device crashes mid-step. Each runs through every door.

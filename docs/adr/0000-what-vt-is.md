@@ -7,8 +7,11 @@ or improving them."
 ## Decision
 
 1. **vt is CoSys's own implementation of VoteTorrent's workflows**, as a headless command line with
-   officer, keyholder and voter roles. It is a new codebase, not a fork. It uses no GotChoices code
-   (Sereus, Quereus, Optimystic, Fret).
+   officer, keyholder and voter roles. It is a new codebase, not a fork. It uses no GotChoices code,
+   except in its bridge boxes (ADR-0010, amended 2026-12-10).
+   *(2026-12-10, Risav: storage and transport are boxes. CoSys's stack is the default (SQLite,
+   DataFusion, CouchDB on k3s for mailboxes, iroh), with a bridge to Sereus, Optimystic, Quereus and
+   FRET, and the two stacks bisimilar. ADR-0010.)*
 2. **It is bisimilar to upstream `vt`** (`gotchoices/votetorrent`, `packages/vote-cli`, at
    `feat/VoterConnectNetwork` `a8b3835`): for every verb in `docs/spec/verbs.md`, the same seeded
    script through both gives related answers, and their views agree through a translation of records.
@@ -25,14 +28,13 @@ or improving them."
 
 ## Founder calls left open
 
-- **V1. Transport.** CoSys's peer stack (iroh, as in tda ADR-15 and ADR-37), or an in-process
-  transport only until the laws hold. Recommended: in-process first; the bisimulation and the laws do
-  not need a network, and the transport is a handler swap later (a natural transformation that keeps
-  every view, tda ADR-41 §5). *(2026-12-10, the build session: no answer yet, so the build takes the
-  recommended option. Upstream's daemons are separate processes that meet through a loopback relay,
-  so vt's do too, through its own relay on 127.0.0.1. That relay is the in-process transport with a
-  socket in front of it, and nothing leaves the host. Today it only links each daemon; forwarding
-  comes with the first verb that sends a record between peers.)*
+- **V1. Transport.** Settled 2026-12-10 by Risav: iroh with CouchDB mailboxes by default, the
+  GotChoices courier through the bridge (ADR-0010). An in-process courier stays as the test double
+  every courier box is checked against. *(2026-12-11, the build session: track 0 was built before
+  this was settled. Its daemons link to a relay on 127.0.0.1, because `vt <role> start` takes
+  `--relay` as upstream's does and `readback` reports the link. The link carries no records. Plan 0.6
+  moves it behind the courier box, so that nothing else in vt reaches the network (AGENTS.md rule 4
+  as amended).)*
 - **V2. How vt takes `@cosys/meta`.** Settled while vt lives in tda (`apps/vt/`, Risav, 2026-12-10):
   a workspace dependency by name. If vt moves to its own repository, a vendored copy under
   `vendor/meta` with its commit noted, until the package is published.
