@@ -158,8 +158,12 @@ export async function runScript(
         daemons.set(step.label, p);
         let code: number | null = null;
         void p.exited.then((c) => (code = c));
+        // Both sides write the port file and then print the ready line, so wait for both: the
+        // line is part of what is compared, and under load it can trail the file.
         await until(
-          () => existsSync(join(dir(step.label), 'ctl.port')) || code !== null,
+          () =>
+            code !== null ||
+            (existsSync(join(dir(step.label), 'ctl.port')) && /^VT-DAEMON-READY /m.test(p.out)),
           side.bootMs,
           `${step.label} to boot`,
         );
