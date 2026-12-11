@@ -3,7 +3,7 @@
  *
  * `readback` answers in upstream's field names. Where upstream reports its libp2p and cadre state,
  * vt reports its own equivalent, as deviation X8 maps it (`docs/spec/deviations.md`): the link
- * fields describe vt's link to its relay, and the owner fields describe the officer keys that own
+ * fields describe the peer's courier box and its link to the relay, and the owner fields describe the officer keys that own
  * the peer's networks.
  *
  * @module
@@ -24,8 +24,8 @@ const authority = (role: Role): boolean => role !== 'voter';
 
 function readback(peer: Peer, args: Answer): Answer {
   noArgs(args);
-  const { info, link } = peer;
-  const at = link.status();
+  const { info, courier } = peer;
+  const at = courier.status();
   const mem = process.memoryUsage();
   return {
     role: info.role,

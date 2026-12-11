@@ -9,7 +9,8 @@
  * @module
  */
 
-import type { Link } from '../relay/link';
+import type { CourierBox } from '../boxes/courier';
+import type { StorageBox } from '../boxes/storage';
 import {
   VERBS_VERB,
   VERB_NAME,
@@ -34,7 +35,10 @@ export interface PeerInfo {
 
 export interface Peer {
   readonly info: PeerInfo;
-  readonly link: Link;
+  /** Where this peer's records are held (ADR-0010 §1). */
+  readonly storage: StorageBox;
+  /** How this peer reaches other parties (ADR-0010 §1). */
+  readonly courier: CourierBox;
   /** Approval prompts this boot has made (none until approval-class verbs exist). */
   readonly authPrompts: number;
   /** Network hashes this peer joined, most recent first. */

@@ -1,5 +1,6 @@
 /**
- * `npm run relay -w vt -- --key-file <path> [--port N]`: vt's loopback relay (see `link.ts`).
+ * `npm run relay -w vt -- --key-file <path> [--port N]`: vt's loopback relay, a courier box for
+ * daemons in separate processes (see `server.ts`).
  *
  * Prints `RELAY_MULTIADDR=<addr>` and then `RELAY_READY`, and `RELAY_STOPPED` on SIGTERM, as
  * upstream's relay does, so the differential runner starts both sides the same way. The key file
@@ -15,7 +16,8 @@ import { parseArgs } from 'node:util';
 import { bytesToHex, randomBytes } from '@cosys/crypto';
 
 import { REPO_ROOT, inside } from '../daemon/start-args';
-import { relayMultiaddr, startRelay } from './link';
+import { startRelay } from './server';
+import { relayMultiaddr } from './wire';
 
 const { values } = parseArgs({
   options: { 'key-file': { type: 'string' }, port: { type: 'string' } },
@@ -39,10 +41,10 @@ try {
   writeFileSync(keyFile, `${relayId}\n`, { mode: 0o600, flag: 'wx' });
 }
 
-const { server, address } = await startRelay(relayId, port);
-process.stdout.write(`RELAY_MULTIADDR=${relayMultiaddr(address)}\nRELAY_READY\n`);
+const relay = await startRelay(relayId, port);
+process.stdout.write(`RELAY_MULTIADDR=${relayMultiaddr(relay.address)}\nRELAY_READY\n`);
 process.on('SIGTERM', () => {
-  server.close();
+  void relay.stop();
   process.stdout.write('RELAY_STOPPED\n');
   process.exit(0);
 });

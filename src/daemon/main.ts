@@ -1,9 +1,12 @@
 /**
- * A role daemon: one peer, its link to the relay, and its control endpoint.
+ * A role daemon: one peer, its storage and courier boxes (ADR-0010), and its control endpoint.
  *
- * Boot order: take the directory's lock, read or make the peer key, add this boot's record, link
- * to the relay, write the control token, serve, and write `ctl.port` last, so a port file means the
- * daemon is ready. Stopping removes the port file first, then the token and the lock. Those three
+ * Boot order: take the directory's lock, read or make the peer key, add this boot's record, open
+ * the storage box, join the courier (the loopback relay, unless the caller gives another), write the
+ * control token, serve, and write `ctl.port` last, so a port file means the daemon is ready.
+ *
+ * Until records are validated on arrival (plan 1.3), every record the courier hands this peer is
+ * quarantined with the reason `unvalidated`: kept, and read by no view. Stopping removes the port file first, then the token and the lock. Those three
  * files are local working state (ADR-0001 §4); the peer key and the boot records are never
  * rewritten or removed.
  *
@@ -23,7 +26,10 @@ import {
   signingPublicKey,
 } from '@cosys/crypto';
 
-import { dialRelay, readRelayEnv, unlinked, type Link } from '../relay/link';
+import type { Arrival, CourierBox } from '../boxes/courier';
+import { memoryStorage } from '../boxes/storage';
+import { dialRelay } from '../relay/client';
+import { readRelayEnv } from '../relay/wire';
 import { LOCK_FILE, PORT_FILE, TOKEN_FILE, type ExitCode } from '../ctl/protocol';
 import { serveCtl } from '../ctl/server';
 import { REGISTRIES } from '../verbs/common';
@@ -35,8 +41,8 @@ export interface DaemonDeps {
   readonly exit: (code: ExitCode) => void;
   /** Overrides the role's registry (tests). */
   readonly registry?: Registry;
-  /** Skip the relay and run unlinked (the in-process tests). */
-  readonly noRelay?: boolean;
+  /** Joins a courier other than the relay (the in-process tests use a `MemoryHub`). */
+  readonly courier?: (party: string, onArrival: Arrival) => CourierBox | Promise<CourierBox>;
 }
 
 export interface Daemon {
@@ -106,17 +112,27 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     `${JSON.stringify({ bootN, role, label, at: new Date(began).toISOString() })}\n`,
   );
 
-  let link: Link;
+  // In memory until the durable store (plan 1.2).
+  const storage = memoryStorage();
+  const onArrival: Arrival = (record) => storage.quarantine(record, 'unvalidated');
+
+  let courier: CourierBox;
   const relayBegan = Date.now();
-  if (deps.noRelay) link = unlinked(peerId);
-  else {
+  if (deps.courier) {
+    try {
+      courier = await deps.courier(peerId, onArrival);
+    } catch {
+      unlock();
+      return fail('relay');
+    }
+  } else {
     const address = readRelayEnv(opts.relayEnv);
     if ('refused' in address) {
       unlock();
       return fail('relay-env');
     }
     try {
-      link = await dialRelay(address, peerId, opts.relayReadyMs);
+      courier = await dialRelay(address, peerId, onArrival, opts.relayReadyMs);
     } catch {
       unlock();
       return fail('relay');
@@ -140,7 +156,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       }
     }
     await close();
-    await link.close();
+    await courier.close();
     deps.out(`VT-DAEMON-STOPPED role=${role} peer=${label} reason=${reason}`);
     resolveStopped(reason);
     deps.exit(0);
@@ -155,7 +171,8 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       acceptTokenAttestations: opts.acceptTokenAttestations,
       startedAt: began,
     },
-    link,
+    storage,
+    courier,
     authPrompts: 0,
     recentNetworks: [],
     owners: [],

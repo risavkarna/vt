@@ -21,9 +21,9 @@ Registration schema separation is not a deviation: C follows it when upstream la
 ## X8 per verb
 
 **`readback`** (written 2026-12-10, plan 0.3). C answers with U's field names and meanings. Where
-U reports its libp2p node and cadre, C reports its own link to its relay and its own owner set. From
-plan 0.6 the link fields come from the courier box; on the bridge (ADR-0010) they read the real
-libp2p node, as U's do:
+U reports its libp2p node and cadre, C reports its own link to its relay and its own owner set. Since
+plan 0.6 (2026-12-11) the link fields are the courier box's `status()`: the loopback relay's link
+here, and on the bridge (ADR-0010) the real libp2p node, as U's are:
 
 | Field | C's meaning | Compared as |
 | --- | --- | --- |

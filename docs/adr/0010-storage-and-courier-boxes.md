@@ -88,3 +88,37 @@ G2, G4, C3, and the new laws:
   for working with VoteTorrent's networks and for checking vt against them.
 - **A bridge at the SQL level only** (Quereus behind vt's own SQL). Storage and transport are tied
   together in Sereus (a strand is both), so the bridge is at the box level.
+
+## Amendment, 2026-12-11: the engine layer, mirrored from upstream
+
+From Risav, that day: "For the rest of the verbs, check how my gotchoices team repo does it and build
+up on that. I have an engine layer that holds the db persistence logic. Optimystic handles the courier
+part." Asked whether vt should run on upstream's engine or mirror it, Risav chose to mirror it in vt's
+own code.
+
+1. **Three layers, as upstream has them.** A verb reads its arguments, calls one engine and shapes the
+   answer; it holds no domain logic (upstream: `packages/vote-cli/src/verbs`). An engine holds one
+   domain's logic and its persistence rules: what it writes, what it reads and what it checks
+   (upstream: `packages/vote-engine`, against the contracts in `packages/vote-core`). Under the
+   engines are the two boxes of §1: the storage box where upstream has Quereus over Optimystic, and
+   the courier box for what Optimystic does between parties.
+2. **One vt engine per upstream engine domain**, with the same operations and meanings, in vt's own
+   code: networks and network (founding, joining, founding bundles), authority and authority
+   configuration, invitations, users, signing and signature tasks, elections and election,
+   registration, association and reassociation, intake, keyholder key generation, keys tasks, key
+   release, and results with tally publication. Each lands with the plan task that builds its verbs.
+3. **Where a vt engine differs from upstream's, a registered deviation says why**, most often X1 and
+   X2: it appends a record where upstream's engine updates or deletes a row (upstream's has 55
+   `UPDATE` and 16 `DELETE` statements at `a8b3835`), and it validates on arrival what upstream checks
+   in SQL constraints.
+4. **Engines import no GotChoices package**, on either stack. Swapping the CoSys boxes for the bridge
+   boxes changes what is under the engines, never the engines (§4).
+5. **The loopback relay is a courier box.** vt's daemons are separate processes that meet through a
+   relay on 127.0.0.1, as upstream's do. The relay forwards a record to a party that is online and
+   keeps a mailbox for one that is not, deleted on collection, so it passes the same conformance
+   suite as every courier. It is a test courier: it never leaves 127.0.0.1, and the default courier
+   stays iroh with CouchDB mailboxes (§2).
+
+Rejected that day: vt's verbs calling `@votetorrent/vote-engine` directly (pen only would not hold,
+Quereus would be used outside the bridge, and it reverses ADR-0000 decision 1); and the bridge storage
+box wrapping `vote-engine` rather than Quereus and Optimystic (the bridge stays at the box level, §3).

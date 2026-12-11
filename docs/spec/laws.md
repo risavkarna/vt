@@ -115,7 +115,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | --- | --- | --- | --- |
 | K1 | For every log L and view v, the CoSys storage box and the bridge storage box give the same answer, at every `asOf` cut. | and | tested (conformance suite, then the differential runner) |
 | K2 | For every script of sends and every pattern of parties going offline, each party ends holding the same records over the CoSys courier and the bridge courier. | and | tested |
-| K3 | Never: a write to any storage box that overwrites or deletes a fact record. | never | fenced (no such operation in the interface; `penGuard` on SQL) |
+| K3 | Never: a write to any storage box that overwrites or deletes a fact record. | never | fenced (no such operation in the interface; `penGuard` on SQL) and tested on every box in its conformance suite (`test/boxes/storage.test.ts`) |
 
 ## Scenarios
 
@@ -176,7 +176,7 @@ not yet: F1 F2 F3 F4 F5 F6 F7 F8 F9
 not yet: G1 G2 G3 G4
 not yet: H1 H2 H3 H4 H5 H6
 not yet: T1 T2 T3 T4 T5 T6 T7 T8 T9
-not yet: K1 K2 K3
+not yet: K1 K2
 ```
 
 Kept so far: C3 for the read verbs, through the command line and the in-process door (plan 0.3).

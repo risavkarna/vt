@@ -5,6 +5,10 @@ Build CoSys `vt` (ADR-0000), bisimilar to upstream `vt` (ADR-0009), keeping the 
 it builds are `bisimilar` in `docs/spec/verbs.md` (or covered by a deviation row), and the ratchet
 test shows the laws off the "not yet" list.
 
+Verbs call engines and engines call the storage and courier boxes, as upstream's verbs call its
+engine (ADR-0010, amendment of 2026-12-11). Each track builds the engines its verbs call, named after
+upstream's, in vt's own code.
+
 The team plans one sprint together at the all-hands meeting. Before it, work starts on tracks 0 and 1
 so the meeting plans from results. The order after that follows the election's own timeline.
 
@@ -30,9 +34,14 @@ so the meeting plans from results. The order after that follows the election's o
 - [x] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
       agent, two TSA doubles (one late, one silent). *(2026-12-10: `test/support/personas.ts`. The
       doubles sit behind the one `Tsa` interface in `src/time/tsa.ts`, since ADR-0003 is still open.)*
-- [ ] **0.6 The two box interfaces** (ADR-0010 §1), with an in-process storage box and courier box and
+- [x] **0.6 The two box interfaces** (ADR-0010 §1), with an in-process storage box and courier box and
       their conformance suites. Every workflow is written against these from the start. *K3.*
-      Track 0's relay link (`src/relay/link.ts`) moves behind the courier box here.
+      Track 0's relay link (`src/relay/link.ts`) moves behind the courier box here. *(2026-12-11:
+      `src/boxes/storage.ts` and `src/boxes/courier.ts`, with `memoryStorage` and `MemoryHub`. The
+      loopback relay is now a courier box (`src/relay/server.ts`, `client.ts`, `wire.ts`): it
+      forwards to online parties, keeps mailboxes deleted on collection, and passes the same suite
+      as the hub. Suites in `test/boxes/`; K3 is off the not-yet list. Each daemon holds both boxes
+      and quarantines what arrives as `unvalidated` until plan 1.3 validates it.)*
 
 ## Track 1: records and the store
 
@@ -50,11 +59,16 @@ so the meeting plans from results. The order after that follows the election's o
 
 ## Track 2: network, officers and elections (verbs in `verbs.md` tracks 1 and 2)
 
+*Engines:* networks and network, authority and its configuration, invitations, users, signing and
+signature tasks, elections and election.
+
 - [ ] **2.1 Found, join, invitations, administration.** Quorum seals under threshold policies; the 300 s
       admin change delay as a lease. *D1, D2, D4, E6.*
 - [ ] **2.2 Elections.** Create, revise and confirm, with the revision cut-off as a witness seal. *E4.*
 
 ## Track 3: registration (verbs track 3)
+
+*Engines:* registration, association and reassociation, intake.
 
 - [ ] **3.1 to 3.5** Registration requests, decisions as records (`p→a`, `p→r`), associations
       (`p→c→a`, `p→c→r`), registrant lifecycle, disclosure and attestation policies. *B4, C1, A5.*
@@ -64,10 +78,14 @@ so the meeting plans from results. The order after that follows the election's o
 
 ## Track 4: keys (verbs track 4)
 
+*Engines:* keyholder key generation, keys tasks.
+
 - [ ] **4.1 DKG.** Rounds 0 to 4, the evaluator as a fold that gives the same phase for the same rows.
       *F7.*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
+
+*Engines:* the voter's side of elections, association and results.
 
 - [ ] **5.1 Private drafts with strike-outs.** *T2, T9.*
 - [ ] **5.2 The witnessed close.** *T3, T5, T6.*
@@ -75,6 +93,8 @@ so the meeting plans from results. The order after that follows the election's o
 - [ ] **5.4 The anchor.** *T8.*
 
 ## Track 6: results (verbs track 6)
+
+*Engines:* key release, results and tally publication.
 
 - [ ] **6.1 Polls closed seal; key release waits for it.** *E4, F6, F8.*
 - [ ] **6.2 Tally, result seal, certification, validation records.** *E5, F5, F9, E8.*

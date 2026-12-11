@@ -17,7 +17,7 @@ import { runCli, type Caller } from '../../src/cli/cli';
 import { EXIT, ROLES, type Role } from '../../src/ctl/protocol';
 import { handle } from '../../src/daemon/peer';
 import { runDaemon, type Daemon } from '../../src/daemon/main';
-import { startRelay } from '../../src/relay/link';
+import { startRelay } from '../../src/relay/server';
 import { builtVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
@@ -31,8 +31,8 @@ let closeRelay: () => void = () => {};
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'vt-doors-'));
-  const { server, address } = await startRelay('doorsrelay0000000000', 0);
-  closeRelay = () => server.close();
+  const { address, stop } = await startRelay('doorsrelay0000000000', 0);
+  closeRelay = () => void stop();
   const relayEnv = join(scratch, 'relay.env');
   writeFileSync(
     relayEnv,
