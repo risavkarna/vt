@@ -17,9 +17,11 @@ import { expect } from 'vitest';
 
 import { memoryStorage, type StorageBox } from '../../src/boxes/storage';
 import {
+  ADMIN,
   AUTHORITY,
   CERTIFICATION,
   REGISTRATION_REQUEST,
+  USER,
   key,
   sharedRegistry,
 } from '../../src/concepts';
@@ -28,7 +30,17 @@ import { anchor, signResult } from '../../src/election/count';
 import { createElection, type ElectionBody } from '../../src/election/election';
 import { decide, requestRegistration, signRoll } from '../../src/election/registration';
 import { stamp } from '../../src/election/witness';
-import { found } from '../../src/governance/found';
+import {
+  RAD,
+  cancellationRecord,
+  cosignRecord,
+  currentAdmin,
+  effectiveAtOf,
+  promotionRecords,
+  proposeRecords,
+  type Policy,
+} from '../../src/governance/admin';
+import { ALL_SCOPES, found } from '../../src/governance/found';
 import { idOf, record, sha256 } from '../../src/records';
 import { Signer, type Signed } from '../../src/signing';
 import { VALIDATED, validate } from '../../src/validation';
@@ -67,7 +79,15 @@ const secretOf = (name: string): Uint8Array =>
   new Uint8Array(createHash('sha256').update(`vt-arrival-test/1:${name}`).digest());
 const world = (): World => new World(PARTIES, undefined, secretOf);
 
-/** Every record of a founding and one election as vt's own flow writes them, each signed by its author. */
+const policies = (rad: number): Policy[] =>
+  ALL_SCOPES.map((policy) => ({ policy, threshold: policy === RAD ? rad : 1 }));
+
+/**
+ * Every record of a founding, one election and two administration changes as vt's own flow writes
+ * them, each signed by its author. The first change adds `o2` as a second `rad` officer with a
+ * `rad` threshold of two, so the second, proposed by `o1`, needs `o2`'s cosign before it is
+ * written; `o1` then cancels it before it takes effect.
+ */
 async function election(): Promise<Signed[]> {
   const w = world();
   const order: string[] = [];
@@ -114,10 +134,65 @@ async function election(): Promise<Signed[]> {
   const tally = { counts: { chair: { asha: 1, bimal: 2 } }, disputed: [], excluded: [] };
   await publish('o1', signResult('o1', E, id, tally, 32));
   await publish('o1', anchor('o1', id, await w.log('o1'), 'test', 33));
+
+  // `o2` joins the network, then two administration changes, each made the full delay ahead.
+  await publish(
+    'o2',
+    record({
+      concept: key(USER),
+      author: 'o2',
+      stamp: 34,
+      entity: `network/${founding.networkId}/user/o2`,
+      body: { id: 'o2', name: 'Second officer', network: founding.networkId },
+    }),
+  );
+  const authority = founding.records.find((r) => r.concept === key(AUTHORITY))!;
+  const roster = [
+    { proposedName: 'vt officer', user: 'o1', title: 'Chair', scopes: [...ALL_SCOPES].sort() },
+    { proposedName: 'Second officer', user: 'o2', title: 'Clerk', scopes: [RAD, 'rn'] },
+  ];
+  const change = async (
+    at: number,
+    by: string,
+    thresholds: readonly Policy[],
+    cosigner?: string,
+  ) => {
+    const current = currentAdmin((await w.log(by)).records(), founding.authorityId, at)!;
+    const { proposal, session } = proposeRecords({
+      authority,
+      current,
+      roster,
+      thresholds,
+      effectiveAt: effectiveAtOf(at),
+      by,
+      at,
+    });
+    await publish(by, proposal);
+    await publish(by, session);
+    if (cosigner !== undefined) await publish(cosigner, cosignRecord(session, cosigner, at + 1));
+    for (const r of promotionRecords(authority, proposal, session, by, at + 2))
+      await publish(by, r);
+    return proposal;
+  };
+  const first = await change(35, 'o1', policies(2));
+  const next = toSecondAfter(Number((first.body as { effectiveAt: number }).effectiveAt));
+  const second = await change(next, 'o1', policies(1), 'o2');
+  const enacted = (await w.log('o1'))
+    .records()
+    .find(
+      (r) =>
+        r.concept === key(ADMIN) &&
+        (r.body as { effectiveAt: number }).effectiveAt ===
+          (second.body as { effectiveAt: number }).effectiveAt,
+    )!;
+  await publish('o1', cancellationRecord(enacted, 'o1', next + 3));
   // In the order they were written, so each names only records before it.
   const log = await w.log('o1');
   return order.map((id) => log.get(id) as Signed);
 }
+
+/** A time inside the second after `t`, once a change that takes effect at `t` is current. */
+const toSecondAfter = (t: number): number => t + 1000;
 
 type Change =
   | 'tamper'

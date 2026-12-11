@@ -171,8 +171,8 @@ catalogue and this list together (ADR-0000, amendment of 2026-12-10).
 not yet: A2 A5
 not yet: B1 B2 B4 B5
 not yet: C1 C2 C4
-not yet: D1 D2 D3 D4
-not yet: E1 E3 E4 E5 E6 E7 E8
+not yet: D1 D2 D3
+not yet: E1 E3 E4 E5 E7 E8
 not yet: F1 F2 F4 F5 F9
 not yet: G1 G2 G3 G4
 not yet: H2 H5 H6
@@ -223,3 +223,15 @@ record ends in the view and no altered one does, and each held record validates 
 Records that arrive all at once, at a store that answers after uneven pauses, end as they would one
 at a time. Fourteen mutations of the door and the validators each fail a law with its seed. The
 device chain is not checked yet: it comes with pairing in plan 2.1, so H6 stays on the list.
+
+D4 and E6 are kept on administration changes (plan 2.1, second slice, 2026-12-11), by seeded tests
+in `test/governance/admin.test.ts`. D4: outside a test run a replica admits no change that takes
+effect sooner than 300 s after it was made, to the second, and every change it admits leaves that
+gap. E6: a change sealed by the `rad` quorum of the administration its session opened under stays
+sealed as cosigns arrive, in any order; `docs/spec/lean/Quorum.lean` proves `quorum_monotone` of
+the count the validators use. The other quorum seals (registration decisions, the roll) count
+signers the same way, as `need <= count`. The same file tests D2 for its AdminSignature facade: the
+next administration is admitted exactly when that quorum signed it. D2 stays on the list until its
+ElectionKey and VoteBlock facades are kept too. The arrival test (C5) now carries two
+administration changes, a cosign and a cancellation, and fifteen mutations of the quorum, the delay
+floor and the validators each fail a law with its seed.

@@ -9,24 +9,16 @@
  *   under the network's name first, then the highest revision. Upstream shows `signers: 0` for every
  *   proposal; vt leaves the count to the signing sessions of plan 2.1.
  * - **The current administration** of an authority at time `now` is its latest `admin` record in
- *   effect by `now` that no `admin_cancellation` cancels. Its officers are the `officer` records of
- *   it, in user order.
+ *   effect by `now`, to the second, that no `admin_cancellation` cancels (`currentAdmin` in
+ *   `src/governance/admin.ts`). Its officers are the `officer` records of it, in user order.
  *
  * @module
  */
 
 import { targets, type Rec, type View } from '@cosys/meta';
 
-import {
-  ADMIN,
-  ADMIN_CANCELLATION,
-  AUTHORITY,
-  NETWORK,
-  NETWORK_PROPOSAL,
-  NETWORK_PROPOSAL_CLOSE,
-  OFFICER,
-  key,
-} from '../concepts';
+import { AUTHORITY, NETWORK, NETWORK_PROPOSAL, NETWORK_PROPOSAL_CLOSE, key } from '../concepts';
+import { currentAdmin, officersOf } from '../governance/admin';
 import {
   id8,
   imageRefOf,
@@ -109,23 +101,10 @@ export function adminView(authority: string, now: number): View<AdminAnswer | nu
   return {
     name: `admin of ${id8(authority)}`,
     of: (records) => {
-      const cancelled = new Set(
-        of(records, key(ADMIN_CANCELLATION)).flatMap((r) => targets(r, 'cancels')),
-      );
-      let current: Rec<Body> | undefined;
-      for (const a of of(records, key(ADMIN))) {
-        const at = a.body.effectiveAt;
-        if (a.body.authority !== authority || typeof at !== 'number' || at > now) continue;
-        if (cancelled.has(a.id)) continue;
-        if (!current || at > (current.body.effectiveAt as number)) current = a;
-      }
+      const all = records as readonly Rec<Body>[];
+      const current = currentAdmin(all, authority, now) as Rec<Body> | undefined;
       if (!current) return null;
-      const officers = of(records, key(OFFICER))
-        .filter((o) => targets(o, 'of').includes(current.id))
-        .sort((a, b) => {
-          const [x, y] = [String(a.body.user), String(b.body.user)];
-          return x < y ? -1 : x > y ? 1 : 0;
-        });
+      const officers = officersOf(all, current) as Rec<Body>[];
       return {
         authorityId8: id8(authority),
         officers: officers.map((o) => ({

@@ -22,8 +22,11 @@ import { targets, type PenLog, type Rec, type Registry } from '@cosys/meta';
 
 import {
   ADMIN,
+  ADMIN_CANCELLATION,
+  ADMIN_PROPOSAL,
   ANCHOR,
   AUTHORITY,
+  COSIGN,
   DKG_COMMITMENT,
   DKG_SHARE,
   ELECTION,
@@ -35,6 +38,7 @@ import {
   REGISTRATION_REQUEST,
   RESULT_SEAL,
   ROLL_FINAL,
+  SIGNING_SESSION,
   USER,
   USER_KEY,
   VOTE_BLOCK,
@@ -46,6 +50,18 @@ import { electionIn, electionRefusal, type ElectionBody } from './election/elect
 import type { CommitmentBody, ReleaseBody, ShareBody } from './election/keys';
 import type { DecisionBody, RequestBody, RollBody } from './election/registration';
 import type { StampBody } from './election/witness';
+import {
+  ADMIN_CHANGE_DELAY_MS,
+  RAD,
+  currentAdmin,
+  officersOf,
+  quorumOf,
+  sealed,
+  signersOf,
+  sortRoster,
+  thresholdOf,
+  toSecond,
+} from './governance/admin';
 import { ALL_SCOPES, MEMBER_KEY } from './governance/found';
 import { canonicalOf } from './translation/network';
 import { signatureRefusal, type Directory } from './signing';
@@ -60,9 +76,14 @@ export interface Doorway {
   readonly concepts: Registry;
   /** Who holds which key on this holder's network; `null` for a peer on no network yet. */
   readonly directory: Directory | null;
+  /**
+   * The shortest wait before an administration change takes effect that this holder admits (law
+   * D4): 300 s, unless the holder runs for a test party, where upstream lets a run shorten it.
+   */
+  readonly adminDelayMs?: number;
 }
 
-type Validator = (r: Rec, held: PenLog) => Verdict;
+type Validator = (r: Rec, held: PenLog, at: Doorway) => Verdict;
 
 const refused = (why: string): Verdict => ({ refused: why });
 const ok = (cond: boolean, why: string): Verdict => (cond ? 'valid' : refused(why));
@@ -172,6 +193,149 @@ const namedOf = (
 
 const SCOPES: ReadonlySet<string> = new Set(ALL_SCOPES);
 
+/** Thresholds as upstream's `ThresholdPoliciesValid`: each names a scope and needs one signature or more. */
+const policiesValid = (policies: unknown): boolean =>
+  Array.isArray(policies) &&
+  policies.every(
+    (p: unknown) =>
+      fields(p, ['policy', 'threshold']) &&
+      SCOPES.has(String((p as Body).policy)) &&
+      int((p as Body).threshold) &&
+      ((p as Body).threshold as number) >= 1,
+  );
+
+const scopesValid = (x: unknown): x is readonly string[] =>
+  strings(x) && x.every((s) => SCOPES.has(s)) && new Set(x).size === x.length;
+
+/** A proposed roster: each officer once, with a name, a title and sorted scopes, in roster order. */
+function rosterValid(roster: unknown): boolean {
+  if (!Array.isArray(roster)) return false;
+  const shaped = roster.every((e: unknown) => {
+    if (!fields(e, ['proposedName', 'user', 'title', 'scopes'])) return false;
+    const o = e as Body;
+    return (
+      text(o.proposedName) &&
+      text(o.user) &&
+      text(o.title) &&
+      scopesValid(o.scopes) &&
+      sorted(o.scopes)
+    );
+  });
+  if (!shaped) return false;
+  const entries = roster as { user: string }[];
+  return (
+    new Set(entries.map((e) => e.user)).size === entries.length &&
+    json(sortRoster(roster as never)) === json(roster)
+  );
+}
+
+/** A generation with all its officers held. */
+interface Generation {
+  readonly admin: Rec;
+  readonly officers: readonly Rec[];
+}
+
+/**
+ * A generation once all its officers are held: the founding one has its founder, and a later one
+ * every officer its proposal lists. Until then a record that acts under it waits, so the order in
+ * which a replica receives a generation's records never decides what it admits (C5).
+ */
+function whole(held: PenLog, admin: Rec, then: (g: Generation) => Verdict): Verdict {
+  const officers = officersOf(held.records(), admin);
+  const proposal = targets(admin, 'enacts')[0];
+  const roster = proposal === undefined ? undefined : held.get(proposal);
+  const need = roster === undefined ? 1 : (bodyOf(roster).officers as unknown[]).length;
+  return officers.length < need
+    ? { pending: `the officers of administration ${admin.id} are not all held yet` }
+    : then({ admin, officers });
+}
+
+/**
+ * The generation of `authority` current at `at`, among those held. A later one this replica has
+ * not received yet cannot change the answer for long: every change is proposed the full delay
+ * before it takes effect, which is the row that orders it (ADR-0007, amendment of 2026-12-11).
+ */
+function currentAt(
+  held: PenLog,
+  authority: unknown,
+  at: number,
+  then: (g: Generation) => Verdict,
+): Verdict {
+  const current = currentAdmin(held.records(), String(authority), at);
+  return current
+    ? whole(held, current, then)
+    : { pending: `no administration of ${String(authority)} is held yet` };
+}
+
+/** The generation of `authority` that takes effect at `effectiveAt`, once held. */
+function generationOf(
+  held: PenLog,
+  authority: unknown,
+  effectiveAt: unknown,
+  then: (g: Generation) => Verdict,
+): Verdict {
+  const admin = held
+    .records()
+    .find(
+      (a) =>
+        a.concept === key(ADMIN) &&
+        bodyOf(a).authority === authority &&
+        bodyOf(a).effectiveAt === effectiveAt,
+    );
+  return admin
+    ? whole(held, admin, then)
+    : { pending: `the administration of ${String(effectiveAt)} is not held yet` };
+}
+
+const usersOf = (g: Generation): string[] => g.officers.map((o) => String(bodyOf(o).user));
+const holdersIn = (g: Generation, scope: string): string[] =>
+  g.officers
+    .filter((o) => (bodyOf(o).scopes as string[]).includes(scope))
+    .map((o) => String(bodyOf(o).user));
+
+/** A later administration: the generation a proposal names, sealed by the `rad` quorum (D2, E6). */
+const promotion = (r: Rec, held: PenLog, b: Body): Verdict =>
+  all(
+    () => ok(r.refs.length === 3, 'it names its authority, its proposal and its session'),
+    () => namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => 'valid'),
+    () =>
+      named(r, 'enacts', held, (p) =>
+        all(
+          () => ok(p.concept === key(ADMIN_PROPOSAL), 'it enacts an administration proposal'),
+          () =>
+            ok(
+              bodyOf(p).authority === b.authority &&
+                bodyOf(p).effectiveAt === b.effectiveAt &&
+                json(bodyOf(p).thresholds) === json(b.thresholds),
+              'it is the generation its proposal names',
+            ),
+          () =>
+            named(r, 'answers', held, (s) => {
+              if (
+                s.concept !== key(SIGNING_SESSION) ||
+                bodyOf(s).scope !== RAD ||
+                targets(s, 'subject')[0] !== p.id
+              )
+                return refused('it answers the rad signing session on its proposal');
+              // The quorum is the one of the generation the session opened under (D2).
+              return generationOf(held, b.authority, bodyOf(s).admin, (g) => {
+                const holders = holdersIn(g, RAD);
+                const need = thresholdOf(g.admin, RAD);
+                const signers = signersOf(held.records(), s);
+                if (!sealed(holders, need, signers))
+                  return {
+                    pending: `its session holds ${quorumOf(holders, signers)} of the ${need} rad signatures it needs`,
+                  };
+                return ok(
+                  holders.includes(r.author) && signers.includes(r.author),
+                  'it is written by a rad officer who signed it',
+                );
+              });
+            }),
+        ),
+      ),
+  );
+
 const GOVERNANCE: Readonly<Record<string, Validator>> = {
   [key(USER)]: (r) =>
     shaped(r, ['id', 'name', 'network'], () => {
@@ -221,14 +385,7 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
         () => ok(text(b.authority) && int(b.effectiveAt), 'its authority and time are named'),
         () =>
           ok(
-            Array.isArray(policies) &&
-              policies.every(
-                (p: unknown) =>
-                  fields(p, ['policy', 'threshold']) &&
-                  SCOPES.has(String((p as Body).policy)) &&
-                  int((p as Body).threshold) &&
-                  ((p as Body).threshold as number) >= 1,
-              ),
+            policiesValid(policies),
             'each threshold names a scope and needs one signature or more',
           ),
         () =>
@@ -238,24 +395,32 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
             'its entity',
           ),
         () =>
-          namedOf(r, held, key(AUTHORITY), { id: b.authority }, (a) =>
-            all(
-              () => byFounder(r, a),
-              // A later administration comes by proposal and signatures (plan 2.1, later slices).
-              () =>
-                ok(
-                  !held
-                    .records()
-                    .some(
-                      (x) =>
-                        x.concept === r.concept &&
-                        x.id !== r.id &&
-                        bodyOf(x).authority === b.authority,
+          targets(r, 'enacts').length > 0
+            ? promotion(r, held, b)
+            : all(
+                () =>
+                  ok(r.refs.length === 1, 'a founding administration names its authority alone'),
+                () =>
+                  namedOf(r, held, key(AUTHORITY), { id: b.authority }, (a) =>
+                    all(
+                      () => byFounder(r, a),
+                      // A later administration comes by proposal and signatures.
+                      () =>
+                        ok(
+                          !held
+                            .records()
+                            .some(
+                              (x) =>
+                                x.concept === r.concept &&
+                                x.id !== r.id &&
+                                bodyOf(x).authority === b.authority &&
+                                targets(x, 'enacts').length === 0,
+                            ),
+                          'an authority has one founding administration',
+                        ),
                     ),
-                  'an authority has one founding administration',
-                ),
-            ),
-          ),
+                  ),
+              ),
       );
     }),
 
@@ -283,7 +448,181 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
           ),
         () =>
           namedOf(r, held, key(ADMIN), { authority: b.authority, effectiveAt: b.admin }, (a) =>
-            ok(r.author === a.author, "it is written by its administration's author"),
+            all(
+              () => ok(r.author === a.author, "it is written by its administration's author"),
+              () => {
+                const enacted = targets(a, 'enacts')[0];
+                if (enacted === undefined) return 'valid';
+                const p = held.get(enacted);
+                const entries = (p ? (bodyOf(p).officers as Body[]) : []) ?? [];
+                return ok(
+                  entries.some(
+                    (e) =>
+                      e.user === b.user && e.title === b.title && json(e.scopes) === json(b.scopes),
+                  ),
+                  'it is an officer its proposal names',
+                );
+              },
+            ),
+          ),
+      );
+    }),
+
+  [key(ADMIN_PROPOSAL)]: (r, held, at) =>
+    shaped(r, ['authority', 'effectiveAt', 'thresholds', 'officers'], () => {
+      const b = bodyOf(r);
+      const roster = b.officers as { user: string; scopes: string[] }[];
+      const radHolders = (): number => roster.filter((e) => e.scopes.includes(RAD)).length;
+      const radNeed = (): number => {
+        const p = (b.thresholds as { policy: string; threshold: number }[]).find(
+          (x) => x.policy === RAD,
+        );
+        return p?.threshold ?? 1;
+      };
+      return all(
+        () =>
+          ok(
+            text(b.authority) && int(b.effectiveAt) && b.effectiveAt % 1000 === 0,
+            'its authority and its time, to the second, are named',
+          ),
+        () =>
+          ok(
+            policiesValid(b.thresholds),
+            'each threshold names a scope and needs one signature or more',
+          ),
+        () => ok(rosterValid(roster), 'each officer is named once, in roster order'),
+        () =>
+          ok(
+            radHolders() > 0 && radNeed() <= radHolders(),
+            'someone it names can still change the administration',
+          ),
+        () =>
+          ok(
+            (b.effectiveAt as number) >=
+              toSecond(r.stamp) + (at.adminDelayMs ?? ADMIN_CHANGE_DELAY_MS),
+            'it takes effect no sooner than the delay after it is made',
+          ),
+        () =>
+          ok(
+            r.entity ===
+              `authority/${String(b.authority)}/admin-proposal/${canonicalOf(b.effectiveAt as number)}`,
+            'its entity',
+          ),
+        () => ok(r.refs.length === 1, 'it names its authority alone'),
+        () =>
+          namedOf(r, held, key(AUTHORITY), { id: b.authority }, () =>
+            currentAt(held, b.authority, r.stamp, (g) =>
+              ok(
+                usersOf(g).includes(r.author),
+                'it is proposed by an officer of the current administration',
+              ),
+            ),
+          ),
+        () => {
+          const users = new Set(
+            held
+              .records()
+              .filter((u) => u.concept === key(USER))
+              .map((u) => bodyOf(u).id),
+          );
+          const missing = roster.find((e) => !users.has(e.user));
+          return missing ? { pending: `user ${missing.user} is not held yet` } : 'valid';
+        },
+      );
+    }),
+
+  [key(SIGNING_SESSION)]: (r, held) =>
+    shaped(r, ['authority', 'scope', 'admin'], () => {
+      const b = bodyOf(r);
+      return all(
+        () =>
+          ok(
+            text(b.authority) && SCOPES.has(String(b.scope)) && int(b.admin),
+            'its authority, scope and administration are named',
+          ),
+        () => ok(r.refs.length === 1, 'it names its subject alone'),
+        () =>
+          named(r, 'subject', held, (p) =>
+            all(
+              () => ok(p.concept === key(ADMIN_PROPOSAL), `no engine signs ${p.concept} yet`),
+              () =>
+                ok(
+                  bodyOf(p).authority === b.authority && b.scope === RAD,
+                  "it signs its authority's proposal at rad",
+                ),
+              () => ok(r.entity === `${p.entity}/signing/${String(b.scope)}`, 'its entity'),
+              () =>
+                generationOf(held, b.authority, b.admin, (named) =>
+                  currentAt(held, b.authority, r.stamp, (g) =>
+                    ok(
+                      g.admin.id === named.admin.id && usersOf(g).includes(r.author),
+                      'it is opened by an officer of the administration current when it opens',
+                    ),
+                  ),
+                ),
+            ),
+          ),
+      );
+    }),
+
+  [key(COSIGN)]: (r, held) =>
+    shaped(r, [], () =>
+      all(
+        () => ok(r.refs.length === 1, 'it names its session alone'),
+        () =>
+          named(r, 'cosigns', held, (s) => {
+            if (s.concept !== key(SIGNING_SESSION)) return refused('it cosigns a signing session');
+            const sb = bodyOf(s);
+            return all(
+              () => ok(r.entity === `${s.entity}/cosign/${r.author}`, 'its entity'),
+              () =>
+                generationOf(held, sb.authority, sb.admin, (g) =>
+                  ok(
+                    holdersIn(g, String(sb.scope)).includes(r.author),
+                    "it is signed by an officer who holds the session's scope",
+                  ),
+                ),
+            );
+          }),
+      ),
+    ),
+
+  [key(ADMIN_CANCELLATION)]: (r, held) =>
+    shaped(r, ['authority', 'admin', 'user'], () => {
+      const b = bodyOf(r);
+      return all(
+        () => ok(text(b.authority) && int(b.admin) && text(b.user), 'its fields are named'),
+        () => ok(r.author === b.user, 'an officer signs their own cancellation'),
+        () =>
+          ok(
+            r.entity ===
+              `authority/${String(b.authority)}/admin/${canonicalOf(b.admin as number)}/cancellation`,
+            'its entity',
+          ),
+        () => ok(r.refs.length === 1, 'it names what it cancels alone'),
+        () =>
+          named(r, 'cancels', held, (t) =>
+            all(
+              () =>
+                ok(
+                  (t.concept === key(ADMIN) || t.concept === key(ADMIN_PROPOSAL)) &&
+                    bodyOf(t).authority === b.authority &&
+                    bodyOf(t).effectiveAt === b.admin,
+                  'it cancels the change it names',
+                ),
+              () =>
+                ok(
+                  (b.admin as number) > toSecond(r.stamp),
+                  'the change has not taken effect when it is cancelled',
+                ),
+              () =>
+                currentAt(held, b.authority, r.stamp, (g) =>
+                  ok(
+                    holdersIn(g, RAD).includes(r.author),
+                    'it is signed by a rad officer of the current administration',
+                  ),
+                ),
+            ),
           ),
       );
     }),
@@ -550,5 +889,5 @@ export function validate(r: Rec, held: PenLog, at: Doorway): Verdict {
   if (unsigned !== null) return refused(unsigned);
   const v = VALIDATORS[r.concept];
   if (!v) return refused(`no engine validates ${r.concept} yet`);
-  return v(r, held);
+  return v(r, held, at);
 }

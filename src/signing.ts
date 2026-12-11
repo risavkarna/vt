@@ -33,12 +33,15 @@ import {
 import type { Rec } from '@cosys/meta';
 
 import {
+  ADMIN_CANCELLATION,
+  COSIGN,
   ELECTION,
   KEY_RELEASE,
   FINAL_VOTE,
   REGISTRATION_DECISION,
   RESULT_SEAL,
   ROLL_FINAL,
+  SIGNING_SESSION,
   key,
 } from './concepts';
 import { idOf } from './records';
@@ -50,9 +53,23 @@ export type Signed<B = unknown> = Rec<B> & { readonly sig: string };
 
 export type KeyKind = 'person' | 'agent';
 
-/** The concepts only a person's key may sign (AGENTS.md rule 5). */
+/**
+ * The concepts only a person's key may sign (AGENTS.md rule 5): votes, seals, certifications and
+ * officer signatures, which an officer gives by opening a signing session, cosigning one, or
+ * cancelling an administration change.
+ */
 export const RESERVED: ReadonlySet<string> = new Set(
-  [ELECTION, REGISTRATION_DECISION, ROLL_FINAL, FINAL_VOTE, RESULT_SEAL, KEY_RELEASE].map(key),
+  [
+    ELECTION,
+    REGISTRATION_DECISION,
+    ROLL_FINAL,
+    FINAL_VOTE,
+    RESULT_SEAL,
+    KEY_RELEASE,
+    SIGNING_SESSION,
+    COSIGN,
+    ADMIN_CANCELLATION,
+  ].map(key),
 );
 
 /** A JSON value as deterministic CBOR. Refuses floats, `null` and anything that is not JSON. */

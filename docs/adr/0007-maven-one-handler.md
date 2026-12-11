@@ -90,3 +90,56 @@ with upstream's arguments, refusals and answers. The rules:
    gives it the founder's key from an invitation, in a later slice of plan 2.1.
 6. **The recent order is upstream's,** a fold of local events (ADR-0001's amendment below): a
    founding adds and opens its network, a read opens it, and a boot reopens each in turn.
+
+## Amendment, 2026-12-11: administration changes (plan 2.1, second slice)
+
+The officer daemon serves `propose-admin` and `cancel-admin-change`, and `admin` shows the pending
+change and whether this peer may cancel it. The records follow upstream's engine
+(`AuthorityEngine.proposeAdmin`, `cancelAdminChange`) in the shapes T gives upstream's rows
+(`src/governance/admin.ts`). The rules:
+
+1. **A change is a proposal and a signing session.** The proposal names the next administration
+   whole: its roster, sorted as upstream sorts it, its thresholds and the second it takes effect.
+   The proposer opens a session on it at the `rad` scope, whose own signature is the proposer's; each
+   other officer who signs it adds a cosign. Proposals, sessions, cosigns and cancellations are
+   officer signatures, so an agent key never signs them (law H1).
+2. **The `rad` quorum of the current administration seals it (D2).** The next administration, its
+   generation record, `enacts` the proposal and `answers` the session. A replica admits it once the
+   session's signers include as many `rad` holders of the administration current when the session
+   opened as that administration's `rad` threshold asks (one when none is set). Until then it waits
+   at the door, and a cosign that arrives is checked against the same quorum. Signatures only add,
+   so a sealed change stays sealed (E6), as `docs/spec/lean/Quorum.lean` proves of the model.
+3. **The delay is a lease to the `rad` holders (D4).** A change takes effect at the second its delay
+   ends, and a holder admits no proposal that takes effect sooner than 300 s after it was made, to
+   the second, as upstream compares times. Upstream lets a test run shorten the wait with
+   `--delay-ms`, and only on a test party; vt does the same: the verbs serve only a test party,
+   which writes the delay its run chose (`Doorway.adminDelayMs` of zero for its own writes), and
+   every other holder admits none shorter than 300 s. A `rad` officer of the current
+   administration may cancel a change before it takes effect, with one signature, as upstream
+   allows.
+4. **Upstream's one-signature path is the only one a single officer reaches.** At a `rad`
+   threshold of one, upstream promotes the change in the same call, and so does vt. Above it, the
+   change waits for cosigns, which come with the signature tasks of a later slice.
+5. **What upstream checks only on the writer, vt checks on every replica**: the roster keeps
+   someone who can change the administration, the time is not too soon, the signers hold the
+   scope. What upstream decides by an absence (one pending change at a time) stays the writer's
+   check, as it is upstream's, so a replica's admission does not depend on the order records
+   arrive in.
+6. **A record that acts under an administration waits for it whole.** A proposal, a session, a
+   cosign, a cancellation and a promotion each act under one generation: the session names it, and
+   the others take the generation current at their stamp among those held. A replica that does not
+   hold that generation and every officer its proposal lists (the founder, for the founding one)
+   keeps the record waiting rather than refusing it, so the order records arrive in never decides
+   what a replica admits (C5). A replica that has not yet received a later generation can admit a
+   record made under the earlier one; the row that orders the two is the change itself, proposed
+   the full delay before it takes effect, so every replica has it well before it counts. The
+   rejected alternative, refusing a record whose generation is not held yet, made the arrival test
+   lose valid records whenever an administration's officers came after its first use.
+7. **Two generations never take effect in the same second.** Upstream keys a generation by its
+   authority and the second it takes effect, and its writes take longer than a second, so two of
+   its generations never share one. vt writes faster, so `propose-admin` waits for the next second
+   when a generation of the same authority, the founding one included, or another change already
+   takes effect in this one. Times compare to the second, as upstream's do; should two generations
+   still share a second, the later one made is current. The differential tour found this: a change
+   made with no delay in the founding's second was hidden by the founding, which vt then compared
+   to the millisecond.
