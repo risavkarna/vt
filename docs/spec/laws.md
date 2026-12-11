@@ -95,6 +95,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | H5 | Never: a seal that rests on the writer's clock alone. | seal API takes witnesses | not yet |
 | H6 | Never: a counted vote whose voter entry is not signed by a device key associated with its registrant, so no party can vote on behalf of a voter. Added 2026-12-10 for intent I14 (ADR-0000). | validation at every door | spec'd: the schema's `VoterAssociated` check and the validation's device-key rule (`doc/encryption-formats.md` §7.3) |
 | H7 | Never: a verb answer, a script line or a record that carries a secret key. The signer offers only `sign`. Added 2026-12-11 for intent I4 (ADR-0000). | signing API, and a test over a whole election | not read yet |
+| H8 | Never: a witnessed time read from an RFC 3161 token that does not verify for the stamped digest under the certificate the election pins. Changing any byte of a token either refuses it or leaves its time as it was. Added 2026-12-11 with the verifier (ADR-0003). | the witness box takes RFC 3161 time only from `src/time/rfc3161.ts` | tested, against tokens `openssl ts` makes |
 
 ## T. Time-based MACER
 

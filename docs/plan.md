@@ -40,6 +40,9 @@ so the meeting plans from results. The order after that follows the election's o
 - [x] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
       agent, two TSA doubles (one late, one silent). *(2026-12-10: `test/support/personas.ts`. The
       doubles sit behind the one `Tsa` interface in `src/time/tsa.ts`, since ADR-0003 is still open.)*
+      *(2026-12-11: ADR-0003 settled; the witness box takes party stamps and RFC 3161 tokens, the
+      latter through vt's own verifier `src/time/rfc3161.ts`, tested against tokens `openssl ts`
+      makes, RSA and ECDSA, and fresh ones when openssl is on the path. New law H8.)*
 - [x] **0.6 The two box interfaces** (ADR-0010 §1), with an in-process storage box and courier box and
       their conformance suites. Every workflow is written against these from the start. *K3.*
       Track 0's relay link (`src/relay/link.ts`) moves behind the courier box here. *(2026-12-11:
