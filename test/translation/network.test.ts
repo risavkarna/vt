@@ -41,12 +41,6 @@ const upstreamNetworkRead: View<NetworkAnswer | null, Row> = {
   name: 'upstream network',
   of: (rs) => upstreamNetwork(rs),
 };
-/** Upstream always shows `signers: 0`; vt leaves the count to plan 2.1, so G3 compares without it. */
-const withoutSigners = (a: NetworkAnswer | null): NetworkAnswer | null => {
-  if (!a?.proposed) return a;
-  const { signers: _signers, ...proposed } = a.proposed;
-  return { ...a, proposed };
-};
 
 const SCOPES = ['rn', 'rad', 'vrg', 'iad', 'uai', 'ceb', 'mel', 'cap', 'ik'];
 const AUTHORITIES = ['a1b2c3d4e5f60718', 'b2c3d4e5f6071829', 'c3d4e5f60718293a'];
@@ -248,7 +242,7 @@ describe('T on the network family (plan 1.4)', () => {
         if (before) founded++;
         if (before?.proposed) proposed++;
         if (!before && (s.Network ?? []).length > 0) orphaned++;
-        return commutes(NETWORK_T, upstreamNetworkRead, networkView, withoutSigners, log);
+        return commutes(NETWORK_T, upstreamNetworkRead, networkView, same, log);
       },
       { seed: 12, runs: RUNS },
     );

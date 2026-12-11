@@ -29,6 +29,7 @@ import { validate } from '../validation';
 import { TokenRefused } from '../vault';
 import { keyholderArgs, keyholderRefusal } from './authority-join';
 import { directoryOf, held, networkByHash } from './officer';
+import { Refusal } from './refusals';
 
 type Json = Readonly<Record<string, unknown>>;
 
@@ -168,6 +169,17 @@ async function accept(peer: Peer, args: Answer): Promise<Answer> {
     waitMs: { kind: 'int', min: 0, max: 600_000 },
   });
   const before = peer.authPrompts;
+  try {
+    return await accepting(peer, args, began, before);
+  } catch (e) {
+    // Upstream's `measureUnwraps`: a refusal says what the call cost in key openings.
+    if (e instanceof Refusal && e.name === 'KeyholderVerbError')
+      throw new Refusal(e.name, e.code, `${e.text} unwraps=${peer.authPrompts - before}`, e.causes);
+    throw e;
+  }
+}
+
+async function accepting(peer: Peer, args: Answer, began: number, before: number): Promise<Answer> {
   const text = readShareFile('accept', args.shareFile as string);
   // Upstream's `withKeyholderApproval`: with no token, the vault refuses at its first use.
   const tokenFile = typeof args.tokenFile === 'string' ? args.tokenFile : undefined;

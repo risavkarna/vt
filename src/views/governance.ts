@@ -6,8 +6,8 @@
  *
  * - **The network** is its live record: the `network` record no later one supersedes, read once the
  *   authority it is `of` is held. Its open proposal is the `network_proposal` no close names: one
- *   under the network's name first, then the highest revision. Upstream shows `signers: 0` for every
- *   proposal; vt leaves the count to the signing sessions of plan 2.1.
+ *   under the network's name first, then the highest revision, with `signers: 0` as upstream shows
+ *   for every proposal (vt's proposals are drafts until applied, deviation X9).
  * - **The current administration** of an authority at time `now` is its latest `admin` record in
  *   effect by `now`, to the second, that no `admin_cancellation` cancels (`currentAdmin` in
  *   `src/governance/admin.ts`). Its officers are the `officer` records of it, in user order.
@@ -90,6 +90,8 @@ export const networkView: View<NetworkAnswer | null, unknown> = {
             relays: array(p.body.relays).length,
             electionType: p.body.electionType ?? null,
             numberRequiredTSAs: p.body.tsaNeed ?? null,
+            // Upstream counts no signers on a proposal yet; vt's are drafts until applied (X9).
+            signers: 0,
           }
         : null,
     };
