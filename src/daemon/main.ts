@@ -6,8 +6,9 @@
  * control token, serve, and write `ctl.port` last, so a port file means the daemon is ready.
  *
  * A record the courier hands this peer whose concept its role does not declare is quarantined with
- * the reason (law H3, `arrival.ts`); until records are validated on arrival (plan 1.3), every other
- * record is quarantined as `unvalidated`. Either way it is kept, and read by no view.
+ * the reason (law H3, `arrival.ts`). Every other record goes through the same door as in the
+ * in-process world (plan 1.3); a daemon is on no network until plan 2.1, so it is quarantined as
+ * `this peer is on no network yet`. Either way it is kept, and read by no view.
  *
  * Stopping removes the port file first, then the token and the lock. Those three
  * files are local working state (ADR-0001 §4); the peer key and the boot records are never

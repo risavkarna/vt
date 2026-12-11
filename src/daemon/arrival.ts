@@ -1,8 +1,9 @@
 /**
- * The courier's door into a daemon's store (law H3): a record whose concept the role does not
- * declare, or that carries a role its concept does not list, is quarantined with the registry's
- * reason. Until records are validated on arrival (plan 1.3), a declared record is quarantined too,
- * as `unvalidated`: kept, and read by no view.
+ * The courier's door into a daemon's store: the same `Door` every party of the in-process world uses
+ * (plan 1.3, laws H3, C5 and H4). A record whose concept the role does not declare, or that carries a
+ * role its concept does not list, is quarantined with the registry's reason. A daemon is on no
+ * network until plan 2.1 founds and joins them, so it holds no directory, and quarantines every
+ * declared record too, as `this peer is on no network yet`: kept, and read by no view.
  *
  * An officer's daemon admits what the authority's officers hold among themselves as well as the
  * shared concepts; a voter's or a keyholder's admits only the shared ones, so drafts and final votes
@@ -17,6 +18,7 @@ import type { Arrival } from '../boxes/courier';
 import type { StorageBox } from '../boxes/storage';
 import { authorityRegistry, sharedRegistry } from '../concepts';
 import type { Role } from '../ctl/protocol';
+import { Door } from '../door';
 
 /** The concepts each role's daemon admits from the courier. */
 export const CONCEPTS_FOR: Readonly<Record<Role, () => Concepts>> = {
@@ -25,8 +27,10 @@ export const CONCEPTS_FOR: Readonly<Record<Role, () => Concepts>> = {
   voter: sharedRegistry,
 };
 
-/** What happens to each record the courier hands a daemon. */
-export const arrivalDoor =
-  (storage: StorageBox, concepts: Concepts): Arrival =>
-  (record) =>
-    storage.quarantine(record, concepts.refusal(record) ?? 'unvalidated');
+/** What happens to each record the courier hands a daemon: one at a time, through its door. */
+export function arrivalDoor(storage: StorageBox, concepts: Concepts): Arrival {
+  const door = new Door(storage, { concepts, directory: null });
+  return async (record) => {
+    await door.arrive(record);
+  };
+}

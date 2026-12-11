@@ -21,6 +21,7 @@ import {
   voteDraft,
 } from '../../src/concepts';
 import { CONCEPTS_FOR, arrivalDoor } from '../../src/daemon/arrival';
+import { NO_NETWORK } from '../../src/validation';
 import { World, addressOf } from '../../src/world';
 import { forAllAsync, keeps } from '../support/law';
 
@@ -133,11 +134,11 @@ keeps(
           const storage = memoryStorage();
           await arrivalDoor(storage, CONCEPTS_FOR[role]())(r);
           const aside = await storage.quarantined();
-          // Nothing is logged before plan 1.3 validates arrivals; a refusal keeps its reason.
+          // A daemon is on no network before plan 2.1: nothing is logged; a refusal keeps its reason.
           return (
             (await storage.log()).length === 0 &&
             aside.length === 1 &&
-            (aside[0]?.reason === 'unvalidated') === admits(spec)(r)
+            (aside[0]?.reason === NO_NETWORK) === admits(spec)(r)
           );
         },
         { seed: 3, runs: 80 },
@@ -173,7 +174,7 @@ keeps('H3', 'the doors refuse what only another holder declares', async () => {
     await arrivalDoor(voter, CONCEPTS_FOR.voter())(at(c));
   }
   expect(new Set((await officer.quarantined()).map((q) => q.reason))).toEqual(
-    new Set(['unvalidated']),
+    new Set([NO_NETWORK]),
   );
   expect((await voter.quarantined()).every((q) => q.reason.startsWith('undeclared concept'))).toBe(
     true,

@@ -175,7 +175,7 @@ not yet: D1 D2 D3 D4
 not yet: E1 E3 E4 E5 E6 E7 E8
 not yet: F1 F2 F4 F5 F9
 not yet: G1 G2 G3 G4
-not yet: H2 H4 H5 H6
+not yet: H2 H5 H6
 not yet: T2 T3 T5 T6 T7 T8 T9
 not yet: K1 K2
 ```
@@ -212,3 +212,14 @@ A4 and T1 are kept on the pen-only store (plan 1.2, 2026-12-11), by seeded tests
 refused by `penGuard` and, run past it, by the SQLite box's triggers, with nothing changed; and SQL
 reaches a database only through that box. T1: every step through every door keeps every log, so a
 record held before a step is held after it, unchanged.
+
+C5 and H4 are kept at every door (plan 1.3, 2026-12-11), by seeded tests in
+`test/validation/arrival.test.ts`. A record from another party enters a store only through a `Door`
+(`src/door.ts`), which runs `validate` (`src/validation.ts`) against what the store holds: the
+registry, then the directory and the signature, then the validator of its concept. `World.publish`
+runs the same code on the writer. An outsider on the courier hands a party every record of a whole
+election, key ceremony included, in a seeded order, among copies altered eight ways. Every valid
+record ends in the view and no altered one does, and each held record validates against that view.
+Records that arrive all at once, at a store that answers after uneven pauses, end as they would one
+at a time. Fourteen mutations of the door and the validators each fail a law with its seed. The
+device chain is not checked yet: it comes with pairing in plan 2.1, so H6 stays on the list.

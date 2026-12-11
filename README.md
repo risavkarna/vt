@@ -37,5 +37,7 @@ Start with `docs/adr/0000-what-vt-is.md`, then `docs/adr/0009-bisimulation.md` a
 | `docs/handoff.md` | The brief for the session that starts the build |
 | `docs/baseline.md` | Upstream's baseline and what vt carries so far (plan 0.1) |
 | `src/concepts.ts`, `src/schema/upstream-tables.ts` | vt's concepts in three registries, and each of upstream's 80 tables mapped to them or explained (plan 1.1, ADR-0001) |
+| `src/validation.ts`, `src/door.ts` | A validator for each concept vt writes, and the door every record from another party enters a store by (plan 1.3, ADR-0002) |
+| `src/translation/`, `src/views/governance.ts` | T from upstream's rows to vt's records and back, and the `network` and `admin` reads it is checked against (plan 1.4, ADR-0007) |
 | `src/election/`, `src/script/` | The election core and a script runner over in-process parties (`npm run script -w vt -- <script.json>`); not yet served by the daemons |
 | `scenarios/` | Scripts the runner plays, each also a test |
