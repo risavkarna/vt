@@ -190,6 +190,14 @@ signature tasks, elections and election.
       *(2026-12-10, PR #718: `tally`, a fold in canonical order that is null until polls closed are
       witnessed, and `result`, sealed at an officer quorum on one tally root, are built; B3 is kept by
       a seeded test, and E4, E5 and F5 have example tests. Certification is open.)*
+      *(2026-12-11, certification: `src/election/certify.ts`, after upstream's schema version 3. An
+      officer proposes a positive or negative certification of the sealed tally's root, with a
+      statement of at most 2,000 characters; other officers co-sign it, and it takes effect at the
+      officer quorum. One per election: the first proposal to reach quorum stands. Officer verbs
+      `certify-election` (co-signs a waiting proposal with the same outcome and statement, or
+      proposes) and `certifications`, in the full election scenario. Proposals and co-signs are
+      reserved, never signed by an agent key. E5 is kept by a seeded test and comes off the
+      not-yet list. Validation records (E8) are open.)*
 
 ## Track 7: the stacks (ADR-0010)
 

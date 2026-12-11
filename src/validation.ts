@@ -24,6 +24,8 @@ import {
   ADMIN,
   ANCHOR,
   AUTHORITY,
+  CERTIFICATION,
+  CERTIFICATION_PROPOSAL,
   DKG_COMMITMENT,
   DKG_COMPLAINT,
   DKG_SHARE,
@@ -42,6 +44,7 @@ import {
   WITNESS_STAMP,
   key,
 } from './concepts';
+import { STATEMENT_MAX, type CosignBody, type ProposalBody } from './election/certify';
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
 import { electionIn, electionRefusal, type ElectionBody } from './election/election';
 import {
@@ -581,6 +584,63 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         ),
       );
     }),
+  // Whether a proposal's root is the sealed result's is read where it is counted (`certify.ts`):
+  // a proposal may arrive before the result seal, and is never counted unless the roots agree.
+  [key(CERTIFICATION_PROPOSAL)]: (r, held) =>
+    shaped(r, ['election', 'root', 'outcome', 'statement'], () => {
+      const b = r.body as ProposalBody;
+      return election(held, b.election, (e, id) =>
+        all(
+          () => officer(e, r),
+          () => ok(typeof b.root === 'string' && HASH.test(b.root), 'it names a tally root'),
+          () =>
+            ok(
+              b.outcome === 'positive' || b.outcome === 'negative',
+              'its outcome is positive or negative',
+            ),
+          () =>
+            ok(
+              typeof b.statement === 'string' && b.statement.length <= STATEMENT_MAX,
+              `its statement is at most ${STATEMENT_MAX} characters`,
+            ),
+          () =>
+            ok(
+              r.entity === `${id}/certification/${r.author}/${r.stamp}`,
+              "a proposal's entity is <election>/certification/<author>/<stamp>",
+            ),
+          () => ok(only(r, 'of', id), 'it names its election'),
+        ),
+      );
+    }),
+
+  [key(CERTIFICATION)]: (r, held) =>
+    shaped(r, ['election'], () =>
+      named(r, 'enacts', held, (p) => {
+        if (p.concept !== key(CERTIFICATION_PROPOSAL))
+          return refused('only a certification proposal can be co-signed');
+        const id = (p.body as ProposalBody).election;
+        return election(held, (r.body as CosignBody).election, (e) =>
+          all(
+            () => officer(e, r),
+            () => ok((r.body as CosignBody).election === id, "it names its proposal's election"),
+            () =>
+              ok(
+                r.entity === `${p.entity}/cosign/${r.author}`,
+                "a co-sign's entity is <proposal>/cosign/<author>",
+              ),
+            () =>
+              ok(
+                json(r.refs) ===
+                  json([
+                    { role: 'of', target: id },
+                    { role: 'enacts', target: p.id },
+                  ]),
+                'it names its election and its proposal',
+              ),
+          ),
+        );
+      }),
+    ),
 };
 
 /** The concepts some engine validates today. Every other concept is refused. */

@@ -19,14 +19,15 @@ import { expect } from 'vitest';
 import { memoryStorage, type StorageBox } from '../../src/boxes/storage';
 import {
   AUTHORITY,
-  CERTIFICATION,
   DKG_COMMITMENT,
   DKG_SHARE,
+  ELECTION_TALLY,
   REGISTRATION_REQUEST,
   key,
   sharedRegistry,
 } from '../../src/concepts';
 import { Door } from '../../src/door';
+import { cosignCertification, proposeCertification } from '../../src/election/certify';
 import { anchor, signResult } from '../../src/election/count';
 import { createElection, type ElectionBody } from '../../src/election/election';
 import { SHARE_INFO, type CommitmentBody, type ShareBody } from '../../src/election/keys';
@@ -136,7 +137,19 @@ async function election(): Promise<Signed[]> {
   );
   for (const k of ['k2', 'k3']) await publish(k, w.keyholder(k, E, id).release(await w.log(k), 31));
   const tally = { counts: { chair: { asha: 1, bimal: 2 } }, disputed: [], excluded: [] };
-  await publish('o1', signResult('o1', E, id, tally, 32));
+  const sealed = signResult('o1', E, id, tally, 32);
+  await publish('o1', sealed);
+  const proposal = proposeCertification(
+    'o1',
+    E,
+    id,
+    sealed.body.root,
+    'positive',
+    'As counted.',
+    32,
+  );
+  await publish('o1', proposal);
+  await publish('o2', cosignCertification('o2', E, proposal, 32));
   await publish('o1', anchor('o1', id, await w.log('o1'), 'test', 33));
   // In the order they were written, so each names only records before it.
   const log = await w.log('o1');
@@ -212,7 +225,7 @@ function altered(w: World, r: Signed, change: Change): Rec {
       return w.sign(r.author, reid({ ...bare, concept: 'vote@1' }));
     case 'unvalidated':
       // A declared concept no engine validates yet.
-      return w.sign(r.author, reid({ ...bare, concept: key(CERTIFICATION), refs: [] }));
+      return w.sign(r.author, reid({ ...bare, concept: key(ELECTION_TALLY), refs: [] }));
     case 'dangling':
       // Names an election no store holds; a record that names none is tampered with instead.
       return 'election' in body

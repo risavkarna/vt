@@ -11,7 +11,13 @@
 
 import type { Rec } from '@cosys/meta';
 
-import { ELECTION, REGISTRATION_REQUEST, VOTE_BLOCK, key } from '../concepts';
+import {
+  CERTIFICATION_PROPOSAL,
+  ELECTION,
+  REGISTRATION_REQUEST,
+  VOTE_BLOCK,
+  key,
+} from '../concepts';
 import {
   anchor,
   finalSetHash,
@@ -30,6 +36,14 @@ import {
   status,
   type RequestBody,
 } from '../election/registration';
+import {
+  certification,
+  cosignCertification,
+  proposeCertification,
+  type Certification,
+  type Outcome,
+  type ProposalBody,
+} from '../election/certify';
 import { electionKey, keyPhase, releaseCount } from '../election/keys';
 import type { FinalBody } from '../election/vote';
 import { stamp, type WitnessedEvent } from '../election/witness';
@@ -155,6 +169,42 @@ const officer: Readonly<Record<string, Verb>> = {
       ? { status: 'sealed', counts: r.tally.counts, root: r.root }
       : { status: r.status };
   },
+  /**
+   * Certifies the sealed tally: co-signs a waiting proposal with the same outcome and statement, or
+   * proposes one. `--outcome positive|negative`, optional `--statement`.
+   */
+  async 'certify-election'(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const log = await w.log(actor);
+    const r = result(log, e, id, await rollOf(w, actor, id, e));
+    if (r.status !== 'sealed') throw new Error('no sealed result to certify yet');
+    const outcome = str(a, 'outcome') as Outcome;
+    const statement = typeof a['statement'] === 'string' ? a['statement'] : '';
+    const waiting = log
+      .records()
+      .find(
+        (x): x is Rec<ProposalBody> =>
+          x.concept === key(CERTIFICATION_PROPOSAL) &&
+          (x.body as ProposalBody).election === id &&
+          (x.body as ProposalBody).root === r.root &&
+          (x.body as ProposalBody).outcome === outcome &&
+          (x.body as ProposalBody).statement === statement,
+      );
+    await w.publish(
+      actor,
+      waiting && waiting.author !== actor
+        ? cosignCertification(actor, e, waiting, at(w, a))
+        : proposeCertification(actor, e, id, r.root, outcome, statement, at(w, a)),
+    );
+    return certificationAnswer(certification(await w.log(actor), e, id, r.root));
+  },
+  /** The election's certification: certified, or the proposals waiting for co-signers. */
+  async certifications(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const log = await w.log(actor);
+    const r = result(log, e, id, await rollOf(w, actor, id, e));
+    return certificationAnswer(certification(log, e, id, r.status === 'sealed' ? r.root : null));
+  },
   async anchor(w, actor, a) {
     const { id } = await electionOf(w, actor, a);
     const rec = anchor(actor, id, await w.log(actor), str(a, 'store'), at(w, a));
@@ -259,6 +309,30 @@ const keyholder: Readonly<Record<string, Verb>> = {
     return releaseCount(await w.log(actor), e, id);
   },
 };
+
+function certificationAnswer(c: Certification): Answer {
+  if (c.status === 'certified')
+    return {
+      certifications: [
+        {
+          status: 'certified',
+          outcome: c.outcome,
+          statement: c.statement,
+          tallyRoot: c.root,
+          signed: c.signed,
+        },
+      ],
+    };
+  if (c.status === 'waiting')
+    return {
+      certifications: c.proposals.map((p) => ({
+        status: 'waiting',
+        outcome: p.outcome,
+        signed: p.signed,
+      })),
+    };
+  return { certifications: [] };
+}
 
 function phaseAnswer(p: ReturnType<typeof keyPhase>): Answer {
   if (p.phase === 'ready') return { phase: 'ready', attempt: p.attempt, groupKey: p.key.groupKey };

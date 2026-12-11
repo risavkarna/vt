@@ -33,6 +33,8 @@ import {
 import type { Rec } from '@cosys/meta';
 
 import {
+  CERTIFICATION,
+  CERTIFICATION_PROPOSAL,
   ELECTION,
   KEY_RELEASE,
   FINAL_VOTE,
@@ -52,7 +54,16 @@ export type KeyKind = 'person' | 'agent';
 
 /** The concepts only a person's key may sign (AGENTS.md rule 5). */
 export const RESERVED: ReadonlySet<string> = new Set(
-  [ELECTION, REGISTRATION_DECISION, ROLL_FINAL, FINAL_VOTE, RESULT_SEAL, KEY_RELEASE].map(key),
+  [
+    ELECTION,
+    REGISTRATION_DECISION,
+    ROLL_FINAL,
+    FINAL_VOTE,
+    RESULT_SEAL,
+    KEY_RELEASE,
+    CERTIFICATION_PROPOSAL,
+    CERTIFICATION,
+  ].map(key),
 );
 
 /** A JSON value as deterministic CBOR. Refuses floats, `null` and anything that is not JSON. */
