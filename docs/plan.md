@@ -221,6 +221,13 @@ signature tasks, elections and election.
 - [ ] **7.3 Bridge storage box.** Quereus and Optimystic in a Sereus strand, behind vt's write fence,
       at the versions ADR-0010's 2026-12-11 amendment pins (Quereus 6.1.1, Optimystic 1.32.0,
       Sereus 2.3.0). *K1, K3.*
+      *(2026-12-11, first slice: `src/bridge/quereus-storage.ts`, the storage box over Quereus 6.1.1
+      in its memory module, passes the storage conformance suite beside the in-process and SQLite
+      boxes, K3 included. `check on update, delete (false)` refuses UPDATE and DELETE in the database
+      itself; Quereus 6.1.1 lets `INSERT OR REPLACE` past that check, so `penGuard` alone holds that
+      path, and a test records the gap. `src/bridge/` is the bridge package, fenced by
+      `test/bridge/fence.test.ts`. Open: Optimystic underneath, the Sereus strand around it, and K1
+      through the differential runner.)*
 - [ ] **7.4 Bridge courier box.** Sereus networking with FRET over libp2p. *K2.*
 - [ ] **7.5 The stacks bisimilar.** The differential runner over vt-on-CoSys, vt-on-bridge and upstream
       `vt`, the same seeded scripts. *K1, K2, G2, G4.*

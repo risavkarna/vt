@@ -204,3 +204,20 @@ queries only, no DDL, DML or `SET`, no file and no network. Values reach the SQL
 reference, and the view law checks they agree on every seeded log; the folds stay, since the laws
 are stated over them. The log itself stays in the storage box: the addon holds nothing between
 calls.
+
+## Amendment, 2026-12-11: the bridge package is `src/bridge/`, and Quereus comes first
+
+The bridge's boxes implement vt's box interfaces and run in vt's conformance suites, so a separate
+workspace would import vt and be imported by vt's tests. Instead the bridge package is the folder
+`src/bridge/`: the GotChoices packages are vt dependencies at the pinned versions, and
+`test/bridge/fence.test.ts` fails if any file outside that folder imports one (rule 4 of vt's
+`AGENTS.md`). The folder moves with vt when it gets its own repository, and can become a package of
+its own there.
+
+The first slice is `src/bridge/quereus-storage.ts`, the storage box over Quereus 6.1.1 in its memory
+module. It passes the storage conformance suite. Quereus has no triggers; a `check on update,
+delete (false)` constraint stands in for SQLite's, and it holds for UPDATE and DELETE. Quereus 6.1.1
+does not run that check when `INSERT OR REPLACE` removes a held row, so `penGuard`, which reads
+every statement the box runs, is the only guard on that path. The test that shows it is kept as it
+is, so a Quereus release that closes the gap is noticed. Optimystic underneath and a Sereus strand
+around it follow; neither changes the box's interface.
