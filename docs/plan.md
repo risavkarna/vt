@@ -211,6 +211,12 @@ signature tasks, elections and election.
       and the voter's `read-decision` reads `registered` and `indeterminate` as upstream's does.
       Validators for `association` and its retraction. Runner scripts may start a daemon with
       test-posture flags, and the doors law boots that officer the same way.)*
+      *(Same day, ninth slice: re-association. The registration code is sealed and bound at
+      `register`; officer `reassociations`, `reassociation-review`, `approve-reassociation`,
+      `reject-reassociation` and voter `reassociate`, `reassociate-advance`,
+      `reassociation-status`, `device-retired` are `bisimilar` (script `reassociated`), under
+      deviation X8 and ADR-0010's amendment on re-association. Validators for the re-association
+      request, its steps, and an association that supersedes others.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

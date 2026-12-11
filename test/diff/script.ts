@@ -97,6 +97,9 @@ export const DEVICE = '$device';
 export const NO_DEVICE = 'nodevice';
 /** The nonce of the first challenge the label's latest `attestation-challenges` read listed. */
 export const NONCE = '$nonce';
+/** The request id of the first pending re-association the label's latest `reassociations` listed. */
+export const REASSOCIATION = '$reassociation';
+export const NO_REASSOCIATION = '00000000-0000-4000-8000-0000000000ra';
 export const NO_NONCE = 'no-such-nonce';
 export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
 /**
@@ -599,6 +602,117 @@ const ASSOCIATED: Step[] = (() => {
 })();
 
 /**
+ * Re-association: a registered voter's device asks for its registration again, first with its
+ * registration code (matched, approved, challenged, answered and accepted, superseding the old
+ * association), then with its identity (ranked and rejected), with the refusals on the way.
+ * The voter never reads `reassociation-status` between a request and the officer's import, where
+ * vt's voter already holds its request (deviation X8).
+ */
+const REASSOCIATED: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('reassoc-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rg = ['--registrant', REGISTRANT];
+  const rq = ['--request', REASSOCIATION];
+  const full = privateFile('registrant-full.json');
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('ra-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('reassociation-status', ...n),
+    v('device-retired', ...n),
+    v('register', ...n, '--registrant-file', full, '--election', ELECTION, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('peer-sync', ...at, ...t),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    o('peer-sync', ...at, ...t),
+    o('registrants', ...at),
+    v('read-decision', ...n, '--wait-for', 'registered', '--wait-ms', '5000'),
+    v('registration-code', ...n, '--code-file', secret('rc'), ...t),
+    v('reassociate', ...n, ...t),
+    v('reassociate', ...n, '--code-file', secret('rc'), '--identity-file', full, ...t),
+    v('reassociate', ...n, '--code-file', secret('missing'), ...t),
+    v('reassociate', ...n, '--code-file', 'rel/rc', ...t),
+    v('reassociate-advance', ...n, '--request', 'short', ...t),
+    v(
+      'reassociate-advance',
+      ...n,
+      '--request',
+      'abcdefgh-0000',
+      '--args-json',
+      '{"answered":"yes"}',
+      ...t,
+    ),
+    o('reassociations', ...at),
+    o('reassociation-review', ...at, ...rq),
+    o('reassociation-review', ...at),
+    v('reassociate', ...n, '--code-file', secret('rc'), ...t),
+    o('peer-sync', ...at, ...t),
+    o('reassociations', ...at),
+    o('reassociation-review', ...at, ...rq),
+    o('reassociation-review', ...at, ...rq, ...rg),
+    o('approve-reassociation', ...at, ...rq),
+    o('reject-reassociation', ...at, ...rq, ...rg, ...t),
+    o('approve-reassociation', ...at, ...rq, ...t),
+    o('approve-reassociation', ...at, ...rq, ...t),
+    o('reassociations', ...at),
+    o('association-requests', ...at),
+    o('associations', ...at, ...rg),
+    o('attestation-challenges', ...at),
+    v('reassociation-status', ...n),
+    v('reassociate-advance', ...n, ...rq, ...t),
+    v('reassociate-advance', ...n, ...rq, '--answered', ...t),
+    v('reassociation-status', ...n),
+    v('device-retired', ...n),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('associations', ...at, ...rg),
+    o('attestation-challenges', ...at),
+    v('reassociate-advance', ...n, ...rq, ...t),
+    v('reassociation-status', ...n),
+    v('read-decision', ...n),
+    v('reassociate', ...n, '--identity-file', full, ...t),
+    o('peer-sync', ...at, ...t),
+    o('reassociations', ...at),
+    o('reassociation-review', ...at, ...rq),
+    o('reassociation-review', ...at, ...rq, ...rg),
+    o('approve-reassociation', ...at, ...rq, ...t),
+    o('reject-reassociation', ...at, ...rq, ...t),
+    o('reject-reassociation', ...at, ...rq, ...t),
+    o('reassociations', ...at),
+    v('reassociate-advance', ...n, ...rq, ...t),
+    v('reassociation-status', ...n),
+    v('device-retired', ...n),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
  * The registrant roster: an approved registrant listed and read, its tiers read into private
  * files, its device's challenge removed, and each lifecycle action taken on it.
  */
@@ -1039,6 +1153,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
   decisions: DECISIONS,
   roster: ROSTER,
   associated: ASSOCIATED,
+  reassociated: REASSOCIATED,
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */

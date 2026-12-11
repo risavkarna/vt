@@ -197,7 +197,7 @@ export const ATTESTATION_ANSWER = elect('attestation_answer', 'categorical', ['a
  * retracts the old device's association. */
 export const ASSOCIATION_DECISION = elect('association_decision', 'categorical', ['decides']);
 /** A device's voting key is associated with a registrant until an expiry. */
-export const ASSOCIATION = elect('association', 'categorical', ['of', 'enacts']);
+export const ASSOCIATION = elect('association', 'categorical', ['of', 'enacts', 'supersedes']);
 /** Which registrant fields an election requires or allows, and in which tier. */
 export const REGISTRATION_FIELD = elect('registration_field', 'categorical', ['of', 'supersedes']);
 /** Which selective field an election lets be disclosed, and to whom. */

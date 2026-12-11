@@ -14,7 +14,7 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
 | X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
@@ -134,7 +134,24 @@ the same registrant; neither is stored, and the file is the only place it goes.
 | `registration-code`: `codeFile` | the 0600 file written | kind only |
 | every other field | the same as U's | equal; `ms` kind only |
 
-*Open.* Re-association (`reassociate` and its officer review), and with it `device-retired` and
-`reassociation-status`. The registration code is not yet bound at registration, as U's P2P route
-sends it; that comes with re-association. The access trail is not read yet (`access-history`,
-track 1).
+**Re-association** (written 2026-12-11, track 3). At `register` the voter now seals its
+registration code into the request with its signature binding the code to the registrant id (U's
+`registrationCodeBindingDigest`). `reassociate` deposits a self-keyed `association_request` with
+U's sentinel registrant, `of` the intake key its evidence is sealed to, to the officer mailboxes,
+as the ceremony's requests go. The officer's review opens the evidence: a code matches only where
+the binding verifies against the key the approved request carried (U's V-3); identity evidence is
+ranked over the approved registrants' public and private fields with U's normalisation.
+`approve-reassociation` is a `c` step that names the registrant, with its challenge;
+`reject-reassociation` is an `r` step with U's `reassociation-not-approved`. An accepted answer
+enacts an `association` that supersedes the registrant's live associations (U deletes their rows
+and writes a retirement record); `device-retired` reads that supersession. As in U, the challenge
+of a re-association stays listed after its association.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `reassociation-status` | read from what the voter holds, so its own request shows `pending` at once; U's shows `fresh` until an officer imports it | equal after the import; the runner reads it only then |
+| every other field | the same as U's | equal; `ms` kind only |
+
+*Open.* Above a `vrg` threshold of 1, U's approval opens a co-signed review; C's single officer
+decides, as everywhere else in track 3 until co-signed sessions reach the intake verbs. The
+access trail is not read yet (`access-history`, track 1).

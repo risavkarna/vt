@@ -48,6 +48,7 @@ import {
 } from '../election/ceremony';
 import { currentEncryptionKey } from '../election/intake';
 import { policyOf } from '../election/policy';
+import { bindCode, registrationCode } from '../election/reassociation';
 import { liveAssociations, registrantsOf } from '../election/registrant';
 import { managersOf, type ElectionProposalBody } from '../election/setup';
 import { userIdOf } from '../governance/found';
@@ -102,7 +103,7 @@ interface Draft {
 const ms = (began: number): number => Math.round(performance.now() - began);
 
 /** A refusal upstream's ceremony raises: its voter code, with the error behind it. */
-const ceremonyRefusal = (code: string, cause: string): Refusal =>
+export const ceremonyRefusal = (code: string, cause: string): Refusal =>
   new Refusal('VerbRefusal', code, `voter verb refused (${code})`, ['VerbRefusal', cause]);
 
 /** Upstream's `readRegistrantFile`: an absolute 0600 JSON file of the nine draft fields. */
@@ -216,7 +217,7 @@ export function approve(peer: Peer, a: Answer): Approved {
 }
 
 /** Signs and checks a record against what the voter holds, with its own key known. */
-function signed(peer: Peer, all: PenLog, ok: Approved, r: Rec): Rec {
+export function signed(peer: Peer, all: PenLog, ok: Approved, r: Rec): Rec {
   const s = new Signer(ok.me, 'person', ok.secret).sign(r);
   const at = { concepts: peer.concepts, directory: directoryOf(all, { id: ok.me, key: ok.pub }) };
   if (validate(s, all, at) !== 'valid') throw ceremonyRefusal('ceremony-failed', 'Error');
@@ -224,7 +225,7 @@ function signed(peer: Peer, all: PenLog, ok: Approved, r: Rec): Rec {
 }
 
 /** Leaves a record in each officer party's mailbox; at least one must take it. */
-async function deposit(peer: Peer, network: string, r: Rec): Promise<void> {
+export async function deposit(peer: Peer, network: string, r: Rec): Promise<void> {
   let taken = false;
   for (const p of peer.cadre.joinedThrough(network))
     if ((await peer.courier.deposit(p, r)) === 'deposited') taken = true;
@@ -255,11 +256,11 @@ function electionFor(
 }
 
 /** The intake key of an officer of the election's authority: the first `vrg` officer's current one. */
-function intakeKeyOf(all: PenLog, authority: string, now: number): string {
+export function intakeKeyOf(all: PenLog, authority: string, now: number): Rec<{ key: string }> {
   const officers = [...(managersOf(all, authority, now, 'vrg')?.officers ?? [])].sort();
   for (const o of officers) {
     const k = currentEncryptionKey(all, o);
-    if (k) return k.body.key;
+    if (k) return k;
   }
   throw ceremonyRefusal('ceremony-failed', 'IntakeError');
 }
@@ -290,9 +291,17 @@ async function register(peer: Peer, args: Answer): Promise<Answer> {
     const form = formOf(policyOf(all, proposal.body.election).fields.map((f) => f.body));
     if (form.some((f) => f.required && answerOf(f, draft) === ''))
       throw ceremonyRefusal('missing-required-fields', 'RegistrationMissingFieldsError');
-    const sealedTo = intakeKeyOf(all, o.authority, now);
+    const sealedTo = intakeKeyOf(all, o.authority, now).body.key;
     const registrant = randomUUID();
-    const tiers = new TextEncoder().encode(JSON.stringify(tiersOf(form, draft)));
+    // Upstream mints the registration code at submit and seals it with its binding.
+    const code = registrationCode(registrant, ok.secret);
+    const tiers = new TextEncoder().encode(
+      JSON.stringify({
+        ...tiersOf(form, draft),
+        registrationCode: code,
+        codeBinding: bindCode(registrant, code, ok.secret),
+      }),
+    );
     const request = signed(
       peer,
       all,

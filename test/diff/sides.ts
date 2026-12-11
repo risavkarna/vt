@@ -32,6 +32,8 @@ import {
   NO_DEVICE,
   NONCE,
   NO_NONCE,
+  REASSOCIATION,
+  NO_REASSOCIATION,
   ELECTION,
   ME8,
   NET,
@@ -170,6 +172,7 @@ class Made {
   private readonly registrants = new Map<Label, string>();
   private readonly devices = new Map<Label, string>();
   private readonly nonces = new Map<Label, string>();
+  private readonly reassociations = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
   }
@@ -218,11 +221,13 @@ class Made {
                           ? (this.devices.get(label) ?? NO_DEVICE)
                           : f === NONCE
                             ? (this.nonces.get(label) ?? NO_NONCE)
-                            : f.startsWith(SECRET_PREFIX)
-                              ? this.secret(f.slice(SECRET_PREFIX.length))
-                              : f.startsWith(PRIVATE_FILE_PREFIX)
-                                ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
-                                : f,
+                            : f === REASSOCIATION
+                              ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
+                              : f.startsWith(SECRET_PREFIX)
+                                ? this.secret(f.slice(SECRET_PREFIX.length))
+                                : f.startsWith(PRIVATE_FILE_PREFIX)
+                                  ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
+                                  : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -237,6 +242,8 @@ class Made {
       rows?: unknown;
       associations?: unknown;
       challenges?: unknown;
+      pending?: unknown;
+      requestId?: unknown;
     };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
@@ -265,6 +272,13 @@ class Made {
     const nonce = firstOf(answer.challenges, 'nonce');
     if (step.verb === 'attestation-challenges' && typeof nonce === 'string')
       this.nonces.set(step.label, nonce);
+    const reassociation =
+      step.verb === 'reassociate' ? answer.requestId : firstOf(answer.pending, 'requestId');
+    if (
+      (step.verb === 'reassociations' || step.verb === 'reassociate') &&
+      typeof reassociation === 'string'
+    )
+      this.reassociations.set(step.label, reassociation);
     // A voter learns an election's id from its card.
     if (step.role === 'voter' && step.verb === 'election' && typeof answer.id === 'string')
       this.elections.set(step.label, answer.id);

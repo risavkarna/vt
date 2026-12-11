@@ -134,6 +134,14 @@ import {
   type RegistrantBody,
   type RegistrantPublicBody,
 } from './election/registrant';
+import {
+  NOT_APPROVED,
+  REASSOCIATION_FIELDS,
+  isReassociation,
+  reassociationEntity,
+  type ReassociationBody,
+  type ReassociationStepBody,
+} from './election/reassociation';
 import type { StampBody } from './election/witness';
 import {
   ADMIN_CHANGE_DELAY_MS,
@@ -1097,6 +1105,48 @@ const ceremonyRequest = (r: Rec, held: PenLog): Verdict => {
 const ATTESTATION_REFUSALS = ['token-attestation-refused', 'platform-attestation-refused'];
 
 /** Whether a record's author is a `vrg` officer of the authority whose election a request is for. */
+/** Whether a record's author is a `vrg` officer of an authority when it was made. */
+const vrgOf = (r: Rec, authority: string, held: PenLog): Verdict => {
+  const m = managersOf(held, authority, r.stamp, 'vrg');
+  if (!m || !m.officers.includes(r.author))
+    return { pending: `${r.author} is not held as a vrg officer of ${authority}` };
+  return 'valid';
+};
+
+/** The vrg check for an association request: its registration's authority, or a re-association's. */
+const byVrgFor = (r: Rec, q: Rec, held: PenLog): Verdict =>
+  isReassociation(q)
+    ? vrgOf(r, q.body.authority, held)
+    : named(q, 'of', held, (req) => byVrg(r, req, held));
+
+/** A voter's device asks to take over a registration (track 3, re-association). */
+const reassociationRequest = (r: Rec, held: PenLog): Verdict => {
+  const b = r.body as ReassociationBody;
+  return all(
+    () => ok(typeof b.request === 'string' && UUID.test(b.request), 'its request id is a UUID'),
+    () => ok(typeof b.key === 'string' && HASH.test(b.key), 'its key is 32 bytes of hex'),
+    () => ok(b.deviceKey === b.key, 'its device key is its key (deviation X8)'),
+    () => ok(r.author === userIdOf(b.key), "its author is its key's user id"),
+    () => ok(envelope(b.envelope), 'its evidence is sealed'),
+    () => ok(typeof b.sealedTo === 'string' && HASH.test(b.sealedTo), 'its intake key'),
+    () => ok(r.entity === reassociationEntity(b.authority, b.request), "a request's entity"),
+    () => ok(r.refs.length === 1, 'it names only the intake key it is sealed to'),
+    () =>
+      named(r, 'of', held, (k) => {
+        if (
+          k.concept !== key(USER_ENCRYPTION_KEY) ||
+          (k.body as EncryptionKeyBody).key !== b.sealedTo
+        )
+          return refused('it is of the intake key it is sealed to');
+        const officer = (k.body as EncryptionKeyBody).user;
+        const m = managersOf(held, b.authority, r.stamp, 'vrg');
+        if (!m || !m.officers.includes(officer))
+          return { pending: `${officer} is not held as a vrg officer of ${b.authority}` };
+        return 'valid';
+      }),
+  );
+};
+
 const byVrg = (r: Rec, req: Rec, held: PenLog): Verdict =>
   named(req, 'of', held, (p) => {
     const authority = (p.body as ElectionProposalBody).authority;
@@ -1121,7 +1171,7 @@ const challengeRetraction = (r: Rec, c: Rec, held: PenLog): Verdict =>
 const associationRetraction = (r: Rec, a: Rec, held: PenLog): Verdict =>
   all(
     () => ok(r.entity === retractionEntity(a), "a retraction's entity"),
-    () => named(a, 'of', held, (q) => named(q, 'of', held, (req) => byVrg(r, req, held))),
+    () => named(a, 'of', held, (q) => byVrgFor(r, q, held)),
   );
 
 const ceremonyDecision = (r: Rec, held: PenLog): Verdict => {
@@ -1193,29 +1243,35 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
 
   // A device's association request (track 3): by the voter of the request it is `of`.
   [key(ASSOCIATION_REQUEST)]: (r, held) =>
-    shaped(r, ['election', 'registrant', 'request', 'deviceKey'], () => {
-      const b = r.body as AssociationRequestBody;
-      return all(
-        () => ok(typeof b.request === 'string' && UUID.test(b.request), 'its request id is a UUID'),
-        () => ok(typeof b.deviceKey === 'string' && HASH.test(b.deviceKey), 'its device key'),
-        () => ok(r.refs.length === 1, 'it names only its registration request'),
-        () =>
-          named(r, 'of', held, (q) => {
-            if (q.concept !== key(REGISTRATION_REQUEST) || !fields(q.body, CEREMONY_REQUEST_FIELDS))
-              return refused("it is of a ceremony's registration request");
-            const qb = q.body as CeremonyRequestBody;
-            return all(
-              () => ok(q.author === r.author, 'its author made the request'),
-              () =>
-                ok(
-                  b.election === qb.election && b.registrant === qb.registrant,
-                  "it names its request's election and registrant",
-                ),
-              () => ok(r.entity === associationEntity(q.entity, b.request), 'its entity'),
-            );
-          }),
-      );
-    }),
+    fields(r.body, REASSOCIATION_FIELDS)
+      ? reassociationRequest(r, held)
+      : shaped(r, ['election', 'registrant', 'request', 'deviceKey'], () => {
+          const b = r.body as AssociationRequestBody;
+          return all(
+            () =>
+              ok(typeof b.request === 'string' && UUID.test(b.request), 'its request id is a UUID'),
+            () => ok(typeof b.deviceKey === 'string' && HASH.test(b.deviceKey), 'its device key'),
+            () => ok(r.refs.length === 1, 'it names only its registration request'),
+            () =>
+              named(r, 'of', held, (q) => {
+                if (
+                  q.concept !== key(REGISTRATION_REQUEST) ||
+                  !fields(q.body, CEREMONY_REQUEST_FIELDS)
+                )
+                  return refused("it is of a ceremony's registration request");
+                const qb = q.body as CeremonyRequestBody;
+                return all(
+                  () => ok(q.author === r.author, 'its author made the request'),
+                  () =>
+                    ok(
+                      b.election === qb.election && b.registrant === qb.registrant,
+                      "it names its request's election and registrant",
+                    ),
+                  () => ok(r.entity === associationEntity(q.entity, b.request), 'its entity'),
+                );
+              }),
+          );
+        }),
 
   // A decision on the ceremony's request (track 3), or on the in-process core's, by its request.
   [key(REGISTRATION_DECISION)]: (r, held) =>
@@ -1242,25 +1298,37 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
 
   // An officer's step on an association request (track 3): a challenge, or a decision.
   [key(ASSOCIATION_DECISION)]: (r, held) =>
-    shaped(r, ['status', 'refusal'], () => {
-      const b = r.body as AssociationDecisionBody;
-      return all(
-        () => ok(['c', 'a', 'r'].includes(b.status), 'its status is c, a or r'),
-        () =>
-          ok(
-            b.status === 'r' ? ATTESTATION_REFUSALS.includes(String(b.refusal)) : b.refusal === '',
-            'a refusal says why, and nothing else does',
-          ),
-        () => ok(r.refs.length === 1, 'it names only its association request'),
-        () =>
-          named(r, 'decides', held, (q) => {
-            if (q.concept !== key(ASSOCIATION_REQUEST))
-              return refused('it decides an association request');
-            return all(
-              () => ok(r.entity === decisionEntity(q.entity), "a step's entity"),
-              () => named(q, 'of', held, (req) => byVrg(r, req, held)),
-            );
-          }),
+    named(r, 'decides', held, (q) => {
+      if (q.concept !== key(ASSOCIATION_REQUEST))
+        return refused('it decides an association request');
+      const reassociating = isReassociation(q);
+      return shaped(
+        r,
+        reassociating ? ['status', 'refusal', 'registrant'] : ['status', 'refusal'],
+        () => {
+          const b = r.body as ReassociationStepBody;
+          return all(
+            () => ok(['c', 'a', 'r'].includes(b.status), 'its status is c, a or r'),
+            () =>
+              ok(
+                b.status !== 'r'
+                  ? b.refusal === ''
+                  : reassociating
+                    ? [NOT_APPROVED, ...ATTESTATION_REFUSALS].includes(String(b.refusal))
+                    : ATTESTATION_REFUSALS.includes(String(b.refusal)),
+                'a refusal says why, and nothing else does',
+              ),
+            () =>
+              ok(
+                !reassociating ||
+                  (b.status === 'r' ? b.registrant === '' : UUID.test(String(b.registrant))),
+                'a re-association step names the registrant it resolved',
+              ),
+            () => ok(r.refs.length === 1, 'it names only its association request'),
+            () => ok(r.entity === decisionEntity(q.entity), "a step's entity"),
+            () => byVrgFor(r, q, held),
+          );
+        },
       );
     }),
 
@@ -1368,6 +1436,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
   [key(ASSOCIATION)]: (r, held) =>
     shaped(r, ['registrant', 'deviceKey', 'expiration'], () => {
       const b = r.body as AssociationBody;
+      const prior = targets(r, 'supersedes');
       return all(
         () =>
           ok(
@@ -1376,7 +1445,11 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
               new Date(b.expiration).toISOString() === b.expiration,
             'its expiration is an ISO instant in UTC',
           ),
-        () => ok(r.refs.length === 2, 'it names its request and the step that enacts it'),
+        () =>
+          ok(
+            r.refs.length === 2 + prior.length,
+            'it names its request, the step that enacts it and the associations it supersedes',
+          ),
         () =>
           named(r, 'of', held, (q) => {
             if (q.concept !== key(ASSOCIATION_REQUEST))
@@ -1385,8 +1458,9 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
             return all(
               () =>
                 ok(
-                  qb.registrant === b.registrant && qb.deviceKey === b.deviceKey,
-                  "it binds its request's registrant and device key",
+                  qb.deviceKey === b.deviceKey &&
+                    (isReassociation(q) || qb.registrant === b.registrant),
+                  "it binds its request's device key and registrant",
                 ),
               () => ok(r.entity === associationRecordEntity(q.entity), "an association's entity"),
               () =>
@@ -1395,12 +1469,23 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
                     step.concept === key(ASSOCIATION_DECISION) &&
                       (step.body as AssociationDecisionBody).status === 'a' &&
                       targets(step, 'decides')[0] === q.id &&
-                      step.author === r.author,
-                    "it enacts its officer's a step on that request",
+                      step.author === r.author &&
+                      (!isReassociation(q) ||
+                        (step.body as ReassociationStepBody).registrant === b.registrant),
+                    "it enacts its officer's a step on that request, for its registrant",
                   ),
                 ),
             );
           }),
+        ...prior.map((t) => (): Verdict => {
+          const p = held.get(t);
+          if (!p) return { pending: `${t} is not held yet` };
+          return ok(
+            p.concept === key(ASSOCIATION) &&
+              (p.body as AssociationBody).registrant === b.registrant,
+            'it supersedes an association of the same registrant',
+          );
+        }),
       );
     }),
 

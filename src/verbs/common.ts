@@ -27,6 +27,7 @@ import { INTAKE_CEREMONY_VERBS } from './intake-ceremony';
 import { VOTER_CEREMONY_VERBS } from './voter-ceremony';
 import { VOTER_CONTINUITY_VERBS } from './voter-continuity';
 import { REGISTRANT_VERBS } from './registrants';
+import { REASSOCIATION_VERBS } from './reassociations';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
 
@@ -88,6 +89,7 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...REVISION_VERBS,
     ...INTAKE_CEREMONY_VERBS,
     ...REGISTRANT_VERBS,
+    ...REASSOCIATION_VERBS,
     ...MINT_VERBS,
     ...TASK_VERBS,
     ...KEYHOLDER_VERBS,

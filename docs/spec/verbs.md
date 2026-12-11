@@ -71,10 +71,10 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `remove-association` | Remove a device association | 3 registration | bisimilar |
 | officer | `attestation-challenges` | List attestation challenges | 3 registration | bisimilar |
 | officer | `remove-attestation-challenge` | Remove an attestation challenge | 3 registration | bisimilar |
-| officer | `reassociations` | List pending re-association requests | 3 registration | todo |
-| officer | `reassociation-review` | Review one re-association request | 3 registration | todo |
-| officer | `approve-reassociation` | Approve a re-association request | 3 registration | todo |
-| officer | `reject-reassociation` | Reject a re-association request | 3 registration | todo |
+| officer | `reassociations` | List pending re-association requests | 3 registration | bisimilar |
+| officer | `reassociation-review` | Review one re-association request | 3 registration | bisimilar |
+| officer | `approve-reassociation` | Approve a re-association request | 3 registration | bisimilar |
+| officer | `reject-reassociation` | Reject a re-association request | 3 registration | bisimilar |
 | officer | `user` | Read this officer's user record and keys | 1 network and officers | todo |
 | officer | `add-key` | Add a key (`--recovery` for a vault-held recovery key) | 1 network and officers | todo |
 | officer | `revoke-key` | Revoke a key | 1 network and officers | todo |
@@ -134,10 +134,10 @@ daemon serves it, and the runner compares it from the first build.
 | voter | `send` | Pool and send the vote | 5 vote | todo |
 | voter | `results` | Read the election results | 5 vote | todo |
 | voter | `registration-code` | Write the registration code to a 0600 `--code-file` (registered device) | 3 registration | bisimilar |
-| voter | `reassociate` | Re-associate a new device with a code or identity file | 3 registration | todo |
-| voter | `reassociate-advance` | Advance a pending re-association | 3 registration | todo |
-| voter | `reassociation-status` | Read the re-association resume state | 3 registration | todo |
-| voter | `device-retired` | Read whether this device was retired | 3 registration | todo |
+| voter | `reassociate` | Re-associate a new device with a code or identity file | 3 registration | bisimilar |
+| voter | `reassociate-advance` | Advance a pending re-association | 3 registration | bisimilar |
+| voter | `reassociation-status` | Read the re-association resume state | 3 registration | bisimilar |
+| voter | `device-retired` | Read whether this device was retired | 3 registration | bisimilar |
 | voter | `receipt` | Reveal the saved vote receipt into a 0600 `--out-file` | 5 vote | todo |
 | voter | `eligibility` | Read whether this voter may vote now | 3 registration | todo |
 | voter | `registration-fields` | Read the registration form an election asks for (its field policy) | 3 registration | bisimilar |

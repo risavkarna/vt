@@ -23,7 +23,6 @@ import { bytesToHex, randomBytes, sha256Hex } from '@cosys/crypto';
 import { PenLog, targets, type Rec } from '@cosys/meta';
 
 import {
-  ASSOCIATION,
   ASSOCIATION_DECISION,
   ASSOCIATION_REQUEST,
   ATTESTATION_ANSWER,
@@ -48,8 +47,15 @@ import {
   type CeremonyDecisionBody,
   type CeremonyRequestBody,
   type ChecklistItem,
+  type Envelope,
   type Tiers,
 } from '../election/ceremony';
+import {
+  decideReassociation,
+  UNRESOLVED,
+  isReassociation,
+  type ReassociationBody,
+} from '../election/reassociation';
 import {
   associate,
   enactRegistrant,
@@ -96,6 +102,15 @@ function proposalsOf(all: PenLog, authority: string): Map<string, Rec<ElectionPr
     if (r.concept === key(ELECTION_PROPOSAL) && bodyOf(r).authority === authority)
       out.set(r.id, r as Rec<ElectionProposalBody>);
   return out;
+}
+
+/** An authority's re-association requests, oldest first. */
+export function reassociationsOf(all: PenLog, authority: string): Rec<ReassociationBody>[] {
+  return all
+    .records()
+    .filter(isReassociation)
+    .filter((r) => r.body.authority === authority)
+    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
 }
 
 /** The ceremony's registration requests to an authority's elections, oldest first. */
@@ -184,6 +199,19 @@ export async function notify(
   for (const r of rs) await peer.courier.deposit(party, r);
 }
 
+/** Whether the challenge of a `c` step has its answer. */
+function answeredStep(all: PenLog, step: Rec): boolean {
+  const c = all
+    .records()
+    .find((r) => r.concept === key(ATTESTATION_CHALLENGE) && targets(r, 'of')[0] === step.id);
+  return (
+    c !== undefined &&
+    all
+      .records()
+      .some((r) => r.concept === key(ATTESTATION_ANSWER) && targets(r, 'answers')[0] === c.id)
+  );
+}
+
 interface Signing {
   readonly me: string;
   readonly secret: Uint8Array | null;
@@ -217,16 +245,7 @@ async function steps(
       const step = decideAssociation(sign.me, q, { status: 'c', refusal: '' }, now);
       out = [step, challenge(sign.me, step, bytesToHex(randomBytes(32)), now)];
     } else if (state.status === 'c' && state.step) {
-      const c = all
-        .records()
-        .find(
-          (r) => r.concept === key(ATTESTATION_CHALLENGE) && targets(r, 'of')[0] === state.step?.id,
-        );
-      const answered =
-        c !== undefined &&
-        all
-          .records()
-          .some((r) => r.concept === key(ATTESTATION_ANSWER) && targets(r, 'answers')[0] === c.id);
+      const answered = answeredStep(all, state.step);
       // A token attestation is refused in production posture, as upstream's verifier refuses it,
       // and accepted by a daemon started to accept them (test posture): the `a` step enacts the
       // association.
@@ -257,6 +276,37 @@ async function steps(
     if (accepting) tokenAccepted++;
     await notify(peer, network, q.author, signed);
   }
+  // A re-association an officer approved: the answered challenge is checked as any device's is,
+  // and the association it enacts supersedes the registrant's earlier ones.
+  for (const q of reassociationsOf(PenLog.of(await peer.storage.log()), authority)) {
+    const all2 = PenLog.of(await peer.storage.log());
+    const state = associationStateOf(all2, q);
+    if (state.status !== 'c' || !state.step || !answeredStep(all2, state.step)) continue;
+    const registrant = String(bodyOf(state.step).registrant);
+    let out: Rec[];
+    if (!peer.info.acceptTokenAttestations) {
+      out = [
+        decideReassociation(
+          sign.me,
+          q,
+          { status: 'r', refusal: 'token-attestation-refused', registrant: '' },
+          now,
+        ),
+      ];
+    } else {
+      const step = decideReassociation(sign.me, q, { status: 'a', refusal: '', registrant }, now);
+      const earlier = liveAssociations(all2).filter((r) => r.body.registrant === registrant);
+      out = [step, associate(sign.me, q, step, now, registrant, earlier)];
+    }
+    if (sign.secret === null) {
+      sign.refused++;
+      continue;
+    }
+    const signed = await write(peer, all2, sign.me, sign.secret, out);
+    if (peer.info.acceptTokenAttestations) tokenAccepted++;
+    else tokenRefused++;
+    await notify(peer, network, q.author, signed);
+  }
   return { tokenRefused, tokenAccepted };
 }
 
@@ -277,7 +327,11 @@ async function peerSync(peer: Peer, args: Answer): Promise<Answer> {
     // A voter is known by the key its registration request carries, held or arriving now.
     for (const r of [...all.records(), ...arrived]) {
       const b = bodyOf(r);
-      if (isCeremonyRequest(r) && typeof b.key === 'string' && r.author === userIdOf(b.key))
+      if (
+        (isCeremonyRequest(r) || isReassociation(r)) &&
+        typeof b.key === 'string' &&
+        r.author === userIdOf(b.key)
+      )
         try {
           directory.add(r.author, b.key, 'person');
         } catch {
@@ -350,15 +404,18 @@ function accessOf(keys: IntakeKeys, r: Rec<CeremonyRequestBody>): string {
   }
 }
 
-/** The tiers a request's envelope holds, if this peer's intake key opens it. */
-export function tiersOf(keys: IntakeKeys, r: Rec<CeremonyRequestBody>): Tiers | null {
+/** What a sealed record's envelope holds, as JSON, if this peer's intake key opens it. */
+export function openedOf<T>(
+  keys: IntakeKeys,
+  r: Rec<{ readonly sealedTo: string; readonly envelope: Envelope }>,
+): T | null {
   const secret = keys.secretFor(r.body.sealedTo);
   if (secret === null) return null;
   try {
     const opened = openEnvelope(secret, r.body.envelope);
     if (opened === null) return null;
     try {
-      return JSON.parse(new TextDecoder().decode(opened)) as Tiers;
+      return JSON.parse(new TextDecoder().decode(opened)) as T;
     } catch {
       return null;
     } finally {
@@ -368,6 +425,10 @@ export function tiersOf(keys: IntakeKeys, r: Rec<CeremonyRequestBody>): Tiers | 
     secret.fill(0);
   }
 }
+
+/** The tiers a request's envelope holds, if this peer's intake key opens it. */
+export const tiersOf = (keys: IntakeKeys, r: Rec<CeremonyRequestBody>): Tiers | null =>
+  openedOf<Tiers>(keys, r);
 
 async function registrations(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
@@ -437,14 +498,16 @@ async function associationRequests(peer: Peer, args: Answer): Promise<Answer> {
   if (a.status !== undefined && (typeof a.status !== 'string' || !/^[a-z]$/.test(a.status)))
     throw verbRefusal('status-invalid');
   const { all, authority } = await resolve(peer, String(a.network), String(a.authority));
-  const requests = associationRequestsOf(all, authority)
+  // Upstream lists the newest first, re-associations among them.
+  const requests = [...associationRequestsOf(all, authority), ...reassociationsOf(all, authority)]
+    .sort((x, y) => y.stamp - x.stamp || (x.body.request < y.body.request ? 1 : -1))
     .map((r) => ({ r, state: associationStateOf(all, r) }))
     .filter(({ state }) => a.status === undefined || state.status === a.status)
     .slice(0, 100);
   return {
     requests: requests.map(({ r, state }) => ({
       requestId: r.body.request,
-      registrantId: r.body.registrant,
+      registrantId: isReassociation(r) ? UNRESOLVED : (r.body as AssociationRequestBody).registrant,
       deviceKey8: r.body.deviceKey.slice(-8),
       status: state.status,
       submittedAt: new Date(r.stamp).toISOString(),

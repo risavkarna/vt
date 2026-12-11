@@ -179,9 +179,13 @@ export const associationRecordEntity = (associationRequestEntity: string): strin
 
 export const associate = (
   officer: string,
-  request: Rec<AssociationRequestBody>,
+  request: Rec<{ readonly deviceKey: string }>,
   step: Rec<AssociationDecisionBody>,
   at: number,
+  /** The registrant, for a re-association whose request does not name one. */
+  registrant = (request.body as Partial<AssociationRequestBody>).registrant ?? '',
+  /** The registrant's associations this one retires (a re-association). */
+  supersedes: readonly Rec[] = [],
 ): Rec<AssociationBody> =>
   record({
     concept: key(ASSOCIATION),
@@ -191,25 +195,51 @@ export const associate = (
     refs: [
       { role: 'of', target: request.id },
       { role: 'enacts', target: step.id },
+      ...supersedes.map((x) => ({ role: 'supersedes', target: x.id })),
     ],
     body: {
-      registrant: request.body.registrant,
+      registrant,
       deviceKey: request.body.deviceKey,
       expiration: expirationFrom(at),
     },
   });
 
-/** The associations no retraction has removed. */
+/** The associations no retraction has removed and no re-association has superseded. */
 export function liveAssociations(log: PenLog): Rec<AssociationBody>[] {
-  const retracted = new Set(
+  const gone = new Set(
     log
       .records()
-      .filter((r) => r.concept === key(RETRACTION))
-      .flatMap((r) => targets(r, 'retracts')),
+      .flatMap((r) =>
+        r.concept === key(RETRACTION)
+          ? targets(r, 'retracts')
+          : r.concept === key(ASSOCIATION)
+            ? targets(r, 'supersedes')
+            : [],
+      ),
   );
   return log
     .records()
-    .filter(
-      (r) => r.concept === key(ASSOCIATION) && !retracted.has(r.id),
-    ) as Rec<AssociationBody>[];
+    .filter((r) => r.concept === key(ASSOCIATION) && !gone.has(r.id)) as Rec<AssociationBody>[];
+}
+
+/**
+ * Upstream's device retirement: a re-association retired this device key, superseding an
+ * association of it, and no live association holds the key since.
+ */
+export function retired(log: PenLog, deviceKey: string): boolean {
+  const superseded = new Set(
+    log
+      .records()
+      .filter((r) => r.concept === key(ASSOCIATION))
+      .flatMap((r) => targets(r, 'supersedes')),
+  );
+  const was = log
+    .records()
+    .some(
+      (r) =>
+        r.concept === key(ASSOCIATION) &&
+        superseded.has(r.id) &&
+        (r.body as AssociationBody).deviceKey === deviceKey,
+    );
+  return was && !liveAssociations(log).some((r) => r.body.deviceKey === deviceKey);
 }

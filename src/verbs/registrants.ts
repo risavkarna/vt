@@ -29,6 +29,7 @@ import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import type { ChallengeBody, CeremonyRequestBody } from '../election/ceremony';
 import { retract } from '../election/policy';
+import { isReassociation } from '../election/reassociation';
 import {
   LIFECYCLE,
   REGISTRANT_STATUSES,
@@ -314,20 +315,25 @@ export function challengesOf(
       .flatMap((r) => targets(r, 'of')),
   );
   return (
-    all.records().filter((r) => r.concept === key(ATTESTATION_CHALLENGE)) as Rec<ChallengeBody>[]
-  )
-    .filter((c) => !retracted.has(c.id))
-    .map((c) => {
-      const step = all.get(targets(c, 'of')[0] ?? '');
-      const q = step && all.get(targets(step, 'decides')[0] ?? '');
-      return {
-        r: c,
-        request: q?.id ?? '',
-        registrantId: String((q?.body as { registrant?: unknown })?.registrant),
-      };
-    })
-    .filter((c) => !associated.has(c.request))
-    .sort((x, y) => (x.r.body.nonce < y.r.body.nonce ? -1 : 1));
+    (all.records().filter((r) => r.concept === key(ATTESTATION_CHALLENGE)) as Rec<ChallengeBody>[])
+      .filter((c) => !retracted.has(c.id))
+      .map((c) => {
+        const step = all.get(targets(c, 'of')[0] ?? '');
+        const q = step && all.get(targets(step, 'decides')[0] ?? '');
+        return {
+          r: c,
+          request: q?.id ?? '',
+          // A re-association names its registrant on the officer's step, not on the request.
+          registrantId: String(
+            (q?.body as { registrant?: unknown })?.registrant ??
+              (step?.body as { registrant?: unknown })?.registrant,
+          ),
+        };
+      })
+      // A re-association's association leaves its challenge listed, as upstream's does.
+      .filter((c) => !associated.has(c.request) || isReassociation(all.get(c.request)!))
+      .sort((x, y) => (x.r.body.nonce < y.r.body.nonce ? -1 : 1))
+  );
 }
 
 async function attestationChallenges(peer: Peer, args: Answer): Promise<Answer> {

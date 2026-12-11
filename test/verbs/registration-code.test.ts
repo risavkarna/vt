@@ -1,5 +1,5 @@
 /**
- * The registration code (`verbs/voter-continuity.ts`): upstream's encoding, and a code that the
+ * The registration code (`election/reassociation.ts`): upstream's encoding, and a code that the
  * identity key alone reproduces and that names one registrant.
  */
 import { randomBytes } from '@cosys/crypto';
@@ -10,7 +10,7 @@ import {
   REGISTRATION_CODE_LENGTH,
   encodeCode,
   registrationCode,
-} from '../../src/verbs/voter-continuity';
+} from '../../src/election/reassociation';
 
 test('the code is upstream encoding: ten characters, five bits each, from the first bytes', () => {
   expect(encodeCode(new Uint8Array(32))).toBe('0000000000');

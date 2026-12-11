@@ -25,7 +25,8 @@ import { builtVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
 import { isCeremonyRequest } from '../../src/election/ceremony';
-import { statusOf } from '../../src/verbs/intake-ceremony';
+import { isReassociation } from '../../src/election/reassociation';
+import { associationStateOf, statusOf } from '../../src/verbs/intake-ceremony';
 import { challengesOf } from '../../src/verbs/registrants';
 import { liveAssociations, registrantsOf } from '../../src/election/registrant';
 import { networkByHash } from '../../src/verbs/officer';
@@ -54,6 +55,8 @@ import {
   NO_NONCE,
   DEVICE,
   NO_DEVICE,
+  REASSOCIATION,
+  NO_REASSOCIATION,
   writePrivateFile,
   TOKEN,
   VERB_FLAGS,
@@ -259,12 +262,26 @@ async function firstRequest(twin: Twin, authority8: string): Promise<string> {
 /** A twin's officer's first registrant by id, first open challenge by nonce, and first device. */
 async function firstRoster(
   twin: Twin,
-): Promise<{ registrant: string; nonce: string; device: string }> {
+): Promise<{ registrant: string; nonce: string; device: string; reassociation: string }> {
   const d = daemonOf('officer', twin);
-  if (!d) return { registrant: NO_REGISTRANT, nonce: NO_NONCE, device: NO_DEVICE };
+  if (!d)
+    return {
+      registrant: NO_REGISTRANT,
+      nonce: NO_NONCE,
+      device: NO_DEVICE,
+      reassociation: NO_REASSOCIATION,
+    };
   const all = PenLog.of(await d.peer.storage.log());
   const ids = [...registrantsOf(all).keys()].sort();
+  // The first pending re-association, else the newest: what the officer lists and the voter made.
+  const asked = all
+    .records()
+    .filter(isReassociation)
+    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
+  const reassociation =
+    asked.find((r) => associationStateOf(all, r).status === 'p') ?? asked[asked.length - 1];
   return {
+    reassociation: reassociation?.body.request ?? NO_REASSOCIATION,
     registrant: ids[0] ?? NO_REGISTRANT,
     nonce: challengesOf(all)[0]?.r.body.nonce ?? NO_NONCE,
     device: liveAssociations(all)[0]?.body.deviceKey.slice(-8) ?? NO_DEVICE,
@@ -310,14 +327,16 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                           ? roster.nonce
                           : f === DEVICE
                             ? roster.device
-                            : f.startsWith(SECRET_PREFIX)
-                              ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                              : f.startsWith(PRIVATE_FILE_PREFIX)
-                                ? writePrivateFile(
-                                    secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
-                                    f.slice(PRIVATE_FILE_PREFIX.length),
-                                  )
-                                : f,
+                            : f === REASSOCIATION
+                              ? roster.reassociation
+                              : f.startsWith(SECRET_PREFIX)
+                                ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                                : f.startsWith(PRIVATE_FILE_PREFIX)
+                                  ? writePrivateFile(
+                                      secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
+                                      f.slice(PRIVATE_FILE_PREFIX.length),
+                                    )
+                                  : f,
     ),
   ];
 };

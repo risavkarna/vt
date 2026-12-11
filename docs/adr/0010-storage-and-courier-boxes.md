@@ -307,3 +307,13 @@ deposits both to the voter, so the voter reads its own registration from what it
 an association is a retraction of it, deposited to the voter the same way, as are lifecycle
 actions on its registrant.
 
+Re-association (same day). A device that lost its registration asks for it again with a
+self-keyed `association_request` naming no registrant, its evidence sealed to an officer's intake
+key, deposited as the ceremony's requests are. The officer's `c` step names the registrant it
+resolved, and the association the accepted answer enacts supersedes that registrant's live
+associations; a superseded association is retired, with no row deleted and no retirement record
+beside it. The registration code is sealed into the registration request with the voter's
+binding signature, so an officer matches a code without holding the voter's key. Rejected: a
+registrant field on the request filled in by the officer later (a record is never changed), and a
+separate retirement concept (the supersession already says which device went).
+

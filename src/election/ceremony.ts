@@ -78,6 +78,9 @@ export interface Tiers {
   readonly public: Readonly<Record<string, unknown>>;
   readonly privateDetails: readonly { readonly name: string; readonly value: string }[];
   readonly selectiveDetails: readonly { readonly name: string; readonly value: string }[];
+  /** The voter's registration code and its signature binding it to the registrant id. */
+  readonly registrationCode?: string;
+  readonly codeBinding?: string;
 }
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
