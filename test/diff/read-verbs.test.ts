@@ -22,7 +22,7 @@ import { Ids, lines, normaliseLine, type Outcome } from './normalise';
 import { makeScript, type Step } from './script';
 import { cosys, readTranscript, runScript, upstream, type Raw } from './sides';
 
-export const SEEDS = [1, 2, 3, 4];
+export const SEEDS = [1, 2, 3, 4, 5, 6];
 const LIVE = process.env.VT_DIFF_LIVE === '1';
 const RECORD = process.env.VT_DIFF_RECORD === '1';
 const PATH = fileURLToPath(new URL('../upstream/read-verbs.json', import.meta.url));
@@ -102,6 +102,19 @@ describe('differential: vt answers the read verbs as upstream vt does', () => {
       related(seed, script, want, normaliseAll(await runScript(cosys, script, party)));
     });
   }
+
+  // Read from the recording, so a live run that is recording a new one skips it.
+  test.skipIf(LIVE)(
+    'the recorded scripts reach the answer of every built verb, not only its refusals',
+    () => {
+      const answered = new Set<string>();
+      for (const run of recorded?.runs ?? [])
+        run.script.forEach((s, i) => {
+          if (s.kind === 'call' && run.outcomes[i]?.exit === 0) answered.add(s.verb);
+        });
+      expect([...answered].sort()).toEqual(verbsInScripts().concat('verbs').sort());
+    },
+  );
 
   afterAll(() => {
     if (!RECORD || fresh.length !== SEEDS.length) return;

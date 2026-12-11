@@ -7,7 +7,8 @@
  *    verifies, and no agent key signed a reserved concept (`src/signing.ts`, plan 1.5);
  * 3. some engine validates its concept;
  * 4. that validator accepts it: exactly the body fields the concept names, an author the election
- *    gives that part, the entity and the relations the engine writes.
+ *    (or, for a network's founding records, the authority's founder) gives that part, the entity
+ *    and the relations the engine writes.
  *
  * A record fails one of these and is refused, or waits: one that names an election the store does
  * not hold yet is pending until it does. A concept no engine validates yet is refused, so nothing
@@ -20,16 +21,22 @@
 import { targets, type PenLog, type Rec, type Registry } from '@cosys/meta';
 
 import {
+  ADMIN,
   ANCHOR,
+  AUTHORITY,
   DKG_COMMITMENT,
   DKG_SHARE,
   ELECTION,
   ELECTION_KEY,
   KEY_RELEASE,
+  NETWORK,
+  OFFICER,
   REGISTRATION_DECISION,
   REGISTRATION_REQUEST,
   RESULT_SEAL,
   ROLL_FINAL,
+  USER,
+  USER_KEY,
   VOTE_BLOCK,
   WITNESS_STAMP,
   key,
@@ -39,6 +46,8 @@ import { electionIn, electionRefusal, type ElectionBody } from './election/elect
 import type { CommitmentBody, ReleaseBody, ShareBody } from './election/keys';
 import type { DecisionBody, RequestBody, RollBody } from './election/registration';
 import type { StampBody } from './election/witness';
+import { ALL_SCOPES, MEMBER_KEY } from './governance/found';
+import { canonicalOf } from './translation/network';
 import { signatureRefusal, type Directory } from './signing';
 
 /** Why a peer on no network refuses every declared record. */
@@ -139,7 +148,166 @@ const ceremony = (
     ),
   );
 
+type Body = Readonly<Record<string, unknown>>;
+const int = (x: unknown): x is number => Number.isSafeInteger(x);
+const bodyOf = (r: Rec): Body => r.body as Body;
+
+/** The founding records of a network: by the author of the authority they belong to. */
+const byFounder = (r: Rec, authority: Rec): Verdict =>
+  ok(r.author === authority.author, 'it is written by the officer who founded its authority');
+
+/** The record a role names, of a concept, with these body fields. */
+const namedOf = (
+  r: Rec,
+  held: PenLog,
+  concept: string,
+  match: Body,
+  then: (t: Rec) => Verdict,
+): Verdict =>
+  named(r, 'of', held, (t) =>
+    t.concept === concept && Object.entries(match).every(([k, v]) => bodyOf(t)[k] === v)
+      ? then(t)
+      : refused(`it is of a ${concept} record that matches it`),
+  );
+
+const SCOPES: ReadonlySet<string> = new Set(ALL_SCOPES);
+
+const GOVERNANCE: Readonly<Record<string, Validator>> = {
+  [key(USER)]: (r) =>
+    shaped(r, ['id', 'name', 'network'], () => {
+      const b = bodyOf(r);
+      return all(
+        () => ok(text(b.id) && text(b.name) && text(b.network), 'its fields are named'),
+        () => ok(r.author === b.id, 'a user writes its own record'),
+        () => ok(r.entity === `network/${String(b.network)}/user/${String(b.id)}`, 'its entity'),
+        () => ok(r.refs.length === 0, 'a user names no record'),
+      );
+    }),
+
+  [key(USER_KEY)]: (r, held) =>
+    shaped(r, ['user', 'network', 'type', 'key', 'expiration'], () => {
+      const b = bodyOf(r);
+      return all(
+        () => ok(text(b.user) && text(b.network), 'its user and network are named'),
+        () => ok(r.author === b.user, 'a user declares its own key'),
+        () => ok(b.type === MEMBER_KEY, `its type is ${MEMBER_KEY}`),
+        () => ok(typeof b.key === 'string' && HASH.test(b.key), 'its key is 32 bytes of hex'),
+        () => ok(int(b.expiration) && b.expiration > r.stamp, 'it expires after it is written'),
+        () =>
+          ok(
+            r.entity === `network/${String(b.network)}/user/${String(b.user)}/key/${String(b.key)}`,
+            'its entity',
+          ),
+        () => namedOf(r, held, key(USER), { id: b.user, network: b.network }, () => 'valid'),
+      );
+    }),
+
+  // Any party may found an authority; what it governs comes with its administration.
+  [key(AUTHORITY)]: (r) =>
+    shaped(r, ['id', 'name', 'domain'], () => {
+      const b = bodyOf(r);
+      return all(
+        () => ok(text(b.id) && text(b.name) && text(b.domain), 'its fields are named'),
+        () => ok(r.entity === `authority/${String(b.id)}`, 'its entity'),
+        () => ok(r.refs.length === 0, 'an authority names no record'),
+      );
+    }),
+
+  [key(ADMIN)]: (r, held) =>
+    shaped(r, ['authority', 'effectiveAt', 'thresholds'], () => {
+      const b = bodyOf(r);
+      const policies = b.thresholds;
+      return all(
+        () => ok(text(b.authority) && int(b.effectiveAt), 'its authority and time are named'),
+        () =>
+          ok(
+            Array.isArray(policies) &&
+              policies.every(
+                (p: unknown) =>
+                  fields(p, ['policy', 'threshold']) &&
+                  SCOPES.has(String((p as Body).policy)) &&
+                  int((p as Body).threshold) &&
+                  ((p as Body).threshold as number) >= 1,
+              ),
+            'each threshold names a scope and needs one signature or more',
+          ),
+        () =>
+          ok(
+            r.entity ===
+              `authority/${String(b.authority)}/admin/${canonicalOf(b.effectiveAt as number)}`,
+            'its entity',
+          ),
+        () =>
+          namedOf(r, held, key(AUTHORITY), { id: b.authority }, (a) =>
+            all(
+              () => byFounder(r, a),
+              // A later administration comes by proposal and signatures (plan 2.1, later slices).
+              () =>
+                ok(
+                  !held
+                    .records()
+                    .some(
+                      (x) =>
+                        x.concept === r.concept &&
+                        x.id !== r.id &&
+                        bodyOf(x).authority === b.authority,
+                    ),
+                  'an authority has one founding administration',
+                ),
+            ),
+          ),
+      );
+    }),
+
+  [key(OFFICER)]: (r, held) =>
+    shaped(r, ['authority', 'admin', 'user', 'title', 'scopes'], () => {
+      const b = bodyOf(r);
+      return all(
+        () =>
+          ok(
+            text(b.authority) && int(b.admin) && text(b.user) && text(b.title),
+            'its fields are named',
+          ),
+        () =>
+          ok(
+            strings(b.scopes) &&
+              b.scopes.every((x) => SCOPES.has(x)) &&
+              new Set(b.scopes).size === b.scopes.length,
+            'its scopes are scopes, each once',
+          ),
+        () =>
+          ok(
+            r.entity ===
+              `authority/${String(b.authority)}/admin/${canonicalOf(b.admin as number)}/officer/${String(b.user)}`,
+            'its entity',
+          ),
+        () =>
+          namedOf(r, held, key(ADMIN), { authority: b.authority, effectiveAt: b.admin }, (a) =>
+            ok(r.author === a.author, "it is written by its administration's author"),
+          ),
+      );
+    }),
+
+  [key(NETWORK)]: (r, held) =>
+    shaped(r, ['id', 'authority', 'name', 'relays', 'tsas', 'tsaNeed', 'electionType'], () => {
+      const b = bodyOf(r);
+      return all(
+        () => ok(text(b.id) && text(b.authority) && text(b.name), 'its fields are named'),
+        () => ok(strings(b.relays) && strings(b.tsas), 'its relays and TSAs are listed'),
+        () =>
+          ok(
+            int(b.tsaNeed) && b.tsaNeed >= 0 && b.tsaNeed <= (b.tsas as string[]).length,
+            'it needs no more TSAs than it lists',
+          ),
+        () => ok(b.electionType === 'o' || b.electionType === 'a', 'its elections are o or a'),
+        () => ok(r.entity === `network/${String(b.id)}`, 'its entity'),
+        () => namedOf(r, held, key(AUTHORITY), { id: b.authority }, (a) => byFounder(r, a)),
+      );
+    }),
+};
+
 const VALIDATORS: Readonly<Record<string, Validator>> = {
+  ...GOVERNANCE,
   [key(ELECTION)]: (r) =>
     shaped(r, ELECTION_FIELDS, () => {
       const b = r.body as ElectionBody;

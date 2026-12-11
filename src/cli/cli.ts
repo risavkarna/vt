@@ -102,8 +102,18 @@ export async function runCli(
     io.err('vt: --peer <dir> is required (or set VT_PEER)\n');
     return EXIT.USAGE;
   }
+  // An approval token file is named by its absolute path; the command line never reads it.
+  const args = { ...parsed.args };
+  if (Object.hasOwn(args, 'tokenFile')) {
+    const file = args['tokenFile'];
+    if (typeof file !== 'string') {
+      io.err('vt: approval token refused (token-flag-shape)\n');
+      return EXIT.FAIL;
+    }
+    args['tokenFile'] = resolve(file);
+  }
   const call = opts.call ?? callDaemon;
-  const reply = await call(resolve(peer), role, verb, parsed.args, parsed.control.timeoutMs);
+  const reply = await call(resolve(peer), role, verb, args, parsed.control.timeoutMs);
   return render(reply, parsed.control.json, io);
 }
 

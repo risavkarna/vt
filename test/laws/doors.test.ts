@@ -21,11 +21,12 @@ import { startRelay } from '../../src/relay/server';
 import { builtVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
-import { FLAGS, verbPool } from '../diff/script';
+import { FLAGS, NET, NO_NET, TOKEN, VERB_FLAGS, verbPool } from '../diff/script';
 
 const LABEL: Record<Role, string> = { officer: 'officer', keyholder: 'kh-a', voter: 'v1' };
 
 let scratch = '';
+let tokenFile = '';
 const daemons = new Map<Role, Daemon>();
 let closeRelay: () => void = () => {};
 
@@ -33,6 +34,8 @@ beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'vt-doors-'));
   const { address, stop } = await startRelay('doorsrelay0000000000', 0);
   closeRelay = () => void stop();
+  tokenFile = join(scratch, 'officer.token');
+  writeFileSync(tokenFile, `${'ab'.repeat(32)}\n`, { mode: 0o600 });
   const relayEnv = join(scratch, 'relay.env');
   writeFileSync(
     relayEnv,
@@ -99,8 +102,21 @@ const verbs = verbPool([...new Set(ROLES.flatMap((r) => builtVerbs(r)))]).filter
 const calls = (r: () => number): string[] => {
   const peer = gen.pick(ROLES)(r);
   const role = r() < 0.8 ? peer : gen.pick(ROLES)(r);
-  return [role, gen.pick(verbs)(r), '--peer', dirOf(peer), ...gen.pick(FLAGS)(r)];
+  const verb = gen.pick(verbs)(r);
+  const own = VERB_FLAGS[verb];
+  const flags = own && r() < 0.6 ? gen.pick(own)(r) : gen.pick(FLAGS)(r);
+  return [role, verb, '--peer', dirOf(peer), ...flags];
 };
+
+/** A call's `$token` and `$net` as this run makes them: the officer's token file and latest network. */
+const made = (argv: readonly string[]): string[] =>
+  argv.map((f) =>
+    f === TOKEN
+      ? tokenFile
+      : f === NET
+        ? (daemons.get('officer')?.peer.recentNetworks[0] ?? NO_NET)
+        : f,
+  );
 
 describe('doors', () => {
   keeps(
@@ -111,7 +127,8 @@ describe('doors', () => {
       const runs = await forAllAsync(
         'C3 doors agree',
         calls,
-        async (argv) => {
+        async (drawn) => {
+          const argv = made(drawn);
           const cli = await through(argv);
           if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(argv[1] as string);
           return jsonEquals(cli, await through(argv, inProcess));

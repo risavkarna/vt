@@ -15,7 +15,7 @@ daemon serves it, and the runner compares it from the first build.
 
 | Role | Verb | Upstream meaning | Track | Status |
 | --- | --- | --- | --- | --- |
-| officer | `found` | Found the network | 1 network and officers | todo |
+| officer | `found` | Found the network | 1 network and officers | bisimilar |
 | officer | `join` | Join a second officer's network (registered, not used by a one-officer run) | 1 network and officers | todo |
 | officer | `mint` | Mint a voter join code | 1 network and officers | todo |
 | officer | `create-election` | Create the election | 2 elections | todo |
@@ -30,10 +30,10 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `invites` | List the live officer invitations and the authority invitations | 1 network and officers | todo |
 | officer | `resend-invite` | Resend a live officer invitation | 1 network and officers | todo |
 | officer | `cancel-invite` | Withdraw a live officer invitation | 1 network and officers | todo |
-| officer | `admin` | Read the administration: officers, thresholds, pending change, accepted invitees | 1 network and officers | todo |
+| officer | `admin` | Read the administration: officers, thresholds, pending change, accepted invitees | 1 network and officers | bisimilar |
 | officer | `propose-admin` | Propose an administration change (add, edit or remove an officer, or thresholds) | 1 network and officers | todo |
 | officer | `cancel-admin-change` | Cancel the pending administration change | 1 network and officers | todo |
-| officer | `network` | Read the network: name, relay count, policies, proposed revision | 1 network and officers | todo |
+| officer | `network` | Read the network: name, relay count, policies, proposed revision | 1 network and officers | bisimilar |
 | officer | `propose-network-revision` | Propose a network revision (new relays only from a 0600 `--relays-file`) | 2 elections | todo |
 | officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | todo |
 | officer | `resend-network-revision` | Re-propose the proposed network revision | 2 elections | todo |
@@ -111,7 +111,7 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `dashboard-code` | Mint a dashboard pairing code | 1 network and officers | todo |
 | officer | `capability` | Read the shared voter-invite capability | 1 network and officers | todo |
 | officer | `owner-setup` | Set up the network owner | 1 network and officers | todo |
-| officer | `authority-id` | Read the authority id | 1 network and officers | todo |
+| officer | `authority-id` | Read the authority id | 1 network and officers | bisimilar |
 | officer | `registrations` | Read the registration queue | 3 registration | todo |
 | officer | `readback` | Read peer readiness and memory use | 1 network and officers | bisimilar |
 | officer | `stop` | Stop this peer daemon | 1 network and officers | bisimilar |
