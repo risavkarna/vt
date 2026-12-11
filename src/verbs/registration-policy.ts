@@ -118,7 +118,7 @@ const needsConfirmation = (o: Opened): boolean =>
 const rosterNonEmpty = (): boolean => false;
 
 /** The token's form, as upstream's `withCallApproval` checks it before the work. */
-function tokenForm(a: Answer): string {
+export function tokenForm(a: Answer): string {
   const hasFile = Object.hasOwn(a, 'tokenFile');
   const hasToken = Object.hasOwn(a, 'approvalToken');
   if (!hasFile && !hasToken) throw approvalRefusal('token-absent');

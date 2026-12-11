@@ -38,6 +38,7 @@ import {
   ELECTION,
   ELECTION_KEY,
   ELECTION_PROPOSAL,
+  INTAKE_POLICY,
   INVITATION,
   INVITATION_ANSWER,
   INVITATION_CANCELLATION,
@@ -52,6 +53,7 @@ import {
   ROLL_FINAL,
   SIGNING_SESSION,
   USER,
+  USER_ENCRYPTION_KEY,
   USER_KEY,
   VOTE_BLOCK,
   WITNESS_STAMP,
@@ -61,6 +63,15 @@ import { STATEMENT_MAX, type CosignBody, type ProposalBody } from './election/ce
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
 import { ballotEntity, ballotRefusal, type BallotProposalBody } from './election/ballots';
 import { electionIn, electionRefusal, type ElectionBody } from './election/election';
+import {
+  ENCRYPTION_KEY_ALG,
+  REASSOCIATION_MODES,
+  encryptionKeyEntity,
+  intakePolicyEntity,
+  validBridgeUrl,
+  type EncryptionKeyBody,
+  type IntakePolicyBody,
+} from './election/intake';
 import {
   AUDIENCES,
   RETRACTABLE,
@@ -1225,6 +1236,79 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         );
       },
     ),
+
+  // An authority's intake policy (track 3, upstream's `AuthorityIntakePolicy`): by a `vrg` officer
+  // at a threshold of 1, of its authority, each revision one more than the one it supersedes.
+  [key(INTAKE_POLICY)]: (r, held) =>
+    shaped(r, ['authority', 'revision', 'restBridgeUrl', 'reassociationMode'], () => {
+      const b = r.body as IntakePolicyBody;
+      const before = targets(r, 'supersedes');
+      return all(
+        () => ok(text(b.authority), 'it names its authority'),
+        () => ok(int(b.revision) && b.revision >= 1, 'its revision is a whole number from 1'),
+        () =>
+          ok(
+            b.restBridgeUrl === '' || validBridgeUrl(b.restBridgeUrl),
+            'its bridge URL is none or a public https URL',
+          ),
+        () =>
+          ok(REASSOCIATION_MODES.includes(b.reassociationMode), 'its mode is manual or automatic'),
+        () => ok(r.entity === intakePolicyEntity(b.authority), "an intake policy's entity"),
+        () =>
+          ok(
+            before.length <= 1 && r.refs.length === 1 + before.length,
+            'it names its authority and at most the revision it supersedes',
+          ),
+        () => {
+          if (before.length === 0) return ok(b.revision === 1, 'a first revision supersedes none');
+          const t = held.get(before[0]!);
+          if (!t) return { pending: `${before[0]} is not held yet` };
+          return ok(
+            t.concept === key(INTAKE_POLICY) &&
+              (t.body as IntakePolicyBody).authority === b.authority &&
+              (t.body as IntakePolicyBody).revision === b.revision - 1,
+            'it supersedes the revision before it',
+          );
+        },
+        () =>
+          namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => {
+            const m = managersOf(held, b.authority, r.stamp, 'vrg');
+            if (!m || !m.officers.includes(r.author))
+              return { pending: `${r.author} is not held as a vrg officer of ${b.authority}` };
+            // Above a threshold of 1 a change is a proposal others co-sign, not yet served.
+            return ok(m.threshold === 1, 'a vrg officer alone writes it at a threshold of 1');
+          }),
+      );
+    }),
+
+  // A user's key for receiving sealed envelopes (track 3, upstream's `UserEncryptionKey`): the
+  // user's own, superseding at most their key before it.
+  [key(USER_ENCRYPTION_KEY)]: (r, held) =>
+    shaped(r, ['user', 'alg', 'key'], () => {
+      const b = r.body as EncryptionKeyBody;
+      const before = targets(r, 'supersedes');
+      return all(
+        () => ok(text(b.user) && r.author === b.user, 'a user publishes its own key'),
+        () => ok(b.alg === ENCRYPTION_KEY_ALG, `its algorithm is ${ENCRYPTION_KEY_ALG}`),
+        () => ok(typeof b.key === 'string' && HASH.test(b.key), 'its key is 32 bytes of hex'),
+        () => ok(r.entity === encryptionKeyEntity(b.user, b.key), "a key's entity"),
+        () =>
+          ok(
+            before.length <= 1 && r.refs.length === 1 + before.length,
+            'it names its user and at most the key it supersedes',
+          ),
+        () => {
+          if (before.length === 0) return 'valid';
+          const t = held.get(before[0]!);
+          if (!t) return { pending: `${before[0]} is not held yet` };
+          return ok(
+            t.concept === key(USER_ENCRYPTION_KEY) && (t.body as EncryptionKeyBody).user === b.user,
+            'it supersedes a key of the same user',
+          );
+        },
+        () => namedOf(r, held, key(USER), { id: b.user }, () => 'valid'),
+      );
+    }),
 
   // To whom a selective answer may be disclosed (track 3, upstream's `ElectionDisclosurePolicy`).
   // As upstream, it need not name a question the election asks: `registration-policy` reports one

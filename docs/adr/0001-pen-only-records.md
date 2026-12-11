@@ -118,3 +118,11 @@ that concept says how it is retracted. Two retractions of one record are both va
 a set, so a second changes nothing, and refusing it would make validity depend on arrival order.
 Rejected: a `removed: true` field on a superseding record, which upstream's table mapping
 (`src/schema/upstream-tables.ts`) already names as `retraction`.
+
+## Amendment, 2026-12-11: an officer's intake keys (plan track 3)
+
+Under §4, an officer's intake keys are local working state as the vault is: each generation is a
+write-once secret file and a public-key file written after it (`vault/intake/<n>.key`, `<n>.pub`),
+and a newer generation never overwrites an older one. What other parties see is the
+`user_encryption_key` record the officer signs; a newer one supersedes it. The intake policy is a
+record per revision, each superseding the one before, where upstream inserts numbered rows.

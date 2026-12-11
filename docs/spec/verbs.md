@@ -80,7 +80,7 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `revoke-key` | Revoke a key | 1 network and officers | todo |
 | officer | `revise-user` | Revise the user's name, signed over the engine digest | 2 elections | todo |
 | officer | `replace-signing-key` | Replace the signing key under the recovery key and renew the intake key | 1 network and officers | todo |
-| officer | `renew-intake-key` | Renew a stranded officer intake key | 3 registration | todo |
+| officer | `renew-intake-key` | Renew a stranded officer intake key | 3 registration | bisimilar |
 | officer | `export-founding-bundle` | Export the founding bundle and its fingerprint to 0600 `--bundle-file` / `--fingerprint-file` | 1 network and officers | todo |
 | officer | `inspect-founding-bundle` | Inspect a founding bundle file | 1 network and officers | todo |
 | officer | `import-founding-bundle` | Import a founding bundle confirmed by a 0600 `--fingerprint-file` | 1 network and officers | todo |
@@ -93,14 +93,14 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `owner-key` | Write this peer's owner public key to a 0600 `--key-file` | 1 network and officers | todo |
 | officer | `add-owner` | Add an owner key from a 0600 `--key-file` | 1 network and officers | todo |
 | officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | todo |
-| officer | `bridge-config` | Read the REST registration bridge URL | 3 registration | todo |
-| officer | `set-bridge-url` | Save the REST registration bridge URL | 3 registration | todo |
+| officer | `bridge-config` | Read the REST registration bridge URL | 3 registration | bisimilar |
+| officer | `set-bridge-url` | Save the REST registration bridge URL | 3 registration | bisimilar |
 | officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | todo |
 | officer | `election` | Read one election: details, ballots and confirmation states | 2 elections | bisimilar |
 | officer | `user-history` | Read this officer's user event history | 1 network and officers | todo |
 | officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | todo |
 | officer | `association-requests` | List the authority's association requests | 3 registration | todo |
-| officer | `enable-intake` | Enable encrypted registration intake | 3 registration | todo |
+| officer | `enable-intake` | Enable encrypted registration intake | 3 registration | bisimilar |
 | officer | `approve` | Approve a registration | 3 registration | todo |
 | officer | `refuse` | Refuse a registration (negative control) | 3 registration | todo |
 | officer | `peer-sync` | Sync peer registrations | 3 registration | todo |
