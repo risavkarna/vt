@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { key, sharedRegistry, VOTE_BLOCK } from '../concepts';
-import { SqliteStorageBox } from '../boxes/sqlite';
-import { World } from '../world';
-import { run, type Outcome, type Script } from './script';
+import { openSqliteStorage } from '../../src/boxes/sqlite';
+import { key, sharedRegistry, VOTE_BLOCK } from '../../src/concepts';
+import { run, type Outcome, type Script } from '../../src/script/script';
+import { World } from '../../src/world';
 
 const script = JSON.parse(
   readFileSync(new URL('../../scenarios/full-election.json', import.meta.url), 'utf8'),
@@ -53,7 +53,16 @@ describe('scenarios/full-election.json', () => {
 describe('the stores do not change what the verbs answer (K1, ADR-0010 §4)', () => {
   it('the scenario answers the same over SQLite boxes as over in-process ones', async () => {
     const memory = await run(script);
-    const sqlite = await run(script, new World(script.parties, (a) => new SqliteStorageBox(a)));
+    const opened: { close(): void }[] = [];
+    const sqlite = await run(
+      script,
+      new World(script.parties, (_party, clock) => {
+        const db = openSqliteStorage(':memory:', clock);
+        opened.push(db);
+        return db.box;
+      }),
+    );
+    for (const db of opened) db.close();
     expect(sqlite).toEqual(memory);
   });
 });

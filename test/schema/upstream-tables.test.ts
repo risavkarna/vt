@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { UPSTREAM_TABLES } from './upstream-tables';
+import { UPSTREAM_TABLES } from '../../src/schema/upstream-tables';
 
 // Read only in this test: nothing in vt loads upstream's schema at run time (tda upstream/gotchoices/votetorrent/README.md).
 const QSQL = fileURLToPath(

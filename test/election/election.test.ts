@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
+import { keeps } from '../support/law';
+
 import { PenLog, draftLeak, forAll, gen, type Rec } from '@cosys/meta';
 
-import { FINAL_VOTE, sharedRegistry, key, voteDraft } from '../concepts';
-import { createElection, draftWindow, electionRefusal, type ElectionBody } from './election';
+import { FINAL_VOTE, sharedRegistry, key, voteDraft } from '../../src/concepts';
+import {
+  createElection,
+  draftWindow,
+  electionRefusal,
+  type ElectionBody,
+} from '../../src/election/election';
 import {
   POOL_MAX,
   POOL_MIN,
@@ -13,10 +20,17 @@ import {
   result,
   signResult,
   tally,
-} from './count';
-import { approved, decide, finalRoll, requestRegistration, signRoll, status } from './registration';
-import { VoterDevice } from './vote';
-import { stamp, witnessedAt } from './witness';
+} from '../../src/election/count';
+import {
+  approved,
+  decide,
+  finalRoll,
+  requestRegistration,
+  signRoll,
+  status,
+} from '../../src/election/registration';
+import { VoterDevice } from '../../src/election/vote';
+import { stamp, witnessedAt } from '../../src/election/witness';
 
 const ELECTION: ElectionBody = {
   title: 'Board 2027',
@@ -76,27 +90,33 @@ describe('registration as records (ADR-0001, B4, E2)', () => {
     expect(() => decide('mallory', ELECTION, req, 'a', 5)).toThrow(/not an officer/);
   });
 
-  it('law E2: once a quorum seals the roll, later approvals and later roll signatures do not change it', () => {
-    const base = registered(['v1', 'v2', 'v3']);
-    expect(finalRoll(base, ELECTION, EID)).toEqual(['v1', 'v2', 'v3']);
-    forAll(
-      'roll final is stable',
-      gen.array(gen.pick(['v4', 'v5', 'v6']), 3),
-      (late) => {
-        let log = base;
-        for (const v of late) {
-          const req = requestRegistration(v, EID, 11);
-          log = log
-            .append(req)
-            .append(decide('o1', ELECTION, req, 'a', 12))
-            .append(decide('o3', ELECTION, req, 'a', 12));
-        }
-        for (const o of ['o1', 'o3']) log = log.append(signRoll(o, ELECTION, EID, log, 13));
-        return JSON.stringify(finalRoll(log, ELECTION, EID)) === JSON.stringify(['v1', 'v2', 'v3']);
-      },
-      { runs: 50 },
-    );
-  });
+  keeps(
+    'E2',
+    'once a quorum seals the roll, later approvals and later roll signatures do not change it',
+    () => {
+      const base = registered(['v1', 'v2', 'v3']);
+      expect(finalRoll(base, ELECTION, EID)).toEqual(['v1', 'v2', 'v3']);
+      forAll(
+        'roll final is stable',
+        gen.array(gen.pick(['v4', 'v5', 'v6']), 3),
+        (late) => {
+          let log = base;
+          for (const v of late) {
+            const req = requestRegistration(v, EID, 11);
+            log = log
+              .append(req)
+              .append(decide('o1', ELECTION, req, 'a', 12))
+              .append(decide('o3', ELECTION, req, 'a', 12));
+          }
+          for (const o of ['o1', 'o3']) log = log.append(signRoll(o, ELECTION, EID, log, 13));
+          return (
+            JSON.stringify(finalRoll(log, ELECTION, EID)) === JSON.stringify(['v1', 'v2', 'v3'])
+          );
+        },
+        { runs: 50 },
+      );
+    },
+  );
 
   it('no roll before a quorum signs', () => {
     const req = requestRegistration('v1', EID, 2);
@@ -155,21 +175,37 @@ describe('the vote on the voter’s devices (ADR-0005)', () => {
     });
   });
 
-  it('law T4: two devices of one voter agree on the live draft, whatever order they sync in', () => {
-    const step = gen.tuple(gen.pick([0, 1]), gen.pick(['asha', 'bimal']));
-    forAll(
-      'live draft agrees across devices',
-      gen.array(step, 6),
-      (steps) => {
-        const [a, b] = [new VoterDevice('v1', ELECTION, EID), new VoterDevice('v1', ELECTION, EID)];
-        let t = 11;
-        for (const [dev, choice] of steps) (dev === 0 ? a : b).draft('chair', choice, t++);
-        a.syncWith(b);
-        return a.liveDraft('chair')?.id === b.liveDraft('chair')?.id;
-      },
-      { runs: 100 },
-    );
-  });
+  keeps(
+    'T4',
+    'the live draft is the latest unstruck one, on every device, whatever order they sync in',
+    () => {
+      const step = gen.tuple(gen.pick([0, 1]), gen.pick(['asha', 'bimal']));
+      forAll(
+        'live draft agrees across devices',
+        gen.array(step, 6),
+        (steps) => {
+          const [a, b] = [
+            new VoterDevice('v1', ELECTION, EID),
+            new VoterDevice('v1', ELECTION, EID),
+          ];
+          let t = 11;
+          for (const [dev, choice] of steps) (dev === 0 ? a : b).draft('chair', choice, t++);
+          a.syncWith(b);
+          // What T4 names: the latest version that no other strikes, read off the records alone.
+          const drafts = a.drafts();
+          const struck = new Set(drafts.flatMap((d) => d.refs.map((l) => l.target)));
+          const latest = drafts
+            .filter((d) => !struck.has(d.id))
+            .sort((x, y) => y.stamp - x.stamp || (x.id < y.id ? 1 : -1))[0];
+          return (
+            a.liveDraft('chair')?.id === b.liveDraft('chair')?.id &&
+            a.liveDraft('chair')?.id === latest?.id
+          );
+        },
+        { runs: 100 },
+      );
+    },
+  );
 
   it('law T5: once a device has closed, a later draft synced from another device changes nothing', () => {
     const a = new VoterDevice('v1', ELECTION, EID);
@@ -274,49 +310,57 @@ describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
     ).toMatch(/fewer than/);
   });
 
-  it(`pools hold ${POOL_MIN} to ${POOL_MAX} votes, every voter in exactly one block, votes equal voters (F3)`, () => {
-    forAll(
-      'pool sizes',
-      gen.int(POOL_MIN, 70),
-      (n) => {
-        const voters = Array.from({ length: n }, (_, i) => `v${i}`);
-        const finals = voters.map((v) => ({
-          id: `f-${v}`,
-          concept: key(FINAL_VOTE),
-          author: v,
-          stamp: 21,
-          entity: `${EID}/chair`,
-          refs: [],
-          body: { election: EID, ballot: 'chair', choice: 'asha' },
-        }));
-        const { blocks, refused } = formBlocks(finals, ELECTION, EID, voters, 21);
-        const all = blocks.flatMap((b) => b.body.voters).sort();
-        return (
-          refused.length === 0 &&
-          blocks.every(
-            (b) => b.body.voters.length >= POOL_MIN && b.body.voters.length <= POOL_MAX,
-          ) &&
-          blocks.every((b) => b.body.votes.length === b.body.voters.length) &&
-          JSON.stringify(all) === JSON.stringify([...voters].sort())
-        );
-      },
-      { runs: 60 },
-    );
-  });
+  keeps(
+    'F3',
+    `pools hold ${POOL_MIN} to ${POOL_MAX} votes, every voter in exactly one block, votes equal voters`,
+    () => {
+      forAll(
+        'pool sizes',
+        gen.int(POOL_MIN, 70),
+        (n) => {
+          const voters = Array.from({ length: n }, (_, i) => `v${i}`);
+          const finals = voters.map((v) => ({
+            id: `f-${v}`,
+            concept: key(FINAL_VOTE),
+            author: v,
+            stamp: 21,
+            entity: `${EID}/chair`,
+            refs: [],
+            body: { election: EID, ballot: 'chair', choice: 'asha' },
+          }));
+          const { blocks, refused } = formBlocks(finals, ELECTION, EID, voters, 21);
+          const all = blocks.flatMap((b) => b.body.voters).sort();
+          return (
+            refused.length === 0 &&
+            blocks.every(
+              (b) => b.body.voters.length >= POOL_MIN && b.body.voters.length <= POOL_MAX,
+            ) &&
+            blocks.every((b) => b.body.votes.length === b.body.voters.length) &&
+            JSON.stringify(all) === JSON.stringify([...voters].sort())
+          );
+        },
+        { runs: 60 },
+      );
+    },
+  );
 
-  it('law B3: the tally does not depend on the order records arrive in', () => {
-    const log = election({ v1: 'asha', v2: 'bimal', v3: 'bimal', v4: 'asha', v5: 'bimal' });
-    const roll = finalRoll(log, ELECTION, EID) as readonly string[];
-    const recs = log.records();
-    forAll(
-      'tally order free',
-      (r) => [...recs].sort(() => r() - 0.5),
-      (shuffled) =>
-        JSON.stringify(tally(PenLog.of(shuffled), ELECTION, EID, roll)) ===
-        JSON.stringify(tally(log, ELECTION, EID, roll)),
-      { runs: 30 },
-    );
-  });
+  keeps(
+    'B3',
+    'the tally does not depend on the order records arrive in, or on one arriving twice',
+    () => {
+      const log = election({ v1: 'asha', v2: 'bimal', v3: 'bimal', v4: 'asha', v5: 'bimal' });
+      const roll = finalRoll(log, ELECTION, EID) as readonly string[];
+      const recs = log.records();
+      forAll(
+        'tally order and duplicate free',
+        (r) => [...recs, ...recs.filter(() => r() < 0.3)].sort(() => r() - 0.5),
+        (shuffled) =>
+          JSON.stringify(tally(PenLog.of(shuffled), ELECTION, EID, roll)) ===
+          JSON.stringify(tally(log, ELECTION, EID, roll)),
+        { runs: 30 },
+      );
+    },
+  );
 
   it('a block with a voter already counted is excluded and the voter is listed as disputed', () => {
     const log = election({ v1: 'asha', v2: 'bimal', v3: 'bimal' });

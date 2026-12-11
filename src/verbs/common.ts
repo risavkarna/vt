@@ -1,0 +1,67 @@
+/**
+ * The verbs every role serves: `readback` and `stop`. Each role's registry starts with these.
+ *
+ * `readback` answers in upstream's field names. Where upstream reports its libp2p and cadre state,
+ * vt reports its own equivalent, as deviation X8 maps it (`docs/spec/deviations.md`): the link
+ * fields describe the peer's courier box and its link to the relay, and the owner fields describe the officer keys that own
+ * the peer's networks.
+ *
+ * @module
+ */
+
+import { sha256Hex } from '@cosys/crypto';
+
+import { noArgs, type Answer, type Role } from '../ctl/protocol';
+import type { Peer, Registry } from '../daemon/peer';
+
+const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
+
+/** The first 8 hex of the SHA-256 of the sorted owner keys, one per line, then `:` and the count. */
+export const ownerSetTag = (owners: readonly string[]): string =>
+  `${sha256Hex(utf8([...owners].sort().join('\n'))).slice(0, 8)}:${owners.length}`;
+
+const authority = (role: Role): boolean => role !== 'voter';
+
+function readback(peer: Peer, args: Answer): Answer {
+  noArgs(args);
+  const { info, courier } = peer;
+  const at = courier.status();
+  const mem = process.memoryUsage();
+  return {
+    role: info.role,
+    label: info.label,
+    peerId8: info.peerId.slice(-8),
+    bootN: info.bootN,
+    recreated: info.recreated,
+    circuitReady: at.viaRelay && at.directAddrs === 0,
+    circuitViaRelay: at.viaRelay,
+    circuitAddrs: at.relayAddrs,
+    nonCircuitAddrs: at.directAddrs,
+    controlConnections: at.connections,
+    // Owner trust is `ok` while every owner key is one this peer pinned; with none, trivially.
+    ownerSetTag: authority(info.role) ? ownerSetTag(peer.owners) : null,
+    ownerTrust: authority(info.role) ? 'ok' : null,
+    recentCount: peer.recentNetworks.length,
+    recent0: peer.recentNetworks[0]?.slice(0, 8) ?? null,
+    rssMb: Math.round(mem.rss / 1048576),
+    heapUsedMb: Math.round(mem.heapUsed / 1048576),
+    uptimeMs: Math.round(Date.now() - info.startedAt),
+    authPrompts: peer.authPrompts,
+    acceptTokenAttestations: info.acceptTokenAttestations,
+  };
+}
+
+function stop(peer: Peer, args: Answer): Answer {
+  noArgs(args);
+  peer.stop('stop-verb');
+  return { stopping: true };
+}
+
+export const COMMON: Registry = { readback, stop };
+
+/** What each role serves today. The ratchet keeps this equal to the built rows of `verbs.md`. */
+export const REGISTRIES: Readonly<Record<Role, Registry>> = {
+  officer: { ...COMMON },
+  keyholder: { ...COMMON },
+  voter: { ...COMMON },
+};

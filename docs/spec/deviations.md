@@ -2,6 +2,8 @@
 
 Where CoSys `vt` (C) fixes or improves VoteTorrent's core specs, so it may differ from upstream `vt`
 (U). The bisimulation (ADR-0009) holds modulo exactly these rows. Upstream commit: `a8b3835`.
+No row may weaken the voting intent, I1 to I15 in ADR-0000 (amendment of 2026-12-10); each row's
+ADR says which intent rows it touches.
 
 | # | Deviation | Kind | ADR | Verbs touched | The checker compares instead |
 | --- | --- | --- | --- | --- | --- |
@@ -12,6 +14,24 @@ Where CoSys `vt` (C) fixes or improves VoteTorrent's core specs, so it may diffe
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback` | mapping per verb, written when each verb is built; until then the row says `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback` | mapping per verb, written below when each verb is built; `readback` is written, the others are `open` |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
+
+## X8 per verb
+
+**`readback`** (written 2026-12-10, plan 0.3). C answers with U's field names and meanings. Where
+U reports its libp2p node and cadre, C reports its own link to its relay and its own owner set. Since
+plan 0.6 (2026-12-11) the link fields are the courier box's `status()`: the loopback relay's link
+here, and on the bridge (ADR-0010) the real libp2p node, as U's are:
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `role`, `label`, `bootN`, `recreated`, `recentCount`, `authPrompts`, `acceptTokenAttestations` | the same as U's | equal |
+| `peerId8`, `recent0` | the last 8 characters of the peer id, the first 8 of the latest network hash | ids, by first appearance (ADR-0009) |
+| `circuitReady`, `circuitViaRelay` | the link to the relay named in `relay.env` is up, with no direct address | equal |
+| `circuitAddrs` | addresses at which other peers reach this one through the relay | one or more on both sides: U shows one per relay transport (two on the loopback relay), C shows one |
+| `nonCircuitAddrs`, `controlConnections` | direct addresses (always 0), connections to the relay | equal |
+| `ownerSetTag` | the first 8 hex of SHA-256 over the sorted owner keys, one per line, then `:` and their count; `null` on a voter | equal when the set is empty (`e3b0c442:0`); otherwise the hash as an id and the count equal |
+| `ownerTrust` | `ok` while every owner key is one the peer pinned; `null` on a voter | equal; other classes come with `owners` |
+| `rssMb`, `heapUsedMb`, `uptimeMs` | the same as U's | host measures and bookkeeping time: kind only (ADR-0009) |

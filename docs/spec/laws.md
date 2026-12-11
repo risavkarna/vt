@@ -17,6 +17,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | A2 | For every record r, decode(encode(r)) = r. For every VoteTorrent row v, back(to(v)) = v when translated into CoSys records. | and | tested | not yet: no translation exists |
 | A3 | For every signature, the signed bytes include kind, election id and content, so a signature made for one kind never verifies as another. | not | tested | partly: officer signatures carry a scope |
 | A4 | For every log L and step, L ⊆ next(L). A change is a new record that cites the old one. This holds in every schema, the registration schema included: no UPDATE, DELETE or INSERT OR REPLACE anywhere, and the engine refuses them. No pencils, no erasers. | never (no edit) | fenced | not yet: engines in eight files change rows in place (ADR-0001) |
+| A5 | For every registrant, the authority's signature binds the digests of its public, selective and private details, so a change to any tier breaks the signature. Added 2026-12-10 for intent I5 (ADR-0000). | and | tested | spec'd: the `Registrant` signature binds the three CIDs (`doc/registration.md`); code not read yet |
 
 ## B. Merges, by archetype
 
@@ -58,6 +59,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | E5 | Result: one tally per revision is published under a seal, and certified by a mel quorum. | once | tested | partly: certification holds; publish has one signer |
 | E6 | Adding signatures never unseals: quorum is monotone. | and | proved (quorum_monotone) | holds |
 | E7 | Once sealed, a claim is positive data, so everything downstream of a seal is monotone again. | and | proved (sealed_positive) | holds where seals exist |
+| E8 | For every validation, passing or failing, a validation record is in the election's log, readable by every stakeholder, with whatever proof it can give. Added 2026-12-10 for intent I15 (ADR-0000). | and | tested | open: `doc/election.md` asks how the report is built and stored |
 
 ## F. Voting
 
@@ -70,6 +72,8 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | F5 | For every log, the tally equals the sum of decrypted votes, whatever the order of blocks. | and | proved (fold_perm) | holds |
 | F6 | Keyholders release shares only after the polls-closed seal is in their log. | and | tested | partly: release is triggered by the clock |
 | F7 | The election key exists only when all keyholders agree and none dissent, and the DKG evaluator gives the same phase for the same inputs. | and | tested | holds (dkg-evaluator.ts) |
+| F8 | Threshold: for an election with threshold k, any k valid released shares give the key whose public half is the published election key, and fewer than k give no information about it. Added 2026-12-10 for intent I9 (ADR-0000). | and | tested | spec'd: k releases before the tally (`doc/election.md`); code not read yet |
+| F9 | Correctness: after the release, every voter's own vote entry, nonce included, is among the opened votes of its block exactly once and unaltered. Added 2026-12-10 for intent I10 (ADR-0000). | and | tested | spec'd: the slice check `my-vote` (`doc/encryption-formats.md` §7.2) |
 
 ## G. Natural transformations
 
@@ -89,6 +93,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | H3 | Never: a record of a kind the spec does not list. admits(spec, r) is false, so it is refused. | closed-world check at every door | not yet |
 | H4 | Never: a replicated row in a view without validation. | store API | not yet |
 | H5 | Never: a seal that rests on the writer's clock alone. | seal API takes witnesses | not yet |
+| H6 | Never: a counted vote whose voter entry is not signed by a device key associated with its registrant, so no party can vote on behalf of a voter. Added 2026-12-10 for intent I14 (ADR-0000). | validation at every door | spec'd: the schema's `VoterAssociated` check and the validation's device-key rule (`doc/encryption-formats.md` §7.3) |
 
 ## T. Time-based MACER
 
@@ -110,7 +115,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | --- | --- | --- | --- |
 | K1 | For every log L and view v, the CoSys storage box and the bridge storage box give the same answer, at every `asOf` cut. | and | tested (conformance suite, then the differential runner) |
 | K2 | For every script of sends and every pattern of parties going offline, each party ends holding the same records over the CoSys courier and the bridge courier. | and | tested |
-| K3 | Never: a write to any storage box that overwrites or deletes a fact record. | never | fenced (no such operation in the interface; `penGuard` on SQL) |
+| K3 | Never: a write to any storage box that overwrites or deletes a fact record. | never | fenced (no such operation in the interface; `penGuard` on SQL) and tested on every box in its conformance suite (`test/boxes/storage.test.ts`) |
 
 ## Scenarios
 
@@ -152,3 +157,34 @@ Races generated on purpose:
 - a strike-out stamped exactly at the window close;
 - many strike-outs of one draft from two devices, arriving out of order;
 - a TSA that answers late or not at all.
+
+## vt's ratchet
+
+The laws vt does not keep yet. Every other law has a test that keeps it (`keeps('<id>', ...)` in
+`test/`), and `test/ratchet.test.ts` fails if a kept law has no such test, if a law on this list
+already has one, or if a law kept on `origin/main` goes back on it. A law comes off the list in the
+PR whose task closes it. A new law, such as one that fixes a flaw found while formalising, enters the
+catalogue and this list together (ADR-0000, amendment of 2026-12-10).
+
+```ratchet
+not yet: A1 A2 A3 A4 A5
+not yet: B1 B2 B4 B5
+not yet: C1 C2 C4 C5
+not yet: D1 D2 D3 D4
+not yet: E1 E3 E4 E5 E6 E7 E8
+not yet: F1 F2 F4 F5 F6 F7 F8 F9
+not yet: G1 G2 G3 G4
+not yet: H1 H2 H3 H4 H5 H6
+not yet: T1 T2 T3 T5 T6 T7 T8 T9
+not yet: K1 K2
+```
+
+Kept so far: C3 for the read verbs, through the command line and the in-process door (plan 0.3).
+It covers each verb as it is built, since the doors law draws from every verb vt serves.
+
+E2, T4, F3 and B3 are kept on the election core in `src/election/`, by seeded tests in
+`test/election/election.test.ts` (from PR #718, 2026-12-11): a sealed roll does not change, the live
+draft is the latest unstruck one on every device, every vote block holds as many votes as voters,
+and the tally ignores the order records arrive in and any that arrive twice. The script runner
+(`src/script/`) drives that core; vt's daemons do not serve its verbs yet, so plan tasks 3.7, 5.1,
+5.3 and 6.2 stay open until they do, and they carry these tests with them.

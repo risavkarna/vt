@@ -1,24 +1,28 @@
 /**
  * The CoSys storage box over SQLite (ADR-0010 §2, plan task 7.1).
  *
- * Two tables, both append only: `records` holds what was admitted, `quarantine` what was refused
- * with its reason. Triggers abort any UPDATE or DELETE on either (with `recursive_triggers` on, so an
- * INSERT OR REPLACE or an upsert is refused too), so the pen-only rule holds in the
- * database itself and not only in this class (ADR-37 §15). Every statement this box prepares passes
- * `penGuard` first, so a future edit that writes an overwrite fails before it reaches SQLite.
+ * Two tables, both append only: `records` holds what was appended, `quarantine` what a party set
+ * aside, with its reason and time. Triggers abort any UPDATE or DELETE on either (with
+ * `recursive_triggers` on, so an INSERT OR REPLACE or an upsert is refused too), so the pen-only rule
+ * holds in the database itself and not only in this code (ADR-37 §15). Every statement the box
+ * prepares passes `penGuard` first, so a later edit that writes an overwrite fails before it reaches
+ * SQLite.
  *
- * Records are kept as canonical JSON (sorted keys), the same text their ids are hashed from. Views
- * are folds over the log read back from the table; DataFusion reads the same tables when views grow
- * past what a fold in memory should carry.
+ * Records are kept as the JSON they were appended as, and read back in canonical order through a
+ * `PenLog`, which also decides whether a record under a held id is the same one; so the box reads
+ * exactly as the in-process box does (the storage suite in `test/boxes/storage.test.ts` checks this). DataFusion reads the same tables
+ * when views grow past what a fold in memory should carry.
+ *
+ * The box itself offers the storage operations and no others (K3 is fenced by their absence), so
+ * closing the database and the raw SQL the trigger tests need are on the handle, beside it.
  *
  * @module
  */
 
 import Database from 'better-sqlite3';
-import { PenLog, penGuard, read, type Rec, type View } from '@cosys/meta';
+import { PenError, PenLog, penGuard, type Rec } from '@cosys/meta';
 
-import { canonicalJson } from '../records';
-import type { Appended, Arrival, Quarantined, StorageBox } from './storage';
+import type { Quarantined, StorageBox } from './storage';
 
 const SCHEMA = `
 create table if not exists records (
@@ -27,11 +31,11 @@ create table if not exists records (
   stamp integer not null,
   rec text not null
 );
-create index if not exists records_stamp on records (stamp);
 create table if not exists quarantine (
   seq integer primary key autoincrement,
   rec text not null,
-  reason text not null
+  reason text not null,
+  at integer not null
 );
 create trigger if not exists records_no_update before update on records
   begin select raise(abort, 'pen only: records are never updated'); end;
@@ -50,78 +54,68 @@ function guarded(db: Database.Database, sql: string): Database.Statement {
   return db.prepare(sql);
 }
 
-export class SqliteStorageBox implements StorageBox {
-  private readonly db: Database.Database;
-  private readonly insert: Database.Statement;
-  private readonly byId: Database.Statement;
-  private readonly all: Database.Statement;
-  private readonly upTo: Database.Statement;
-  private readonly refuse: Database.Statement;
-  private readonly refused: Database.Statement;
+/** A SQLite storage box and what its owner needs beside it. */
+export interface SqliteStorage<B = unknown> {
+  readonly box: StorageBox<B>;
+  /** Closes the database. The box fails every call after. */
+  close(): void;
+  /** Runs SQL past `penGuard`, straight into the database: for the tests that the triggers hold. */
+  unguardedForTests(sql: string): void;
+}
 
-  /** `path` is a file, or `:memory:` for a box that lives as long as the process. */
-  constructor(
-    private readonly arrival: Arrival = () => null,
-    path = ':memory:',
-  ) {
-    this.db = new Database(path);
-    this.db.pragma('journal_mode = WAL');
-    // Without this, INSERT OR REPLACE removes the held row without firing the delete trigger.
-    this.db.pragma('recursive_triggers = on');
-    this.db.exec(SCHEMA);
-    this.insert = guarded(this.db, 'insert into records (id, stamp, rec) values (?, ?, ?)');
-    this.byId = guarded(this.db, 'select rec from records where id = ?');
-    this.all = guarded(this.db, 'select rec from records order by seq');
-    this.upTo = guarded(this.db, 'select rec from records where stamp <= ? order by seq');
-    this.refuse = guarded(this.db, 'insert into quarantine (rec, reason) values (?, ?)');
-    this.refused = guarded(this.db, 'select rec, reason from quarantine order by seq');
-  }
+/** Opens a SQLite storage box: `path` is a file, or `:memory:` for one that lives with the process. */
+export function openSqliteStorage<B = unknown>(
+  path = ':memory:',
+  clock: () => number = Date.now,
+): SqliteStorage<B> {
+  const db = new Database(path);
+  db.pragma('journal_mode = WAL');
+  // Without this, INSERT OR REPLACE removes the held row without firing the delete trigger.
+  db.pragma('recursive_triggers = on');
+  db.exec(SCHEMA);
+  const insert = guarded(db, 'insert into records (id, stamp, rec) values (?, ?, ?)');
+  const byId = guarded(db, 'select rec from records where id = ?');
+  const all = guarded(db, 'select rec from records');
+  const setAside = guarded(db, 'insert into quarantine (rec, reason, at) values (?, ?, ?)');
+  const aside = guarded(db, 'select rec, reason, at from quarantine order by seq');
 
-  append(r: Rec): Promise<Appended> {
-    try {
-      const reason = this.arrival(r);
-      if (reason !== null) {
-        this.refuse.run(canonicalJson(r), reason);
-        return Promise.resolve({ kind: 'quarantined', reason });
+  const held = (asOf?: number): PenLog<B> => {
+    const rows = all.all() as { rec: string }[];
+    const log = PenLog.of(rows.map((row) => JSON.parse(row.rec) as Rec<B>));
+    return asOf === undefined ? log : log.asOf(asOf);
+  };
+
+  const box: StorageBox<B> = {
+    append: async (record) => {
+      const was = byId.get(record.id) as { rec: string } | undefined;
+      if (was) {
+        // Held or refused by the same rule as the in-process box: `PenLog`'s.
+        try {
+          PenLog.of([JSON.parse(was.rec) as Rec<B>]).append(record);
+          return 'held';
+        } catch (e) {
+          if (e instanceof PenError) return { refused: 'id-held' };
+          throw e;
+        }
       }
-      const held = this.byId.get(r.id) as { rec: string } | undefined;
-      if (held) {
-        PenLog.of([JSON.parse(held.rec) as Rec]).append(r); // throws on a different record
-        return Promise.resolve({ kind: 'held' });
-      }
-      this.insert.run(r.id, r.stamp, canonicalJson(r));
-      return Promise.resolve({ kind: 'added' });
-    } catch (err) {
-      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
-    }
-  }
-
-  private rows(asOf?: number): Rec[] {
-    const got = (asOf === undefined ? this.all.all() : this.upTo.all(asOf)) as { rec: string }[];
-    return got.map((row) => JSON.parse(row.rec) as Rec);
-  }
-
-  log(asOf?: number): Promise<PenLog> {
-    return Promise.resolve(PenLog.of(this.rows(asOf)));
-  }
-
-  view<T>(v: View<T>, asOf?: number): Promise<T> {
-    return Promise.resolve(read(v, PenLog.of(this.rows(asOf))));
-  }
-
-  quarantined(): Promise<readonly Quarantined[]> {
-    const got = this.refused.all() as { rec: string; reason: string }[];
-    return Promise.resolve(
-      got.map((q) => ({ record: JSON.parse(q.rec) as Rec, reason: q.reason })),
-    );
-  }
-
-  /** Runs raw SQL against the box's database: for tests that check the triggers hold. */
-  unguardedForTests(sql: string): void {
-    this.db.exec(sql);
-  }
-
-  close(): void {
-    this.db.close();
-  }
+      insert.run(record.id, record.stamp, JSON.stringify(record));
+      return 'added';
+    },
+    log: async (asOf) => held(asOf).records(),
+    view: async (v, asOf) => v.of(held(asOf).records()),
+    quarantine: async (record, reason) => {
+      setAside.run(JSON.stringify(record), reason, clock());
+    },
+    quarantined: async () =>
+      (aside.all() as { rec: string; reason: string; at: number }[]).map((q): Quarantined<B> => ({
+        record: JSON.parse(q.rec) as Rec<B>,
+        reason: q.reason,
+        at: q.at,
+      })),
+  };
+  return {
+    box,
+    close: () => db.close(),
+    unguardedForTests: (sql) => db.exec(sql),
+  };
 }
