@@ -19,7 +19,7 @@ import { afterAll, describe, expect, test } from 'vitest';
 
 import { builtVerbs } from '../support/catalogue';
 import { Ids, lines, normaliseLine, type Outcome } from './normalise';
-import { makeScript, type Step } from './script';
+import { FIXED, makeScript, type Step } from './script';
 import { cosys, readTranscript, runScript, upstream, type Raw } from './sides';
 
 /**
@@ -36,6 +36,12 @@ export interface Transcript {
   readonly note: string;
   readonly runs: {
     readonly seed: number;
+    readonly script: readonly Step[];
+    readonly outcomes: readonly Outcome[];
+  }[];
+  /** The written-out scripts' runs, by name (`FIXED` in `script.ts`). */
+  readonly fixed?: {
+    readonly name: string;
     readonly script: readonly Step[];
     readonly outcomes: readonly Outcome[];
   }[];
@@ -57,7 +63,7 @@ function normaliseAll(raws: readonly Raw[]): Outcome[] {
 
 /** Compares after every call; throws with the seed and the shortest failing prefix. */
 function related(
-  seed: number,
+  seed: number | string,
   script: readonly Step[],
   u: readonly Outcome[],
   c: readonly Outcome[],
@@ -79,31 +85,55 @@ function related(
 
 const recorded = readTranscript<Transcript>(PATH);
 const fresh: Transcript['runs'] = [];
+const freshFixed: NonNullable<Transcript['fixed']> = [];
+
+/** Runs one script on both sides, or on vt against the recording, and relates them. */
+async function check(
+  name: number | string,
+  script: readonly Step[],
+  party: string,
+  run: { readonly script: readonly Step[]; readonly outcomes: readonly Outcome[] } | undefined,
+  keep: (outcomes: readonly Outcome[]) => void,
+): Promise<void> {
+  let want: readonly Outcome[];
+  if (LIVE) {
+    const root = process.env.VT_UPSTREAM;
+    if (!root)
+      throw new Error('VT_DIFF_LIVE needs VT_UPSTREAM, the path to a built upstream clone');
+    want = normaliseAll(await runScript(upstream(root), script, party));
+    keep(want);
+  } else {
+    if (!run)
+      throw new Error(`no recorded upstream run for ${name}: run npm run diff:record -w vt`);
+    expect(run.script, 'the recorded script no longer matches: record again').toEqual(script);
+    want = run.outcomes;
+  }
+  related(name, script, want, normaliseAll(await runScript(cosys, script, party)));
+}
 
 describe('differential: vt answers the read verbs as upstream vt does', () => {
   for (const seed of SEEDS) {
     test(`seed ${seed}`, { timeout: LIVE ? 900_000 : 120_000 }, async () => {
       const script = makeScript(seed, verbsInScripts());
-      const party = `cosys-diff-${seed}`;
-      let want: readonly Outcome[];
-      if (LIVE) {
-        const root = process.env.VT_UPSTREAM;
-        if (!root)
-          throw new Error('VT_DIFF_LIVE needs VT_UPSTREAM, the path to a built upstream clone');
-        want = normaliseAll(await runScript(upstream(root), script, party));
-        fresh.push({ seed, script, outcomes: want });
-      } else {
-        const run = recorded?.runs.find((r) => r.seed === seed);
-        if (!run)
-          throw new Error(
-            `no recorded upstream run for seed ${seed}: run npm run diff:record -w vt`,
-          );
-        expect(run.script, 'the recorded script no longer matches its seed: record again').toEqual(
-          script,
-        );
-        want = run.outcomes;
-      }
-      related(seed, script, want, normaliseAll(await runScript(cosys, script, party)));
+      await check(
+        seed,
+        script,
+        `cosys-diff-${seed}`,
+        recorded?.runs.find((r) => r.seed === seed),
+        (outcomes) => fresh.push({ seed, script, outcomes }),
+      );
+    });
+  }
+
+  for (const [name, script] of Object.entries(FIXED)) {
+    test(`script ${name}`, { timeout: LIVE ? 900_000 : 120_000 }, async () => {
+      await check(
+        name,
+        script,
+        `cosys-diff-${name}`,
+        recorded?.fixed?.find((r) => r.name === name),
+        (outcomes) => freshFixed.push({ name, script, outcomes }),
+      );
     });
   }
 
@@ -112,7 +142,7 @@ describe('differential: vt answers the read verbs as upstream vt does', () => {
     'the recorded scripts reach the answer of every built verb, not only its refusals',
     () => {
       const answered = new Set<string>();
-      for (const run of recorded?.runs ?? [])
+      for (const run of [...(recorded?.runs ?? []), ...(recorded?.fixed ?? [])])
         run.script.forEach((s, i) => {
           if (s.kind === 'call' && run.outcomes[i]?.exit === 0) answered.add(s.verb);
         });
@@ -122,10 +152,12 @@ describe('differential: vt answers the read verbs as upstream vt does', () => {
 
   afterAll(() => {
     if (!RECORD || fresh.length !== SEEDS.length) return;
+    if (freshFixed.length !== Object.keys(FIXED).length) return;
     const t: Transcript = {
       upstream: 'gotchoices/votetorrent feat/VoterConnectNetwork a8b3835',
       note: 'Upstream vt answers, normalised as in test/diff/normalise.ts. Recorded by npm run diff:record -w vt.',
       runs: fresh.sort((a, b) => a.seed - b.seed),
+      fixed: freshFixed.sort((a, b) => (a.name < b.name ? -1 : 1)),
     };
     writeFileSync(PATH, `${JSON.stringify(t, null, 1)}\n`);
   });

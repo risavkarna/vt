@@ -99,3 +99,22 @@ Under §4, two kinds of file in a peer's directory are local working state, neve
 never rewritten: the vault (`vault/token.check`, `vault/officer.key`, `vault/officer.pub`, each
 written once) and `recents.log`, an append-only list of the events that order the networks the peer
 knows. The recent list is a fold of those events, so nothing in it is updated in place.
+
+## Amendment, 2026-12-11: an election's registration policy (plan track 3)
+
+Upstream deletes and replaces the rows of an election's registration policy
+(`ElectionRegistrationField`, `ElectionDisclosurePolicy`, `ElectionAttestationPolicy`). Under
+decision 3 vt keeps each record: a removal is a `retraction` naming the record it removes, and the
+attestation requirement, one row per election upstream, is a record that `supersedes` the one
+before. A change of a question or an audience is upstream's own sequence, a retraction and then a
+new record, each signed, so the stored name takes the casing of the latest write and the signature
+count matches. The view keeps every record of the election that no retraction names, and a
+requirement that a later one superseded stays superseded when that later one is retracted, so
+removing the requirement returns to the default as upstream's delete does.
+
+A retraction is valid only of a policy record, by an officer holding `mel` for the election's
+authority at its stamp; a retraction of any other concept is refused until the engine that owns
+that concept says how it is retracted. Two retractions of one record are both valid: a view reads
+a set, so a second changes nothing, and refusing it would make validity depend on arrival order.
+Rejected: a `removed: true` field on a superseding record, which upstream's table mapping
+(`src/schema/upstream-tables.ts`) already names as `retraction`.

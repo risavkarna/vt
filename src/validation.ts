@@ -25,12 +25,14 @@ import {
   ADMIN_CANCELLATION,
   ADMIN_PROPOSAL,
   ANCHOR,
+  ATTESTATION_POLICY,
   AUTHORITY,
   BALLOT_PROPOSAL,
   CERTIFICATION,
   CERTIFICATION_PROPOSAL,
   COSIGN,
   DKG_COMMITMENT,
+  DISCLOSURE_POLICY,
   DKG_COMPLAINT,
   DKG_SHARE,
   ELECTION,
@@ -46,6 +48,7 @@ import {
   REGISTRATION_FIELD,
   REGISTRATION_REQUEST,
   RESULT_SEAL,
+  RETRACTION,
   ROLL_FINAL,
   SIGNING_SESSION,
   USER,
@@ -58,6 +61,15 @@ import { STATEMENT_MAX, type CosignBody, type ProposalBody } from './election/ce
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
 import { ballotEntity, ballotRefusal, type BallotProposalBody } from './election/ballots';
 import { electionIn, electionRefusal, type ElectionBody } from './election/election';
+import {
+  AUDIENCES,
+  RETRACTABLE,
+  attestationEntity,
+  disclosureEntity,
+  retractionEntity,
+  type AttestationBody,
+  type DisclosureBody,
+} from './election/policy';
 import {
   FIELD_NAME,
   REQUIREMENTS,
@@ -391,6 +403,34 @@ const promotion = (r: Rec, held: PenLog, b: Body): Verdict =>
         ),
       ),
   );
+/** Whether `r`'s author manages the elections of the authority whose proposal `of` names. */
+function manages(r: Rec, held: PenLog, of: Rec): Verdict {
+  const p = held.get(targets(of, 'of')[0] ?? '');
+  const authority = (p?.body as ElectionProposalBody | undefined)?.authority;
+  const m = authority === undefined ? null : managersOf(held, authority, r.stamp);
+  return m && m.officers.includes(r.author)
+    ? 'valid'
+    : { pending: `${r.author} is not held as a manager of ${String(authority)}'s elections` };
+}
+
+/**
+ * A record of an election proposal's registration policy: of that proposal, naming its election,
+ * by one of the officers who may write it. An officer's record may arrive after it, so that waits.
+ */
+const ofProposal = (r: Rec, held: PenLog, then: (p: Rec) => Verdict): Verdict =>
+  named(r, 'of', held, (p) => {
+    if (p.concept !== key(ELECTION_PROPOSAL)) return refused('it is of an election proposal');
+    const e = p.body as ElectionProposalBody;
+    return all(
+      () =>
+        ok(
+          (r.body as { election?: unknown }).election === e.election,
+          "it names its proposal's election",
+        ),
+      () => then(p),
+      () => manages(r, held, r),
+    );
+  });
 
 /** Whether `user` accepted an officer invitation of `authority` before `at` (law D1). */
 const acceptedBefore = (held: PenLog, authority: unknown, user: string, at: number): boolean =>
@@ -1137,23 +1177,9 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         () => ok(REQUIREMENTS.includes(b.requirement), 'it is required or optional'),
         () => ok(r.refs.length === 1, 'it names only its election'),
         () =>
-          named(r, 'of', held, (p) => {
-            if (p.concept !== key(ELECTION_PROPOSAL))
-              return refused('it is of an election proposal');
-            const e = p.body as ElectionProposalBody;
-            return all(
-              () => ok(b.election === e.election, "it names its proposal's election"),
-              () => ok(r.entity === fieldEntity(p.entity, b.fieldName), "a question's entity"),
-              () => {
-                const m = managersOf(held, e.authority, r.stamp);
-                return m && m.officers.includes(r.author)
-                  ? 'valid'
-                  : {
-                      pending: `${r.author} is not held as a manager of ${e.authority}'s elections`,
-                    };
-              },
-            );
-          }),
+          ofProposal(r, held, (p) =>
+            ok(r.entity === fieldEntity(p.entity, b.fieldName), "a question's entity"),
+          ),
       );
     }),
 
@@ -1198,6 +1224,76 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
             }),
         );
       },
+    ),
+
+  // To whom a selective answer may be disclosed (track 3, upstream's `ElectionDisclosurePolicy`).
+  // As upstream, it need not name a question the election asks: `registration-policy` reports one
+  // that does not.
+  [key(DISCLOSURE_POLICY)]: (r, held) =>
+    shaped(r, ['election', 'fieldName', 'audience'], () => {
+      const b = r.body as DisclosureBody;
+      return all(
+        () => ok(typeof b.fieldName === 'string' && FIELD_NAME.test(b.fieldName), 'its name'),
+        () => ok(AUDIENCES.includes(b.audience), 'its audience is district or everyone'),
+        () => ok(r.refs.length === 1, 'it names only its election'),
+        () =>
+          ofProposal(r, held, (p) =>
+            ok(r.entity === disclosureEntity(p.entity, b.fieldName), "a disclosure's entity"),
+          ),
+      );
+    }),
+
+  // Whether a device must attest to associate (track 3, upstream's `ElectionAttestationPolicy`):
+  // one per election, each superseding at most one before it of the same election.
+  [key(ATTESTATION_POLICY)]: (r, held) =>
+    shaped(r, ['election', 'attestationRequired'], () => {
+      const b = r.body as AttestationBody;
+      const before = targets(r, 'supersedes');
+      return all(
+        () => ok(typeof b.attestationRequired === 'boolean', 'it is required or not'),
+        () =>
+          ok(
+            before.length <= 1 && r.refs.length === 1 + before.length,
+            'it names its election and at most one requirement it supersedes',
+          ),
+        () =>
+          ofProposal(r, held, (p) =>
+            all(
+              () => ok(r.entity === attestationEntity(p.entity), "a requirement's entity"),
+              () => {
+                if (before.length === 0) return 'valid';
+                const t = held.get(before[0]!);
+                if (!t) return { pending: `${before[0]} is not held yet` };
+                return ok(
+                  t.concept === key(ATTESTATION_POLICY) && t.entity === r.entity,
+                  "it supersedes its election's requirement",
+                );
+              },
+            ),
+          ),
+      );
+    }),
+
+  // A record removed (ADR-0001 decision 3): it stays, and views leave it out. Only an election's
+  // registration policy is retracted so far, by an officer who may write that election's policy.
+  [key(RETRACTION)]: (r, held) =>
+    shaped(r, [], () =>
+      all(
+        () => ok(r.refs.length === 1, 'it names only what it retracts'),
+        () =>
+          named(r, 'retracts', held, (t) =>
+            all(
+              () => ok(RETRACTABLE.includes(t.concept), `no engine retracts ${t.concept} yet`),
+              () => ok(r.entity === retractionEntity(t), "a retraction's entity"),
+              () =>
+                ok(
+                  (t.body as { election?: unknown }).election !== undefined,
+                  'it retracts a policy of an election',
+                ),
+              () => ofProposal(t, held, () => manages(r, held, t)),
+            ),
+          ),
+      ),
     ),
 
   // An election proposal (plan 2.2): by an officer of its authority who holds `mel`, of the

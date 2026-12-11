@@ -53,14 +53,14 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `elections` | Read current, proposed and past elections | 2 elections | bisimilar |
 | officer | `revise-election` | Propose an election revision from a JSON `--revision-file` | 2 elections | todo |
 | officer | `withdraw-ballot` | Withdraw a ballot from confirmation | 2 elections | todo |
-| officer | `registration-policy` | Read the registration policy, its issues and the confirmation gate | 3 registration | todo |
-| officer | `set-registration-field` | Add or replace a registration field | 3 registration | todo |
-| officer | `remove-registration-field` | Remove a registration field | 3 registration | todo |
-| officer | `use-default-registration-fields` | Write the default questions as the election's own (refused when it has questions) | 3 registration | todo |
-| officer | `set-disclosure-policy` | Set a field's disclosure audience | 3 registration | todo |
-| officer | `remove-disclosure-policy` | Remove a field's disclosure policy | 3 registration | todo |
-| officer | `set-attestation-policy` | Set whether attestation is required | 3 registration | todo |
-| officer | `remove-attestation-policy` | Revert to the default attestation requirement | 3 registration | todo |
+| officer | `registration-policy` | Read the registration policy, its issues and the confirmation gate | 3 registration | bisimilar |
+| officer | `set-registration-field` | Add or replace a registration field | 3 registration | bisimilar |
+| officer | `remove-registration-field` | Remove a registration field | 3 registration | bisimilar |
+| officer | `use-default-registration-fields` | Write the default questions as the election's own (refused when it has questions) | 3 registration | bisimilar |
+| officer | `set-disclosure-policy` | Set a field's disclosure audience | 3 registration | bisimilar |
+| officer | `remove-disclosure-policy` | Remove a field's disclosure policy | 3 registration | bisimilar |
+| officer | `set-attestation-policy` | Set whether attestation is required | 3 registration | bisimilar |
+| officer | `remove-attestation-policy` | Revert to the default attestation requirement | 3 registration | bisimilar |
 | officer | `certifications` | Every authority's certification of an election, certified or waiting for co-signers | 6 results | todo |
 | officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | todo |
 | officer | `registrants` | List the registrant roster | 3 registration | todo |

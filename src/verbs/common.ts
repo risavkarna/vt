@@ -16,6 +16,7 @@ import type { Peer, Registry } from '../daemon/peer';
 import { ADMIN_CHANGE_VERBS } from './admin-change';
 import { ELECTION_VERBS } from './elections';
 import { OFFICER_VERBS } from './officer';
+import { REGISTRATION_POLICY_VERBS } from './registration-policy';
 
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 
@@ -64,7 +65,13 @@ export const COMMON: Registry = { readback, stop };
 
 /** What each role serves today. The ratchet keeps this equal to the built rows of `verbs.md`. */
 export const REGISTRIES: Readonly<Record<Role, Registry>> = {
-  officer: { ...COMMON, ...OFFICER_VERBS, ...ADMIN_CHANGE_VERBS, ...ELECTION_VERBS },
+  officer: {
+    ...COMMON,
+    ...OFFICER_VERBS,
+    ...ADMIN_CHANGE_VERBS,
+    ...ELECTION_VERBS,
+    ...REGISTRATION_POLICY_VERBS,
+  },
   keyholder: { ...COMMON },
   voter: { ...COMMON },
 };

@@ -147,6 +147,17 @@ signature tasks, elections and election.
 
 - [ ] **3.1 to 3.5** Registration requests, decisions as records (`p→a`, `p→r`), associations
       (`p→c→a`, `p→c→r`), registrant lifecycle, disclosure and attestation policies. *B4, C1, A5.*
+      *(2026-12-11, first slice: the officer daemon serves the eight registration policy verbs,
+      `registration-policy`, `set-registration-field`, `remove-registration-field`,
+      `use-default-registration-fields`, `set-disclosure-policy`, `remove-disclosure-policy`,
+      `set-attestation-policy` and `remove-attestation-policy` (`src/verbs/registration-policy.ts`
+      over `src/election/policy.ts`). Upstream's deletes are retractions and its one attestation row
+      a record that supersedes the one before; the view is a fold, the same for any delivery order
+      (seeded test). Validators for `disclosure_policy`, `attestation_policy` and `retraction` (of a
+      policy record, by a `mel` officer). The differential runner gains written-out scripts beside
+      the seeded ones, and the `registration-policy` script reaches every verb's answer; all eight
+      are `bisimilar`. Registrants, an input of the confirmation gate, are none until the registrant
+      engine writes them.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

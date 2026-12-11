@@ -35,6 +35,7 @@ import { createElection, type ElectionBody } from '../../src/election/election';
 import { SHARE_INFO, type CommitmentBody, type ShareBody } from '../../src/election/keys';
 import { decide, requestRegistration, signRoll } from '../../src/election/registration';
 import { submitBallot } from '../../src/election/ballots';
+import { addDisclosure, retract, setAttestation } from '../../src/election/policy';
 import { cliTimeline, defaultQuestions, proposeElection } from '../../src/election/setup';
 import { stamp } from '../../src/election/witness';
 import {
@@ -160,7 +161,15 @@ async function election(): Promise<Signed[]> {
     2,
   );
   await publish('o1', electionProposal);
-  for (const q of defaultQuestions('o1', electionProposal, 2)) await publish('o1', q);
+  const questions = defaultQuestions('o1', electionProposal, 2);
+  for (const q of questions) await publish('o1', q);
+  // Its registration policy, changed as the officer's verbs change it: a question retracted, a
+  // disclosure, and an attestation requirement superseded.
+  await publish('o1', retract('o1', questions[2] as Rec, 3));
+  await publish('o1', addDisclosure('o1', electionProposal, 'district', 'everyone', 3));
+  const attests = setAttestation('o1', electionProposal, false, undefined, 3);
+  await publish('o1', attests);
+  await publish('o1', setAttestation('o1', electionProposal, true, attests, 4));
   await publish(
     'o1',
     submitBallot(
