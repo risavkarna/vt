@@ -8,7 +8,7 @@
  * in-process door to the other, each on the same state.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -37,6 +37,7 @@ import {
   NO_ME8,
   NO_NET,
   PEERS,
+  SECRET_PREFIX,
   TOKEN,
   VERB_FLAGS,
   verbPool,
@@ -170,6 +171,13 @@ async function latestElection(twin: Twin): Promise<string> {
   return last ? String((last.body as { election: unknown }).election) : NO_ELECTION;
 }
 
+/** A file in a twin's own private `secrets` directory, made 0700 on first use. */
+function secretOf(twin: Twin, name: string): string {
+  const dir = join(scratch, `secrets-${twin}`, 'secrets');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return join(dir, name);
+}
+
 /** The primary authority of the network an officer twin opened last, as `authority-id` names it. */
 async function lastAuthority(twin: Twin): Promise<string> {
   const d = daemonOf('officer', twin);
@@ -219,7 +227,9 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                   ? ballot
                   : f === REVISION
                     ? revisionFile
-                    : f,
+                    : f.startsWith(SECRET_PREFIX)
+                      ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                      : f,
     ),
   ];
 };

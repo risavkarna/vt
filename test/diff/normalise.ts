@@ -5,18 +5,21 @@
  *   hashes, owner-set hashes) become `#1`, `#2`, ... in the order each side first shows them, so
  *   the same script must show them in the same order.
  * - An election's timeline keeps its events, each instant as its kind.
- * - A ballot's id, and the path of a private file a verb wrote (`needleFile`), keep only their kind.
+ * - A ballot's id, and the path of a private file a verb wrote (`needleFile`, `codeFile`,
+ *   `fingerprintFile`), keep only their kind.
  * - An election's id, also inside an engine's message, and the instants it derives from the clock (`votingStartsAt`, `closedAt`,
  *   `date`) keep only their kind.
  * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`,
  *   `proposeMs`, `submitMs`) and host measures
- *   (`rssMb`, `heapUsedMb`) keep only their kind.
+ *   (`rssMb`, `heapUsedMb`, and `chars`, the length of a join code in its own wire form, deviation
+ *   X8) keep only their kind.
  * - Wall-clock instants an answer names (`effectiveAt`, `cancelled`) become `@1`, `@2`, ... in the
  *   order each side first shows them, so an administration change compares by which change it
  *   names, not by when the run made it. A list of `officers` that are id prefixes is named as ids.
  * - `verbs` lists keep the built verbs only: a `todo` verb is compared once it is built.
- * - Deviation X8: `circuitAddrs` compares as "one or more" (upstream shows one address per relay
- *   transport, vt one).
+ * - Deviation X8: `circuitAddrs`, `controlConnections` and a join code's `members` compare as "one
+ *   or more" (upstream shows one address and one connection per relay transport, and a connection
+ *   to each peer it joined through; vt has one link, to its relay).
  * - A usage text is presentation: it compares as `<usage>`.
  *
  * @module
@@ -45,6 +48,7 @@ export class Ids {
   }
 }
 
+const PRIVATE_FILES = new Set(['needleFile', 'codeFile', 'fingerprintFile']);
 const EMPTY_OWNER_SET = 'e3b0c442:0';
 const TIMES = new Set([
   'ms',
@@ -55,7 +59,7 @@ const TIMES = new Set([
   'proposeMs',
   'submitMs',
 ]);
-const MEASURES = new Set(['rssMb', 'heapUsedMb']);
+const MEASURES = new Set(['rssMb', 'heapUsedMb', 'chars']);
 const ORDERED_INSTANTS = new Set(['effectiveAt', 'cancelled']);
 const ID8 = /^[0-9a-f]{8}$/;
 const IDS = new Set([
@@ -92,7 +96,7 @@ export function normaliseValue(
     else if (ORDERED_INSTANTS.has(k) && typeof x === 'string') out[k] = ids.instant(x);
     else if (k === 'officers' && Array.isArray(x) && x.every((y) => typeof y === 'string'))
       out[k] = x.map((y: string) => (ID8.test(y) ? ids.name(y) : y));
-    else if (k === 'needleFile' && typeof x === 'string') out[k] = '<private file>';
+    else if (PRIVATE_FILES.has(k) && typeof x === 'string') out[k] = '<private file>';
     else if (k === 'timeline' && typeof x === 'object' && x !== null && !Array.isArray(x))
       out[k] = Object.fromEntries(Object.keys(x).map((e) => [e, '<instant>']));
     else if (INSTANTS.has(k) && (typeof x === 'string' || typeof x === 'number'))
@@ -100,7 +104,11 @@ export function normaliseValue(
     else if (k === 'ownerSetTag' && typeof x === 'string' && x !== EMPTY_OWNER_SET) {
       const [hash, count] = x.split(':');
       out[k] = `${ids.name(hash ?? '')}:${count ?? ''}`;
-    } else if (k === 'circuitAddrs' && typeof x === 'number') out[k] = x >= 1 ? '1+' : 0;
+    } else if (
+      (k === 'circuitAddrs' || k === 'members' || k === 'controlConnections') &&
+      typeof x === 'number'
+    )
+      out[k] = x >= 1 ? '1+' : 0;
     else out[k] = normaliseValue(x, ids, built);
   }
   if (typeof o['role'] === 'string' && Array.isArray(o['verbs'])) {

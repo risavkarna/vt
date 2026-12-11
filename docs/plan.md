@@ -167,6 +167,13 @@ signature tasks, elections and election.
       in write-once files (`src/intake-keys.ts`). Validators for both. All four are `bisimilar`
       (script `intake`). Open: a `vrg` threshold above 1 (co-signed URL), and a stranded key's
       renewal, both after administration and key changes.)*
+      *(Same day, third slice: officer `mint` and voter `join` (`src/verbs/join.ts`). A voter's code
+      carries the network's founding anchor and a pass the officer's peer holds (`src/cadre.ts`,
+      `src/governance/join-code.ts`); the voter's peer sends a request signed with the pass over the
+      courier, and stores the network the officer's peer sends back only if its founding records
+      hash to the code's digest. Both are `bisimilar` (script `join`), under deviation X8 and
+      ADR-0010's amendment on joining. Open: records written after a join reach the voter once
+      replication between daemons is built.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

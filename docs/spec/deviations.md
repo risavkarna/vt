@@ -14,7 +14,7 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback` | mapping per verb, written below when each verb is built; `readback` is written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join` | mapping per verb, written below when each verb is built; `readback`, `mint` and `join` are written, the others are `open` |
 | X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
@@ -32,7 +32,27 @@ here, and on the bridge (ADR-0010) the real libp2p node, as U's are:
 | `peerId8`, `recent0` | the last 8 characters of the peer id, the first 8 of the latest network hash | ids, by first appearance (ADR-0009) |
 | `circuitReady`, `circuitViaRelay` | the link to the relay named in `relay.env` is up, with no direct address | equal |
 | `circuitAddrs` | addresses at which other peers reach this one through the relay | one or more on both sides: U shows one per relay transport (two on the loopback relay), C shows one |
-| `nonCircuitAddrs`, `controlConnections` | direct addresses (always 0), connections to the relay | equal |
+| `nonCircuitAddrs` | direct addresses (always 0) | equal |
+| `controlConnections` | open connections to the relay: C keeps one link, where U holds one per relay transport and, after a `join`, one to the member it joined through | one or more on both sides (since 2026-12-11, `join`) |
 | `ownerSetTag` | the first 8 hex of SHA-256 over the sorted owner keys, one per line, then `:` and their count; `null` on a voter | equal when the set is empty (`e3b0c442:0`); otherwise the hash as an id and the count equal |
 | `ownerTrust` | `ok` while every owner key is one the peer pinned; `null` on a voter | equal; other classes come with `owners` |
 | `rssMb`, `heapUsedMb`, `uptimeMs` | the same as U's | host measures and bookkeeping time: kind only (ADR-0009) |
+
+**`mint` and voter `join`** (written 2026-12-11, track 3). U's join code is a cadre invitation plus
+the network's founding anchor. C's code (`src/governance/join-code.ts`) carries the same parts in its
+own wire form, `cosysjoin2.`: the anchor (the network, its founding officer's key, and the digest of
+the six founding records), a one-key pass the officer's peer minted and holds (`src/cadre.ts`), and
+the addresses that reach that peer through its relay. As U's mint asks no token, the pass is the
+peer's own local state, as a cadre invitation is, and no record is signed for it. A voter joins by
+sending the officer's peer a request signed with the pass; that peer admits it while the pass runs
+and has uses left (U's 1000 uses and 30 days), and sends the network's shared records, which the
+voter takes through a door only if the founding ones hash to the code's digest. Arguments, the order
+of checks, refusal codes and the 0600 files in a 0700 `secrets` directory are U's.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `mint`: `v`, `memberAddrsCircuitOnly`, `expiresAtPresent`, `fingerprintEqual`, `networkName8` | the same as U's; C's code is version 2 after the U code it stands for | equal |
+| `mint`: `codeFile`, `fingerprintFile` | the files written | kind only |
+| `mint`: `chars` | the length of the code in C's wire form | kind only |
+| `mint`: `members` | addresses of the officer's peer in the code | one or more on both sides |
+| `join`: every field | the same as U's (`outcome` `joined` or `already-joined`, `admittedVia` `redeemed` or `already-member`, four steps or three) | equal; `ms` kind only |

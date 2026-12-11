@@ -46,6 +46,8 @@ import {
 } from '../ctl/protocol';
 import { serveCtl } from '../ctl/server';
 import { REGISTRIES } from '../verbs/common';
+import { Cadre } from '../cadre';
+import { sharedRegistry } from '../concepts';
 import { CONCEPTS_FOR, arrivalDoor } from './arrival';
 import { handle, type Peer, type Registry } from './peer';
 import type { StartOptions } from './start-args';
@@ -144,7 +146,11 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     return fail('store');
   }
   const storage = store.box;
-  const onArrival: Arrival = arrivalDoor(storage, CONCEPTS_FOR[role]());
+  const cadre = new Cadre(join(peerDir, 'cadre'), storage, sharedRegistry);
+  const door: Arrival = arrivalDoor(storage, CONCEPTS_FOR[role]());
+  const onArrival: Arrival = async (r) => {
+    if (!(await cadre.take(r))) await door(r);
+  };
   /** A boot that fails after the store is open closes it and gives the lock back. */
   const release = (): void => {
     drafts.close();
@@ -177,6 +183,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     }
   }
   const relayReadyMs = Date.now() - relayBegan;
+  cadre.courier = courier;
 
   let resolveStopped: (reason: string) => void = () => {};
   const stopped = new Promise<string>((r) => (resolveStopped = r));
@@ -220,6 +227,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     storage,
     drafts: drafts.box,
     courier,
+    cadre,
     concepts: CONCEPTS_FOR[role](),
     relays,
     secretsDir: join(peerDir, 'secrets'),
