@@ -22,8 +22,8 @@ import {
   AUTHORITY,
   BALLOT,
   SECRET_PREFIX,
-  REGISTRANT_PREFIX,
-  writeRegistrant,
+  PRIVATE_FILE_PREFIX,
+  writePrivateFile,
   REQUEST,
   NO_REQUEST,
   ELECTION,
@@ -181,9 +181,9 @@ class Made {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     return join(dir, name);
   }
-  /** A registrant file of `REGISTRANTS`, written 0600 into the `secrets` directory. */
-  registrant(name: string): string {
-    return writeRegistrant(this.secret(`registrant-${name}.json`), name);
+  /** A file of `PRIVATE_FILES`, written 0600 into the `secrets` directory. */
+  privateFile(name: string): string {
+    return writePrivateFile(this.secret(name), name);
   }
   resolve(label: Label, flags: readonly string[]): string[] {
     return flags.map((f) =>
@@ -205,8 +205,8 @@ class Made {
                       ? (this.requests.get(label) ?? NO_REQUEST)
                       : f.startsWith(SECRET_PREFIX)
                         ? this.secret(f.slice(SECRET_PREFIX.length))
-                        : f.startsWith(REGISTRANT_PREFIX)
-                          ? this.registrant(f.slice(REGISTRANT_PREFIX.length))
+                        : f.startsWith(PRIVATE_FILE_PREFIX)
+                          ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
                           : f,
     );
   }

@@ -29,7 +29,14 @@ import {
   sharedRegistry,
 } from '../../src/concepts';
 import { Door } from '../../src/door';
-import { associationRequest, registrationRequest } from '../../src/election/ceremony';
+import {
+  answer,
+  associationRequest,
+  challenge,
+  decideAssociation,
+  decideRequest,
+  registrationRequest,
+} from '../../src/election/ceremony';
 import { cosignCertification, proposeCertification } from '../../src/election/certify';
 import { anchor, signResult } from '../../src/election/count';
 import { createElection, type ElectionBody } from '../../src/election/election';
@@ -236,9 +243,26 @@ async function election(): Promise<Signed[]> {
     3,
   );
   await publish(CEREMONY_VOTER, ceremonyRequest);
+  const device = associationRequest(
+    ceremonyRequest,
+    '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+    CEREMONY_KEY,
+    3,
+  );
+  await publish(CEREMONY_VOTER, device);
+  // The officer approves, challenges the device, the device answers, and the officer refuses it.
   await publish(
-    CEREMONY_VOTER,
-    associationRequest(ceremonyRequest, '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', CEREMONY_KEY, 3),
+    'o1',
+    decideRequest('o1', ceremonyRequest, { outcome: 'a', checklist: ['id'], reasonDigest: '' }, 3),
+  );
+  const step = decideAssociation('o1', device, { status: 'c', refusal: '' }, 3);
+  await publish('o1', step);
+  const posed = challenge('o1', step, '9a'.repeat(32), 3);
+  await publish('o1', posed);
+  await publish(CEREMONY_VOTER, answer(CEREMONY_VOTER, posed, 3));
+  await publish(
+    'o1',
+    decideAssociation('o1', device, { status: 'r', refusal: 'token-attestation-refused' }, 4),
   );
   const e = createElection('o1', 1, E);
   const id = e.id;

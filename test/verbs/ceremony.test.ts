@@ -68,7 +68,7 @@ const privately = (path: string, text: string): string => {
   return path;
 };
 
-test('a voter registers through the officer, sealed, and the officer takes it in', async () => {
+test('a voter registers through the officer, sealed, and the officer decides it', async () => {
   const root = mkdtempSync(join(tmpdir(), 'vt-ceremony-'));
   const secrets = join(root, 'secrets');
   mkdirSync(secrets, { mode: 0o700 });
@@ -175,6 +175,112 @@ test('a voter registers through the officer, sealed, and the officer takes it in
       public: { firstName: 'Asha', lastName: 'Rai' },
       privateDetails: expect.arrayContaining([{ name: 'email', value: 'asha@example.org' }]),
     });
+
+    // The officer approves; its next sync challenges the device, and refuses its token attestation.
+    expect(
+      await code(officer, 'approve', {
+        ...at,
+        request: reg.registrantId,
+        checklist: 'id,none',
+        tokenFile: token,
+      }),
+    ).toBe('checklist-incomplete');
+    expect(
+      await code(officer, 'approve', { ...at, request: reg.registrantId, checklist: 'id' }),
+    ).toBe('token-absent');
+    const approved = await result(officer, 'approve', {
+      ...at,
+      request: reg.registrantId,
+      checklist: 'roll,id',
+      tokenFile: token,
+    });
+    expect(approved).toMatchObject({ requestId: reg.registrantId, published: 'published' });
+    expect(
+      await code(officer, 'approve', {
+        ...at,
+        request: reg.registrantId,
+        checklist: 'id',
+        tokenFile: token,
+      }),
+    ).toBe('blocked');
+    expect(await result(voter, 'read-decision', { network })).toMatchObject({
+      registrationDecision: 'a',
+      associationDecision: 'none',
+      status: 'pending',
+    });
+    expect(
+      await code(voter, 'answer-challenge', { network, tokenFile: voterToken, waitMs: '1000' }),
+    ).toBe('wait-timeout');
+    expect(await result(officer, 'peer-sync', at)).toMatchObject({
+      challenges: 0,
+      signingRefused: 1,
+    });
+    expect(await result(officer, 'peer-sync', { ...at, tokenFile: token })).toMatchObject({
+      challenges: 1,
+      signingRefused: 0,
+    });
+    expect(await result(voter, 'read-decision', { network, waitFor: 'challenge' })).toMatchObject({
+      associationDecision: 'c',
+    });
+    expect(
+      await result(voter, 'answer-challenge', { network, tokenFile: voterToken }),
+    ).toMatchObject({ outcome: 'answered', challengeStatus: 'c', steps: 10 });
+    expect(await code(voter, 'answer-challenge', { network, tokenFile: voterToken })).toBe(
+      'no-attempt',
+    );
+    expect(await result(officer, 'peer-sync', { ...at, tokenFile: token })).toMatchObject({
+      imported: 1,
+      attestation: { token: { accepted: 0, refused: 1 } },
+      refusals: ['token-attestation-refused'],
+    });
+    expect(await result(officer, 'association-requests', at)).toMatchObject({
+      requests: [{ status: 'r' }],
+    });
+    expect(await result(voter, 'read-decision', { network })).toMatchObject({
+      registrationDecision: 'a',
+      associationDecision: 'r',
+      status: 'pending',
+    });
+
+    // A second attempt, refused: the reason stays with the officer, only its digest is shared.
+    const again = await result(voter, 'register', {
+      network,
+      registrantFile: full,
+      tokenFile: voterToken,
+    });
+    expect(again.registrantId).not.toBe(reg.registrantId);
+    await result(officer, 'peer-sync', at);
+    const reason = privately(join(secrets, 'reason.txt'), 'Asha Rai is already on the roll');
+    expect(
+      await code(officer, 'refuse', {
+        ...at,
+        request: again.registrantId,
+        checklist: 'none',
+        tokenFile: token,
+      }),
+    ).toBe('reason-required');
+    expect(
+      await result(officer, 'refuse', {
+        ...at,
+        request: again.registrantId,
+        checklist: 'none',
+        reasonFile: reason,
+        tokenFile: token,
+      }),
+    ).toMatchObject({ published: 'published', taskClose: 'closed' });
+    expect(JSON.stringify(await officer.peer.storage.log())).not.toContain('already on the roll');
+    // Upstream flags a request when another of the same voter's was refused.
+    const rows = (await result(officer, 'registrations', at)).rows as Answer[];
+    expect(rows.map((r) => [r.status, r.hasPriorRejections])).toEqual([
+      ['a', true],
+      ['r', false],
+    ]);
+    expect(
+      await code(voter, 'answer-challenge', { network, tokenFile: voterToken, waitMs: '1000' }),
+    ).toBe('registration-closed');
+    expect(await code(voter, 'stage-association', { network, tokenFile: voterToken })).toBe(
+      'no-attempt',
+    );
   } finally {
     await voter.stop('test');
     await officer.stop('test');

@@ -188,7 +188,15 @@ signature tasks, elections and election.
       the mailbox of the officer it joined through; the officer's `peer-sync` takes them through the
       arrival door. Validators for the ceremony's `registration_request` and for
       `association_request`. All six are `bisimilar` (script `ceremony`), under deviation X8 and
-      ADR-0010's amendment on the ceremony. Next: approve, refuse, the challenge and its answer.)*
+      ADR-0010's amendment on the ceremony.)*
+      *(Same day, sixth slice: the ceremony's second half, officer `approve` and `refuse`, the
+      challenge `peer-sync` issues once a registration is approved and its verdict on the answer,
+      and voter `answer-challenge`. Decisions, the challenge and the verdict are signed records
+      deposited back to the voter's mailbox; a refusal's reason stays with the officer, its digest
+      in the decision. Validators for the ceremony's `registration_decision`,
+      `association_decision`, `attestation_challenge` and `attestation_answer`. All three are
+      `bisimilar` (script `decisions`). Open: the registrant records an approval publishes, and
+      accepting a token attestation in test posture, with associations.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

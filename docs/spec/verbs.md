@@ -101,8 +101,8 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | todo |
 | officer | `association-requests` | List the authority's association requests | 3 registration | bisimilar |
 | officer | `enable-intake` | Enable encrypted registration intake | 3 registration | bisimilar |
-| officer | `approve` | Approve a registration | 3 registration | todo |
-| officer | `refuse` | Refuse a registration (negative control) | 3 registration | todo |
+| officer | `approve` | Approve a registration | 3 registration | bisimilar |
+| officer | `refuse` | Refuse a registration (negative control) | 3 registration | bisimilar |
 | officer | `peer-sync` | Sync peer registrations | 3 registration | bisimilar |
 | officer | `release-window` | Open the release window | 6 results | todo |
 | officer | `tally` | Tally the votes | 6 results | todo |
@@ -128,7 +128,7 @@ daemon serves it, and the runner compares it from the first build.
 | voter | `join` | Join with the code | 3 registration | bisimilar |
 | voter | `register` | Register the device | 3 registration | bisimilar |
 | voter | `stage-association` | Stage the association request | 3 registration | bisimilar |
-| voter | `answer-challenge` | Answer the registration challenge | 3 registration | todo |
+| voter | `answer-challenge` | Answer the registration challenge | 3 registration | bisimilar |
 | voter | `read-decision` | Read the registration decision | 3 registration | bisimilar |
 | voter | `cast` | Build and sign the vote | 5 vote | todo |
 | voter | `send` | Pool and send the vote | 5 vote | todo |

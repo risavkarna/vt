@@ -14,7 +14,7 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `registrations`, `association-requests`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
 | X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
@@ -77,3 +77,22 @@ Arguments, the order of checks, refusal codes and the 0600 registrant file are U
 | `peer-sync`: `imported`, `pending`, `errors` | records the mailbox held that this sync newly holds, that wait for what they name, and that the door refused | equal |
 | `registrations`: `payloadAccess` | `opened` when this officer's intake key opens the envelope, `not-a-recipient` when it holds no such key, `unreadable` when it does not open | equal |
 | every other field | the same as U's | equal; `ms` and `detailMs` kind only |
+
+The decisions travel back the same way (written 2026-12-11, the ceremony's second half). U's
+officer publishes each decision and challenge on the strand, where the voter's peer polls them;
+C's officer signs each as a record (`registration_decision`, `association_decision`,
+`attestation_challenge`) and deposits it in the mailbox of the party the voter joined from, and
+the voter's `read-decision` and `answer-challenge` take their mailbox through the door before they
+read. A refusal's reason stays in the officer's file; the decision carries its SHA-256 only, as U
+keeps the reason off argv and out of replies. In production posture both refuse a token
+attestation at the next sync (`token-attestation-refused`).
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `approve`: `readMs`, `decideMs`, `publishMs` | finding the request, signing the decision, depositing the notice | kind only |
+| `read-decision`: `status` | `pending` once any officer notice on this voter's requests has arrived, `notRegistered` before. U's voter reads the officer's import on the strand, so between an officer's sync and its first decision U shows `pending` where C shows `notRegistered`; the scripts read `status` outside that window | equal |
+| `registrations`: `hasPriorRejections` | another request of the same voter was refused | equal |
+
+*Open.* `approve` writes the decision; the registrant records it publishes upstream
+(`Registrant`, its tiers) come with `registrants`. Accepting a token attestation (a test posture
+daemon) comes with associations.

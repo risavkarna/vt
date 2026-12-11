@@ -93,6 +93,20 @@ export class Cadre {
     }
   }
 
+  /** The party a member of a network was admitted from, as this officer's peer wrote it. */
+  memberParty(networkHash: string, user: string): string | null {
+    if (!/^[0-9a-f]{32}$/.test(user)) return null;
+    try {
+      const x: unknown = JSON.parse(
+        readFileSync(join(this.dir, 'members', networkHash, `${user}.json`), 'utf8'),
+      );
+      const party = (x as { party?: unknown }).party;
+      return typeof party === 'string' ? party : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** The officer parties a voter was admitted to a network through, first join first. */
   joinedThrough(networkHash: string): string[] {
     try {

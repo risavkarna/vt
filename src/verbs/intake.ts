@@ -116,14 +116,14 @@ export function intakeSecret(peer: Peer, a: Answer): Uint8Array {
   }
 }
 
-/** Signs, validates and writes records as one change: all or none. */
-async function write(
+/** Signs, validates and writes records as one change: all or none. Returns them signed. */
+export async function write(
   peer: Peer,
   all: PenLog,
   me: string,
   secret: Uint8Array,
   records: readonly Rec[],
-): Promise<void> {
+): Promise<readonly Rec[]> {
   const signer = new Signer(me, 'person', secret);
   const signed = records.map((r) => signer.sign(r));
   let log = all;
@@ -133,6 +133,7 @@ async function write(
     log = log.append(r);
   }
   for (const r of signed) await peer.storage.append(r);
+  return signed;
 }
 
 const ms = (began: number): number => Math.round(performance.now() - began);

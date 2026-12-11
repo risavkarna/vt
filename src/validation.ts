@@ -48,7 +48,10 @@ import {
   REGISTRATION_DECISION,
   REGISTRATION_FIELD,
   REGISTRATION_REQUEST,
+  ASSOCIATION_DECISION,
   ASSOCIATION_REQUEST,
+  ATTESTATION_ANSWER,
+  ATTESTATION_CHALLENGE,
   RESULT_SEAL,
   RETRACTION,
   ROLL_FINAL,
@@ -102,11 +105,20 @@ import {
 } from './election/keys';
 import type { DecisionBody, RequestBody, RollBody } from './election/registration';
 import {
+  CHECKLIST_ITEMS,
   UUID,
+  answerEntity,
   associationEntity,
+  challengeEntity,
+  checklistGateMet,
+  decisionEntity,
   requestEntity,
+  type AnswerBody,
+  type AssociationDecisionBody,
   type AssociationRequestBody,
+  type CeremonyDecisionBody,
   type CeremonyRequestBody,
+  type ChallengeBody,
   type Envelope,
 } from './election/ceremony';
 import type { StampBody } from './election/witness';
@@ -1069,6 +1081,49 @@ const ceremonyRequest = (r: Rec, held: PenLog): Verdict => {
   );
 };
 
+const ATTESTATION_REFUSALS = ['token-attestation-refused', 'platform-attestation-refused'];
+
+/** Whether a record's author is a `vrg` officer of the authority whose election a request is for. */
+const byVrg = (r: Rec, req: Rec, held: PenLog): Verdict =>
+  named(req, 'of', held, (p) => {
+    const authority = (p.body as ElectionProposalBody).authority;
+    const m = managersOf(held, authority, r.stamp, 'vrg');
+    if (!m || !m.officers.includes(r.author))
+      return { pending: `${r.author} is not held as a vrg officer of ${authority}` };
+    return 'valid';
+  });
+
+/** An officer's decision on a ceremony request: a confirmed checklist, a reason only to refuse. */
+const ceremonyDecision = (r: Rec, held: PenLog): Verdict => {
+  const b = r.body as CeremonyDecisionBody;
+  const items = Array.isArray(b.checklist) ? b.checklist : [];
+  return all(
+    () => ok(b.outcome === 'a' || b.outcome === 'r', 'its outcome is a or r'),
+    () =>
+      ok(
+        Array.isArray(b.checklist) &&
+          json(items) === json(CHECKLIST_ITEMS.filter((i) => items.includes(i))) &&
+          checklistGateMet(items),
+        'its checklist is canonical and met',
+      ),
+    () =>
+      ok(
+        b.outcome === 'r' ? HASH.test(String(b.reasonDigest)) : b.reasonDigest === '',
+        'a refusal names its reason by digest, an approval none',
+      ),
+    () => ok(r.refs.length === 1, 'a decision names only its request'),
+    () =>
+      named(r, 'decides', held, (req) => {
+        if (req.concept !== key(REGISTRATION_REQUEST) || !fields(req.body, CEREMONY_REQUEST_FIELDS))
+          return refused("it decides a ceremony's registration request");
+        return all(
+          () => ok(r.entity === decisionEntity(req.entity), "a decision's entity"),
+          () => byVrg(r, req, held),
+        );
+      }),
+  );
+};
+
 const VALIDATORS: Readonly<Record<string, Validator>> = {
   ...GOVERNANCE,
   [key(ELECTION)]: (r) =>
@@ -1132,22 +1187,100 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
       );
     }),
 
+  // A decision on the ceremony's request (track 3), or on the in-process core's, by its request.
   [key(REGISTRATION_DECISION)]: (r, held) =>
-    shaped(r, ['outcome'], () =>
-      named(r, 'decides', held, (req) => {
-        if (req.concept !== key(REGISTRATION_REQUEST))
-          return refused('only a registration request can be decided');
-        const b = r.body as DecisionBody;
-        return election(held, (req.body as RequestBody).election, (e) =>
-          all(
-            () => officer(e, r),
-            () => ok(r.entity === req.entity, 'a decision has the entity of its request'),
-            () => ok(b.outcome === 'a' || b.outcome === 'r', 'its outcome is a or r'),
-            () => ok(r.refs.length === 1, 'a decision names only its request'),
+    fields(r.body, ['outcome', 'checklist', 'reasonDigest'])
+      ? ceremonyDecision(r, held)
+      : shaped(r, ['outcome'], () =>
+          named(r, 'decides', held, (req) => {
+            if (
+              req.concept !== key(REGISTRATION_REQUEST) ||
+              fields(req.body, CEREMONY_REQUEST_FIELDS)
+            )
+              return refused("only the core's registration request is decided by outcome alone");
+            const b = r.body as DecisionBody;
+            return election(held, (req.body as RequestBody).election, (e) =>
+              all(
+                () => officer(e, r),
+                () => ok(r.entity === req.entity, 'a decision has the entity of its request'),
+                () => ok(b.outcome === 'a' || b.outcome === 'r', 'its outcome is a or r'),
+                () => ok(r.refs.length === 1, 'a decision names only its request'),
+              ),
+            );
+          }),
+        ),
+
+  // An officer's step on an association request (track 3): a challenge, or a decision.
+  [key(ASSOCIATION_DECISION)]: (r, held) =>
+    shaped(r, ['status', 'refusal'], () => {
+      const b = r.body as AssociationDecisionBody;
+      return all(
+        () => ok(['c', 'a', 'r'].includes(b.status), 'its status is c, a or r'),
+        () =>
+          ok(
+            b.status === 'r' ? ATTESTATION_REFUSALS.includes(String(b.refusal)) : b.refusal === '',
+            'a refusal says why, and nothing else does',
           ),
-        );
-      }),
+        () => ok(r.refs.length === 1, 'it names only its association request'),
+        () =>
+          named(r, 'decides', held, (q) => {
+            if (q.concept !== key(ASSOCIATION_REQUEST))
+              return refused('it decides an association request');
+            return all(
+              () => ok(r.entity === decisionEntity(q.entity), "a step's entity"),
+              () => named(q, 'of', held, (req) => byVrg(r, req, held)),
+            );
+          }),
+      );
+    }),
+
+  // The challenge of a `c` step, by the officer who took it.
+  [key(ATTESTATION_CHALLENGE)]: (r, held) =>
+    shaped(r, ['nonce'], () =>
+      all(
+        () =>
+          ok(HASH.test(String((r.body as ChallengeBody).nonce)), 'its nonce is 32 bytes of hex'),
+        () => ok(r.refs.length === 1, 'it names only its step'),
+        () =>
+          named(r, 'of', held, (step) =>
+            all(
+              () =>
+                ok(
+                  step.concept === key(ASSOCIATION_DECISION) &&
+                    (step.body as AssociationDecisionBody).status === 'c',
+                  'it is of a challenge step',
+                ),
+              () => ok(step.author === r.author, 'the officer who took the step'),
+              () => ok(r.entity === challengeEntity(step.entity), "a challenge's entity"),
+            ),
+          ),
+      ),
     ),
+
+  // A device's answer to its challenge, by the voter whose association request it is.
+  [key(ATTESTATION_ANSWER)]: (r, held) =>
+    shaped(r, ['kind', 'nonce'], () => {
+      const b = r.body as AnswerBody;
+      return all(
+        () => ok(b.kind === 'token', 'its kind is token'),
+        () => ok(r.refs.length === 1, 'it names only its challenge'),
+        () =>
+          named(r, 'answers', held, (c) => {
+            if (c.concept !== key(ATTESTATION_CHALLENGE)) return refused('it answers a challenge');
+            return all(
+              () =>
+                ok(b.nonce === (c.body as ChallengeBody).nonce, "it signs the challenge's nonce"),
+              () => ok(r.entity === answerEntity(c.entity), "an answer's entity"),
+              () =>
+                named(c, 'of', held, (step) =>
+                  named(step, 'decides', held, (q) =>
+                    ok(q.author === r.author, 'the voter whose association request it is'),
+                  ),
+                ),
+            );
+          }),
+      );
+    }),
 
   [key(ROLL_FINAL)]: (r, held) =>
     shaped(r, ['election', 'voters'], () => {

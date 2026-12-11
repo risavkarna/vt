@@ -29,7 +29,15 @@ import {
 } from '@cosys/crypto';
 import type { Rec } from '@cosys/meta';
 
-import { ASSOCIATION_REQUEST, REGISTRATION_REQUEST, key } from '../concepts';
+import {
+  ASSOCIATION_DECISION,
+  ASSOCIATION_REQUEST,
+  ATTESTATION_ANSWER,
+  ATTESTATION_CHALLENGE,
+  REGISTRATION_DECISION,
+  REGISTRATION_REQUEST,
+  key,
+} from '../concepts';
 import { record } from '../records';
 import type { ElectionProposalBody } from './setup';
 
@@ -156,3 +164,102 @@ export const associationRequest = (
 export const isCeremonyRequest = (r: Rec): r is Rec<CeremonyRequestBody> =>
   r.concept === key(REGISTRATION_REQUEST) &&
   typeof (r.body as { registrant?: unknown } | null)?.registrant === 'string';
+
+/** The checklist items an officer confirms, in upstream's canonical order (D-07). */
+export const CHECKLIST_ITEMS = ['id', 'roll', 'eligibility', 'none'] as const;
+export type ChecklistItem = (typeof CHECKLIST_ITEMS)[number];
+
+/** Upstream's `isChecklistGateMet`: something checked, and not `none` beside a real check. */
+export const checklistGateMet = (items: readonly ChecklistItem[]): boolean =>
+  items.length > 0 && !(items.includes('none') && items.some((i) => i !== 'none'));
+
+/** An officer's decision on a ceremony request: the checklist it confirmed, and a refusal's reason
+ * by its digest only (the reason may name the person; it stays with the officer). */
+export interface CeremonyDecisionBody {
+  readonly outcome: 'a' | 'r';
+  readonly checklist: readonly ChecklistItem[];
+  /** Empty for an approval: a signed body holds no null. */
+  readonly reasonDigest: string;
+}
+
+/** An officer's step on an association request: challenge it, or decide it, with why if refused. */
+export interface AssociationDecisionBody {
+  readonly status: 'c' | 'a' | 'r';
+  /** Empty unless refused. */
+  readonly refusal: string;
+}
+
+/** The one-time value a device's attestation must sign. */
+export interface ChallengeBody {
+  readonly nonce: string;
+}
+
+/** A device's answer: the attestation kind, and the challenge's nonce it signs. */
+export interface AnswerBody {
+  readonly kind: 'token';
+  readonly nonce: string;
+}
+
+export const decisionEntity = (requestEntity: string): string => `${requestEntity}/decision`;
+export const challengeEntity = (associationEntity: string): string =>
+  `${associationEntity}/challenge`;
+export const answerEntity = (challengeEntity: string): string => `${challengeEntity}/answer`;
+
+/** An officer decides a voter's registration request. */
+export const decideRequest = (
+  officer: string,
+  request: Rec<CeremonyRequestBody>,
+  body: CeremonyDecisionBody,
+  at: number,
+): Rec<CeremonyDecisionBody> =>
+  record({
+    concept: key(REGISTRATION_DECISION),
+    author: officer,
+    stamp: at,
+    entity: decisionEntity(request.entity),
+    refs: [{ role: 'decides', target: request.id }],
+    body,
+  });
+
+/** An officer's step on a device's association request. */
+export const decideAssociation = (
+  officer: string,
+  association: Rec<AssociationRequestBody>,
+  body: AssociationDecisionBody,
+  at: number,
+): Rec<AssociationDecisionBody> =>
+  record({
+    concept: key(ASSOCIATION_DECISION),
+    author: officer,
+    stamp: at,
+    entity: decisionEntity(association.entity),
+    refs: [{ role: 'decides', target: association.id }],
+    body,
+  });
+
+/** The challenge that goes with a `c` step. */
+export const challenge = (
+  officer: string,
+  step: Rec<AssociationDecisionBody>,
+  nonce: string,
+  at: number,
+): Rec<ChallengeBody> =>
+  record({
+    concept: key(ATTESTATION_CHALLENGE),
+    author: officer,
+    stamp: at,
+    entity: challengeEntity(step.entity),
+    refs: [{ role: 'of', target: step.id }],
+    body: { nonce },
+  });
+
+/** The device's answer to a challenge, signed by the voter's key. */
+export const answer = (voter: string, c: Rec<ChallengeBody>, at: number): Rec<AnswerBody> =>
+  record({
+    concept: key(ATTESTATION_ANSWER),
+    author: voter,
+    stamp: at,
+    entity: answerEntity(c.entity),
+    refs: [{ role: 'answers', target: c.id }],
+    body: { kind: 'token', nonce: c.body.nonce },
+  });

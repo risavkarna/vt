@@ -19,18 +19,31 @@ import { isAbsolute } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
 import { bytesToHex, signingPublicKey } from '@cosys/crypto';
-import { PenLog, type Rec } from '@cosys/meta';
+import { PenLog, targets, type Rec } from '@cosys/meta';
 
-import { ELECTION_PROPOSAL, REGISTRATION_REQUEST, key } from '../concepts';
+import {
+  ASSOCIATION_DECISION,
+  ASSOCIATION_REQUEST,
+  ATTESTATION_CHALLENGE,
+  ELECTION_PROPOSAL,
+  REGISTRATION_DECISION,
+  REGISTRATION_REQUEST,
+  key,
+} from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
+import { Door } from '../door';
+import type { Staged } from '../attempts';
 import {
+  answer,
   associationRequest,
   deviceKeyTag,
   isCeremonyRequest,
   registrationRequest,
   sealEnvelope,
-  type CeremonyRequestBody,
+  type AssociationDecisionBody,
+  type CeremonyDecisionBody,
+  type ChallengeBody,
   type Tiers,
 } from '../election/ceremony';
 import { currentEncryptionKey } from '../election/intake';
@@ -323,45 +336,116 @@ async function stageAssociation(peer: Peer, args: Answer): Promise<Answer> {
   if (stored === null) throw voterRefusal('no-attempt');
   const ok = approve(peer, a);
   try {
-    const answer = {
+    const reply = {
       registrantId: stored.registrant,
       associationRequestId: stored.association,
       milestone: 'association-staged',
       deviceKeyTag: deviceKeyTag(stored.identity),
       steps: 8,
     };
-    if (stored.associationStaged) return { ...answer, ms: ms(began) };
+    if (stored.associationStaged) return { ...reply, ms: ms(began) };
     await openVoterNetwork(peer, network);
-    const all = await held(peer);
-    const request = all.get(stored.request);
-    if (!request || request.concept !== key(REGISTRATION_REQUEST) || !isCeremonyRequest(request))
-      throw ceremonyRefusal('ceremony-failed', 'Error');
-    const r = signed(
-      peer,
-      all,
-      ok,
-      associationRequest(
-        request as Rec<CeremonyRequestBody>,
-        stored.association,
-        ok.pub,
-        Date.now(),
-      ),
-    );
-    await deposit(peer, network, r);
-    await peer.storage.append(r);
-    peer.attempts.associated(stored.registrant, r.id);
-    return { ...answer, ms: ms(began) };
+    await stage(peer, network, stored, ok);
+    return { ...reply, ms: ms(began) };
+  } finally {
+    ok.secret.fill(0);
+  }
+}
+
+/** Signs the attempt's association request and deposits it with the officers. */
+async function stage(peer: Peer, network: string, stored: Staged, ok: Approved): Promise<Staged> {
+  const all = await held(peer);
+  const request = all.get(stored.request);
+  if (!request || !isCeremonyRequest(request)) throw ceremonyRefusal('ceremony-failed', 'Error');
+  const r = signed(
+    peer,
+    all,
+    ok,
+    associationRequest(request, stored.association, ok.pub, Date.now()),
+  );
+  await deposit(peer, network, r);
+  await peer.storage.append(r);
+  peer.attempts.associated(stored.registrant, r.id);
+  return { ...stored, associationStaged: true, associationRecord: r.id };
+}
+
+export const ANSWER_WAIT_MIN_MS = 1_000;
+export const ANSWER_WAIT_MAX_MS = 1_800_000;
+export const ANSWER_WAIT_DEFAULT_MS = 300_000;
+
+/**
+ * Upstream's `answer-challenge`: the ceremony resumed to its end. It stages the association if the
+ * attempt has not, waits for the officer's challenge, and answers it with a token attestation
+ * signed by the voter's key; the attempt is then done. A refused registration closes the attempt.
+ */
+async function answerChallenge(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  const a = pick(args, ['network', 'waitMs', ...APPROVAL]);
+  party(peer);
+  const network = networkArg(a);
+  const waitMs = waitMsOf(a.waitMs, ANSWER_WAIT_MIN_MS, ANSWER_WAIT_MAX_MS, ANSWER_WAIT_DEFAULT_MS);
+  let stored = peer.attempts.current();
+  if (stored === null) throw voterRefusal('no-attempt');
+  const ok = approve(peer, a);
+  try {
+    await openVoterNetwork(peer, network);
+    if (!stored.associationStaged) stored = await stage(peer, network, stored, ok);
+    const deadline = Date.now() + waitMs;
+    for (;;) {
+      const all = await takeNotices(peer);
+      const reg = latestOn<CeremonyDecisionBody>(all, key(REGISTRATION_DECISION), stored.request);
+      if (reg?.body.outcome === 'r') {
+        peer.attempts.clear(stored.registrant);
+        throw ceremonyRefusal('registration-closed', 'RegistrationRequestClosedError');
+      }
+      const step = latestOn<AssociationDecisionBody>(
+        all,
+        key(ASSOCIATION_DECISION),
+        stored.associationRecord,
+      );
+      if (step?.body.status === 'r') {
+        peer.attempts.clear(stored.registrant);
+        throw ceremonyRefusal('association-rejected', 'Error');
+      }
+      const c =
+        step?.body.status === 'c'
+          ? all
+              .records()
+              .find(
+                (r): r is Rec<ChallengeBody> =>
+                  r.concept === key(ATTESTATION_CHALLENGE) && targets(r, 'of')[0] === step.id,
+              )
+          : undefined;
+      if (c) {
+        const r = signed(peer, all, ok, answer(ok.me, c, Date.now()));
+        await deposit(peer, network, r);
+        await peer.storage.append(r);
+        peer.attempts.clear(stored.registrant);
+        return {
+          registrantId: stored.registrant,
+          associationRequestId: stored.association,
+          outcome: 'answered',
+          challengeStatus: 'c',
+          deviceKeyTag: deviceKeyTag(stored.identity),
+          steps: 10,
+          ms: ms(began),
+        };
+      }
+      const left = deadline - Date.now();
+      if (left <= 0) throw ceremonyRefusal('wait-timeout', 'DecisionWaitStoppedError');
+      await sleep(Math.min(READ_DECISION_POLL_MS, left));
+    }
   } finally {
     ok.secret.fill(0);
   }
 }
 
 /** Upstream's `parseWaitMs`. */
-function waitMsOf(v: unknown): number {
-  if (v === undefined) return 0;
+function waitMsOf(v: unknown, min: number, max: number, fallback: number): number {
+  if (v === undefined) return fallback;
   if (typeof v !== 'string' || !/^\d{1,7}$/.test(v)) throw voterRefusal('wait-invalid');
   const n = Number(v);
-  if (n > READ_DECISION_WAIT_MAX_MS) throw voterRefusal('wait-invalid');
+  if (n < min || n > max) throw voterRefusal('wait-invalid');
   return n;
 }
 
@@ -382,15 +466,63 @@ const met = (w: WaitFor, r: Reading): boolean =>
           r.associationDecision === 'r' ||
           r.registrationDecision === 'r';
 
+/** Takes the officer's notices from the voter's mailbox, each through the door. */
+async function takeNotices(peer: Peer): Promise<PenLog> {
+  const all = await held(peer);
+  const door = new Door(peer.storage, { concepts: peer.concepts, directory: directoryOf(all) });
+  for (const r of await peer.courier.collect()) await door.arrive(r);
+  return held(peer);
+}
+
+const latestOn = <B>(
+  all: PenLog,
+  concept: string,
+  target: string | undefined,
+): Rec<B> | undefined =>
+  target === undefined
+    ? undefined
+    : all
+        .records()
+        .filter((r): r is Rec<B> => r.concept === concept && targets(r, 'decides').includes(target))
+        .sort((a, b) => b.stamp - a.stamp || (a.id < b.id ? 1 : -1))[0];
+
 /**
- * The decisions on the voter's attempt, as letters. Officers' decisions come with the ceremony's
- * next slice (approve, refuse, challenge); until then nothing has decided an attempt.
+ * The decisions on the voter's attempt, as letters, and its status as upstream's voter derives it:
+ * `registered` once a device association stands, `pending` once an officer has acted on any of
+ * this voter's requests (upstream reads the officer's import on the shared strand; vt's voter
+ * learns of it from the officer's first notice, deviation X8), `notRegistered` before.
  */
-const readingOf = (): Reading => ({
-  registrationDecision: 'none',
-  associationDecision: 'none',
-  status: 'notRegistered',
-});
+function readingOf(all: PenLog, last: Staged): Reading {
+  const reg = latestOn<CeremonyDecisionBody>(all, key(REGISTRATION_DECISION), last.request);
+  const assoc = latestOn<AssociationDecisionBody>(
+    all,
+    key(ASSOCIATION_DECISION),
+    last.associationRecord,
+  );
+  const me = userIdOf(last.identity);
+  const mine = new Set(
+    all
+      .records()
+      .filter(
+        (r) =>
+          r.author === me &&
+          (r.concept === key(REGISTRATION_REQUEST) || r.concept === key(ASSOCIATION_REQUEST)),
+      )
+      .map((r) => r.id),
+  );
+  const noticed = all
+    .records()
+    .some(
+      (r) =>
+        (r.concept === key(REGISTRATION_DECISION) || r.concept === key(ASSOCIATION_DECISION)) &&
+        targets(r, 'decides').some((t) => mine.has(t)),
+    );
+  return {
+    registrationDecision: reg?.body.outcome ?? 'none',
+    associationDecision: assoc?.body.status ?? 'none',
+    status: noticed ? 'pending' : 'notRegistered',
+  };
+}
 
 const sleep = (t: number): Promise<void> => new Promise((r) => setTimeout(r, t));
 
@@ -404,7 +536,7 @@ async function readDecision(peer: Peer, args: Answer): Promise<Answer> {
       throw voterRefusal('wait-invalid');
     waitFor = a.waitFor as WaitFor;
   }
-  const waitMs = waitMsOf(a.waitMs);
+  const waitMs = waitMsOf(a.waitMs, 0, READ_DECISION_WAIT_MAX_MS, 0);
   const last = peer.attempts.last();
   await openVoterNetwork(peer, network);
   if (last === null) return { attempt: 'none', status: 'notRegistered', ms: ms(began) };
@@ -413,7 +545,7 @@ async function readDecision(peer: Peer, args: Answer): Promise<Answer> {
   let reading: Reading;
   for (;;) {
     polls++;
-    reading = readingOf();
+    reading = readingOf(await takeNotices(peer), last);
     if (waitFor === undefined || met(waitFor, reading)) break;
     const left = deadline - Date.now();
     if (left <= 0) throw voterRefusal('wait-timeout');
@@ -434,4 +566,5 @@ export const VOTER_CEREMONY_VERBS: Registry = {
   register,
   'stage-association': stageAssociation,
   'read-decision': readDecision,
+  'answer-challenge': answerChallenge,
 };

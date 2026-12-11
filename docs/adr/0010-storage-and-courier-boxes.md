@@ -275,6 +275,11 @@ not a user of the network, and a network user record per voter would grow every 
 Sending live to the officer's peer: a request must wait for an officer who is offline, which a
 mailbox does and a live send does not.
 
+The officer's decisions, its challenge and its verdict on an answer travel back the same way: the
+officer signs each and deposits it in the mailbox of the party the voter was admitted from (the
+cadre's member record), and the voter takes its mailbox through its door before it reads them.
+
 *Open.* What waits between syncs is kept in memory, so a restarted officer daemon drops it until
-the voter deposits again. Decisions travel back the same way in the ceremony's next slice.
+the voter deposits again. Once replication between daemons is built, the voter can read the
+officer's import itself, as upstream's voter reads the strand (deviation X8, `read-decision`).
 

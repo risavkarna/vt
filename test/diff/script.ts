@@ -86,13 +86,13 @@ export const REQUEST = '$request';
 export const NO_REQUEST = '00000000-0000-4000-8000-000000000000';
 export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
 /**
- * A flag value each side makes: the path of a 0600 registrant file, written into that side's
- * `secrets` directory with the answers `REGISTRANTS` names.
+ * A flag value each side makes: the path of a 0600 file in that side's `secrets` directory, written
+ * with the text `PRIVATE_FILES` gives its name: a registrant's answers, or an officer's reason.
  */
-export const REGISTRANT_PREFIX = '$registrant/';
-export const REGISTRANTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+export const PRIVATE_FILE_PREFIX = '$file/';
+export const PRIVATE_FILES: Readonly<Record<string, string>> = {
   // Every field the default form requires.
-  full: {
+  'registrant-full.json': JSON.stringify({
     firstName: 'Asha',
     lastName: 'Rai',
     dob: '1990-01-01',
@@ -102,16 +102,17 @@ export const REGISTRANTS: Readonly<Record<string, Readonly<Record<string, string
     addressLine2: '',
     addressLine3: '',
     party: '',
-  },
+  }),
   // The two names only: the default form's other required fields are blank.
-  names: { firstName: 'Bimal', lastName: 'Thapa' },
+  'registrant-names.json': JSON.stringify({ firstName: 'Bimal', lastName: 'Thapa' }),
+  'reason.txt': 'Duplicate of an earlier entry',
 };
-export const registrant = (name: string): string => `${REGISTRANT_PREFIX}${name}`;
-/** Writes the registrant file a `$registrant/<name>` flag names at `path`, once. */
-export function writeRegistrant(path: string, name: string): string {
-  const answers = REGISTRANTS[name];
-  if (answers && !existsSync(path))
-    writeFileSync(path, JSON.stringify(answers), { mode: 0o600, flag: 'wx' });
+export const privateFile = (name: string): string => `${PRIVATE_FILE_PREFIX}${name}`;
+/** Writes the file a `$file/<name>` flag names at `path`, once. */
+export function writePrivateFile(path: string, name: string): string {
+  const text = PRIVATE_FILES[name];
+  if (text !== undefined && !existsSync(path))
+    writeFileSync(path, `${text}\n`, { mode: 0o600, flag: 'wx' });
   return path;
 }
 /** The authority a call names before its peer has read one: well formed, and no authority's. */
@@ -451,10 +452,41 @@ const CEREMONY: Step[] = (() => {
     v('stage-association', ...n, ...t),
     v('register', ...n, '--election', ELECTION, ...t),
     v('register', ...n, '--registrant-file', 'relative.json', ...t),
-    v('register', ...n, '--registrant-file', registrant('names'), '--election', ELECTION, ...t),
-    v('register', ...n, '--registrant-file', registrant('full'), '--election', ELECTION),
-    v('register', ...n, '--registrant-file', registrant('full'), '--election', ELECTION, ...t),
-    v('register', ...n, '--registrant-file', registrant('full'), '--election', ELECTION, ...t),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-names.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-full.json'),
+      '--election',
+      ELECTION,
+    ),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-full.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-full.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
     v('read-decision', ...n),
     o('registrations', ...at),
     o('association-requests', ...at),
@@ -473,6 +505,92 @@ const CEREMONY: Step[] = (() => {
     o('peer-sync', ...at, ...t),
     o('peer-sync', '--network', NET),
     v('read-decision', ...n, '--wait-for', 'decided', '--wait-ms', '0'),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * The ceremony's second half: the officer approves one voter's request, challenges its device and
+ * refuses the token attestation; a second attempt is refused, and each side reads what it sees.
+ */
+const DECISIONS: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('decisions-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rq = ['--request', REQUEST];
+  const full = ['--registrant-file', privateFile('registrant-full.json'), '--election', ELECTION];
+  const reason = ['--reason-file', privateFile('reason.txt')];
+  return [
+    { kind: 'start', label: 'officer' },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('dec-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('register', ...n, ...full, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, ...rq, ...t),
+    o('approve', ...at, ...rq, '--checklist', 'bogus', ...t),
+    o('approve', ...at, ...rq, '--checklist', 'id,none', ...t),
+    o('approve', ...at, '--checklist', 'id', ...t),
+    o('approve', ...at, '--request', 'nope', '--checklist', 'id', ...t),
+    o('approve', ...at, ...rq, '--checklist', 'id,roll'),
+    o('approve', ...at, ...rq, '--checklist', 'roll,id,id', ...t),
+    o('approve', ...at, ...rq, '--checklist', 'id', ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...reason, ...t),
+    o('registrations', ...at, '--status', 'a'),
+    o('association-requests', ...at),
+    v('read-decision', ...n),
+    v('read-decision', ...n, '--wait-for', 'challenge', '--wait-ms', '1000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '999'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '1000'),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('registrations', ...at),
+    v('read-decision', ...n, '--wait-for', 'challenge', '--wait-ms', '5000'),
+    v('answer-challenge', ...n, '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('association-requests', ...at, '--status', 'r'),
+    o('peer-sync', ...at, ...t),
+    v('read-decision', ...n),
+    v('register', ...n, ...full, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at, '--status', 'p'),
+    o('refuse', ...at, '--request', 'nope', '--checklist', 'none', ...reason, ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', '--reason-file', 'relative.txt', ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...reason),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...reason, ...t),
+    o('registrations', ...at),
+    o('registrations', ...at, '--status', 'r'),
+    v('read-decision', ...n, '--wait-for', 'closed', '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '2000'),
+    v('stage-association', ...n, ...t),
     o('stop'),
     v('stop'),
   ];
@@ -740,6 +858,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
     ];
   })(),
   ceremony: CEREMONY,
+  decisions: DECISIONS,
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */

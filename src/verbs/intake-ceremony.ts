@@ -15,7 +15,10 @@
  * @module
  */
 
+import { isAbsolute } from 'node:path';
 import { performance } from 'node:perf_hooks';
+
+import { bytesToHex, randomBytes, sha256Hex } from '@cosys/crypto';
 
 import { PenLog, targets, type Rec } from '@cosys/meta';
 
@@ -23,6 +26,9 @@ import {
   ASSOCIATION,
   ASSOCIATION_DECISION,
   ASSOCIATION_REQUEST,
+  ATTESTATION_ANSWER,
+  ATTESTATION_CHALLENGE,
+  REGISTRATION_DECISION,
   ELECTION_PROPOSAL,
   key,
 } from '../concepts';
@@ -30,15 +36,24 @@ import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import { Door } from '../door';
 import {
+  CHECKLIST_ITEMS,
+  challenge,
+  checklistGateMet,
+  decideAssociation,
+  decideRequest,
   isCeremonyRequest,
   openEnvelope,
+  type AssociationDecisionBody,
   type AssociationRequestBody,
+  type CeremonyDecisionBody,
   type CeremonyRequestBody,
+  type ChecklistItem,
 } from '../election/ceremony';
 import { policyOf } from '../election/policy';
 import type { ElectionProposalBody } from '../election/setup';
 import { userIdOf } from '../governance/found';
 import { IntakeKeys } from '../intake-keys';
+import { readPrivate } from '../secret-files';
 import type { Verdict } from '../validation';
 import {
   intakeParty,
@@ -49,9 +64,10 @@ import {
   requireAuthority,
   requireNetwork,
   resolve,
+  write,
 } from './intake';
 import { directoryOf } from './officer';
-import { verbRefusal } from './refusals';
+import { Refusal, verbRefusal } from './refusals';
 
 type Body = Readonly<Record<string, unknown>>;
 
@@ -97,8 +113,33 @@ function associationRequestsOf(all: PenLog, authority: string): Rec<AssociationR
     .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
 }
 
-/** A request's status: pending until an officer decides it (the ceremony's next slice). */
-const statusOf = (): 'p' => 'p';
+const latest = <R extends Rec>(rs: readonly R[]): R | undefined =>
+  [...rs].sort((a, b) => b.stamp - a.stamp || (a.id < b.id ? 1 : -1))[0];
+
+/** The decisions on a record, by role `decides`, of one concept. */
+const decisionsOn = <B>(all: PenLog, concept: string, target: string): Rec<B>[] =>
+  all
+    .records()
+    .filter((r): r is Rec<B> => r.concept === concept && targets(r, 'decides').includes(target));
+
+/** A request's status: `p` until an officer decides it, then the latest decision's outcome. */
+export const statusOf = (all: PenLog, req: Rec): 'p' | 'a' | 'r' =>
+  latest(decisionsOn<CeremonyDecisionBody>(all, key(REGISTRATION_DECISION), req.id))?.body
+    .outcome ?? 'p';
+
+/** An association request's state: `p`, or its latest step, and when it was decided. */
+export function associationStateOf(
+  all: PenLog,
+  q: Rec,
+): { readonly status: 'p' | 'c' | 'a' | 'r'; readonly decidedAt: number | null; step?: Rec } {
+  const step = latest(decisionsOn<AssociationDecisionBody>(all, key(ASSOCIATION_DECISION), q.id));
+  if (!step) return { status: 'p', decidedAt: null };
+  return {
+    status: step.body.status,
+    decidedAt: step.body.status === 'c' ? null : step.stamp,
+    step,
+  };
+}
 
 const countOf = (all: PenLog, concept: string, where: (r: Rec) => boolean = () => true): number =>
   all.records().filter((r) => r.concept === concept && where(r)).length;
@@ -120,57 +161,146 @@ function attestationRows(all: PenLog, authority: string): { elections: number; s
   };
 }
 
+/** Hands the voter whose request it is what an officer wrote about it, in its mailbox. */
+async function notify(
+  peer: Peer,
+  network: string,
+  voter: string,
+  rs: readonly Rec[],
+): Promise<void> {
+  const party = peer.cadre.memberParty(network, voter);
+  if (party === null) return;
+  for (const r of rs) await peer.courier.deposit(party, r);
+}
+
+interface Signing {
+  readonly me: string;
+  readonly secret: Uint8Array | null;
+  refused: number;
+}
+
+/**
+ * The officer's steps a sync takes after its imports, as upstream's peer binding drives them: a
+ * challenge for each association request whose registration is approved, and a verdict on each
+ * answered challenge. Each signs; without the token it is counted and left for a later sync.
+ */
+async function steps(
+  peer: Peer,
+  network: string,
+  authority: string,
+  sign: Signing,
+): Promise<{ tokenRefused: number }> {
+  let tokenRefused = 0;
+  const now = Date.now();
+  const all = PenLog.of(await peer.storage.log());
+  const requests = new Map(requestsOf(all, authority).map((r) => [r.id, r]));
+  for (const q of associationRequestsOf(all, authority)) {
+    const req = requests.get(targets(q, 'of')[0] ?? '');
+    if (!req) continue;
+    const state = associationStateOf(all, q);
+    let out: Rec[] = [];
+    let refusal = false;
+    if (state.status === 'p' && statusOf(all, req) === 'a') {
+      const step = decideAssociation(sign.me, q, { status: 'c', refusal: '' }, now);
+      out = [step, challenge(sign.me, step, bytesToHex(randomBytes(32)), now)];
+    } else if (state.status === 'c' && state.step) {
+      const c = all
+        .records()
+        .find(
+          (r) => r.concept === key(ATTESTATION_CHALLENGE) && targets(r, 'of')[0] === state.step?.id,
+        );
+      const answered =
+        c !== undefined &&
+        all
+          .records()
+          .some((r) => r.concept === key(ATTESTATION_ANSWER) && targets(r, 'answers')[0] === c.id);
+      // A token attestation is refused in production posture, as upstream's verifier refuses it.
+      // Accepting one (a test posture daemon) comes with associations.
+      if (answered && !peer.info.acceptTokenAttestations) {
+        out = [
+          decideAssociation(sign.me, q, { status: 'r', refusal: 'token-attestation-refused' }, now),
+        ];
+        refusal = true;
+      }
+    }
+    if (out.length === 0) continue;
+    if (sign.secret === null) {
+      sign.refused++;
+      continue;
+    }
+    const signed = await write(
+      peer,
+      PenLog.of(await peer.storage.log()),
+      sign.me,
+      sign.secret,
+      out,
+    );
+    if (refusal) tokenRefused++;
+    await notify(peer, network, q.author, signed);
+  }
+  return { tokenRefused };
+}
+
 async function peerSync(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   const a = pickIntake(args, ['authority', 'network', ...APPROVAL]);
   intakeParty(peer);
   requireAuthority(a);
   requireNetwork(a);
-  // With a token the signer's preflight runs first; nothing in this slice signs.
-  if (APPROVAL.some((k) => Object.hasOwn(a, k))) intakeSecret(peer, a).fill(0);
-  const { all } = await resolve(peer, String(a.network), String(a.authority));
-  const before = associations(all);
-  const arrived = [...(waiting.get(peer) ?? []), ...(await peer.courier.collect())];
-  const directory = directoryOf(all);
-  for (const r of arrived) {
-    const b = bodyOf(r);
-    if (isCeremonyRequest(r) && typeof b.key === 'string' && r.author === userIdOf(b.key))
-      try {
-        directory.add(r.author, b.key, 'person');
-      } catch {
-        // a name the directory already holds keeps its key
-      }
+  // The token is optional: without it a sync imports, and counts each step it could not sign.
+  const secret = APPROVAL.some((k) => Object.hasOwn(a, k)) ? intakeSecret(peer, a) : null;
+  try {
+    const network = String(a.network);
+    const { all, authority } = await resolve(peer, network, String(a.authority));
+    const before = associations(all);
+    const arrived = [...(waiting.get(peer) ?? []), ...(await peer.courier.collect())];
+    const directory = directoryOf(all);
+    // A voter is known by the key its registration request carries, held or arriving now.
+    for (const r of [...all.records(), ...arrived]) {
+      const b = bodyOf(r);
+      if (isCeremonyRequest(r) && typeof b.key === 'string' && r.author === userIdOf(b.key))
+        try {
+          directory.add(r.author, b.key, 'person');
+        } catch {
+          // a name the directory already holds keeps its key
+        }
+    }
+    const door = new Door(peer.storage, { concepts: peer.concepts, directory });
+    let errors = 0;
+    for (const r of arrived) {
+      const v: Verdict = await door.arrive(r);
+      if (typeof v === 'object' && 'refused' in v) errors++;
+    }
+    // Imported: what this sync newly holds, including a record that waited and then went in.
+    const pending = door.pending();
+    const imported = PenLog.of(await peer.storage.log());
+    const count = new Set(
+      arrived
+        .filter((r) => all.get(r.id) === undefined && imported.get(r.id) !== undefined)
+        .map((r) => r.id),
+    ).size;
+    waiting.set(peer, pending);
+    const sign: Signing = { me: userIdOf(peer.vault.publicKey() ?? ''), secret, refused: 0 };
+    const { tokenRefused } = await steps(peer, network, authority, sign);
+    const after = PenLog.of(await peer.storage.log());
+    return {
+      imported: count,
+      pending: pending.length,
+      errors,
+      associations: { before, after: associations(after) },
+      challenges: challenges(after),
+      attestation: {
+        posture: peer.info.posture,
+        token: { accepted: 0, refused: tokenRefused },
+        platform: { accepted: 0, refused: 0 },
+      },
+      refusals: tokenRefused > 0 ? ['token-attestation-refused'] : [],
+      signingRefused: sign.refused,
+      ms: ms(began),
+    };
+  } finally {
+    secret?.fill(0);
   }
-  const door = new Door(peer.storage, { concepts: peer.concepts, directory });
-  let errors = 0;
-  for (const r of arrived) {
-    const v: Verdict = await door.arrive(r);
-    if (typeof v === 'object' && 'refused' in v) errors++;
-  }
-  // Imported: what this sync newly holds, including a record that waited and then went in.
-  const pending = door.pending();
-  const after = PenLog.of(await peer.storage.log());
-  const imported = new Set(
-    arrived
-      .filter((r) => all.get(r.id) === undefined && after.get(r.id) !== undefined)
-      .map((r) => r.id),
-  ).size;
-  waiting.set(peer, pending);
-  return {
-    imported,
-    pending: pending.length,
-    errors,
-    associations: { before, after: associations(after) },
-    challenges: challenges(after),
-    attestation: {
-      posture: peer.info.posture,
-      token: { accepted: 0, refused: 0 },
-      platform: { accepted: 0, refused: 0 },
-    },
-    refusals: [],
-    signingRefused: 0,
-    ms: ms(began),
-  };
 }
 
 function bounded(v: unknown, fallback: number, max: number): number {
@@ -214,15 +344,17 @@ async function registrations(peer: Peer, args: Answer): Promise<Answer> {
   const detail = detailOf(a.detail);
   const { all, authority } = await resolve(peer, String(a.network), String(a.authority));
   const keys = new IntakeKeys(peer.vault.dir);
-  const listed = requestsOf(all, authority).filter(
-    () => a.status === undefined || statusOf() === a.status,
-  );
+  const mine = requestsOf(all, authority);
+  const listed = mine.filter((r) => a.status === undefined || statusOf(all, r) === a.status);
   const rows: Record<string, unknown>[] = listed.slice(0, max).map((r) => ({
     requestId: r.body.registrant,
-    status: statusOf(),
+    status: statusOf(all, r),
     issuerType: 'registrant',
     receivedAt: new Date(r.stamp).toISOString(),
-    hasPriorRejections: false,
+    // Upstream's flag: another request of the same voter was refused.
+    hasPriorRejections: mine.some(
+      (x) => x.author === r.author && x.id !== r.id && statusOf(all, x) === 'r',
+    ),
     payloadAccess: accessOf(keys, r),
     duplicateClosure: null,
   }));
@@ -268,22 +400,151 @@ async function associationRequests(peer: Peer, args: Answer): Promise<Answer> {
     throw verbRefusal('status-invalid');
   const { all, authority } = await resolve(peer, String(a.network), String(a.authority));
   const requests = associationRequestsOf(all, authority)
-    .filter(() => a.status === undefined || a.status === 'p')
+    .map((r) => ({ r, state: associationStateOf(all, r) }))
+    .filter(({ state }) => a.status === undefined || state.status === a.status)
     .slice(0, 100);
   return {
-    requests: requests.map((r) => ({
+    requests: requests.map(({ r, state }) => ({
       requestId: r.body.request,
       registrantId: r.body.registrant,
       deviceKey8: r.body.deviceKey.slice(-8),
-      status: 'p',
+      status: state.status,
       submittedAt: new Date(r.stamp).toISOString(),
-      decidedAt: null,
+      decidedAt: state.decidedAt === null ? null : new Date(state.decidedAt).toISOString(),
     })),
     ms: ms(began),
   };
 }
 
+/** Upstream's `requireRequestArg`. */
+function requestArg(a: Answer): string {
+  if (typeof a.request !== 'string' || a.request === '') throw intakeRefusal('request-required');
+  return a.request;
+}
+
+/** Upstream's `parseChecklistArg` and the D-07 gate. */
+function checklistArg(a: Answer): ChecklistItem[] {
+  if (typeof a.checklist !== 'string') throw intakeRefusal('checklist-required');
+  const items = a.checklist
+    .split(',')
+    .map((x) => x.trim())
+    .filter((x) => x !== '');
+  if (items.length === 0) throw intakeRefusal('checklist-required');
+  if (items.some((x) => !(CHECKLIST_ITEMS as readonly string[]).includes(x)))
+    throw intakeRefusal('checklist-invalid', ['VerbRefusal', 'Error']);
+  const canonical = CHECKLIST_ITEMS.filter((i) => items.includes(i));
+  if (!checklistGateMet(canonical)) throw intakeRefusal('checklist-incomplete');
+  return canonical;
+}
+
+export const REASON_FILE_MAX_BYTES = 1024;
+
+/** Upstream's `readReasonFile`: an absolute 0600 file, at most 1024 bytes, not blank. */
+function reasonOf(path: unknown): string {
+  if (typeof path !== 'string' || !isAbsolute(path)) throw intakeRefusal('reason-required');
+  const got = readPrivate(path, REASON_FILE_MAX_BYTES);
+  if (got === null || typeof got === 'object' || got === '') throw intakeRefusal('reason-required');
+  return got;
+}
+
+const blocked = (blockers: readonly string[]): Refusal =>
+  new Refusal('VerbRefusal', 'blocked', `intake verb refused (blocked: ${blockers.join(',')})`, [
+    'VerbRefusal',
+  ]);
+
+interface Decided {
+  readonly requestId: string;
+  readonly readMs: number;
+  readonly decideMs: number;
+  readonly publishMs: number;
+}
+
+/**
+ * Approve or refuse: upstream's order. Arguments, the party, the checklist gate and the reason
+ * before any token read; the token before any read of the network; then the request, its
+ * blockers, the signed decision, and the voter's notice.
+ */
+async function decideVerb(peer: Peer, args: Answer, outcome: 'a' | 'r'): Promise<Decided> {
+  const extra = outcome === 'r' ? ['reasonFile'] : [];
+  const a = pickIntake(args, [
+    'authority',
+    'network',
+    'request',
+    'checklist',
+    ...extra,
+    ...APPROVAL,
+  ]);
+  intakeParty(peer);
+  const requestId = requestArg(a);
+  requireAuthority(a);
+  requireNetwork(a);
+  const checklist = checklistArg(a);
+  const reason = outcome === 'r' ? reasonOf(a.reasonFile) : null;
+  const secret = intakeSecret(peer, a);
+  try {
+    const r0 = performance.now();
+    const network = String(a.network);
+    const { all, authority } = await resolve(peer, network, String(a.authority));
+    const req = requestsOf(all, authority).find((r) => r.body.registrant === requestId);
+    if (!req) throw intakeRefusal('request-not-found');
+    const readMs = ms(r0);
+    const pending = statusOf(all, req) === 'p';
+    const opened = accessOf(new IntakeKeys(peer.vault.dir), req) === 'opened';
+    // Upstream's blockers: a decided request has no task left to approve it with.
+    const blockers =
+      outcome === 'a'
+        ? [
+            ...(pending ? [] : ['not-pending', 'no-task']),
+            ...(opened ? [] : ['content-unreadable']),
+          ]
+        : pending
+          ? []
+          : ['not-pending'];
+    if (blockers.length > 0) throw blocked(blockers);
+    const d0 = performance.now();
+    const me = userIdOf(peer.vault.publicKey() ?? '');
+    const decision = decideRequest(
+      me,
+      req,
+      {
+        outcome,
+        checklist,
+        reasonDigest: reason === null ? '' : sha256Hex(new TextEncoder().encode(reason)),
+      },
+      Date.now(),
+    );
+    const signed = await write(peer, all, me, secret, [decision]);
+    const decideMs = ms(d0);
+    const p0 = performance.now();
+    await notify(peer, network, req.author, signed);
+    return { requestId, readMs, decideMs, publishMs: ms(p0) };
+  } finally {
+    secret.fill(0);
+  }
+}
+
+async function approve(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  const d = await decideVerb(peer, args, 'a');
+  return {
+    requestId: d.requestId,
+    published: 'published',
+    readMs: d.readMs,
+    decideMs: d.decideMs,
+    publishMs: d.publishMs,
+    ms: ms(began),
+  };
+}
+
+async function refuse(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  const d = await decideVerb(peer, args, 'r');
+  return { requestId: d.requestId, published: 'published', taskClose: 'closed', ms: ms(began) };
+}
+
 export const INTAKE_CEREMONY_VERBS: Registry = {
+  approve,
+  refuse,
   'peer-sync': peerSync,
   registrations,
   'association-requests': associationRequests,

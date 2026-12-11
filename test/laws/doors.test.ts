@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { gen, jsonEquals, PenLog } from '@cosys/meta';
+import { gen, jsonEquals, PenLog, targets } from '@cosys/meta';
 import { afterAll, beforeAll, describe, expect } from 'vitest';
 
 import { runCli, type Caller } from '../../src/cli/cli';
@@ -24,6 +24,8 @@ import { startRelay } from '../../src/relay/server';
 import { builtVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
+import { isCeremonyRequest } from '../../src/election/ceremony';
+import { statusOf } from '../../src/verbs/intake-ceremony';
 import { networkByHash } from '../../src/verbs/officer';
 import {
   AUTHORITY,
@@ -38,8 +40,10 @@ import {
   NO_NET,
   PEERS,
   SECRET_PREFIX,
-  REGISTRANT_PREFIX,
-  writeRegistrant,
+  PRIVATE_FILE_PREFIX,
+  REQUEST,
+  NO_REQUEST,
+  writePrivateFile,
   TOKEN,
   VERB_FLAGS,
   verbPool,
@@ -61,6 +65,7 @@ let tokenFile = '';
 let revisionFile = '';
 const daemons = new Map<Twin, Map<Role, Daemon>>(TWINS.map((t) => [t, new Map()]));
 let closeRelay: () => void = () => {};
+let generation = 0;
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'vt-doors-'));
@@ -76,6 +81,11 @@ beforeAll(async () => {
     `RELAY_MULTIADDR=/ip4/127.0.0.1/tcp/${address.port}/p2p/${address.relayId}\n`,
     { mode: 0o600 },
   );
+  await bootAll();
+});
+
+/** Boots every role on both twins, in the directories of the current generation. */
+async function bootAll(): Promise<void> {
   for (const twin of TWINS)
     for (const role of ROLES) {
       const d = await runDaemon(
@@ -84,7 +94,7 @@ beforeAll(async () => {
           label: LABEL[role],
           party: 'cosys-doors',
           peerDir: dirOf(role, twin),
-          relayEnv,
+          relayEnv: join(scratch, 'relay.env'),
           posture: 'production',
           acceptTokenAttestations: false,
           relayReadyMs: 5000,
@@ -94,7 +104,20 @@ beforeAll(async () => {
       if (!d) throw new Error(`${twin} ${role} did not boot`);
       daemons.get(twin)?.set(role, d);
     }
-});
+}
+
+/**
+ * Stops every daemon and boots fresh ones in new directories, so a written-out script starts from
+ * empty peers as it does in the live record, whatever the scripts before it left behind.
+ */
+async function rebootAll(): Promise<void> {
+  for (const twin of daemons.values()) {
+    for (const d of twin.values()) await d.stop('test');
+    twin.clear();
+  }
+  generation += 1;
+  await bootAll();
+}
 
 afterAll(async () => {
   for (const twin of daemons.values()) for (const d of twin.values()) await d.stop('test');
@@ -103,7 +126,7 @@ afterAll(async () => {
 });
 
 const dirOf = (role: Role, twin: Twin = 'cli'): string =>
-  join(scratch, 'run', `cosys-doors-${twin}`, LABEL[role]);
+  join(scratch, 'run', `g${generation}`, `cosys-doors-${twin}`, LABEL[role]);
 const daemonOf = (role: Role, twin: Twin): Daemon | undefined => daemons.get(twin)?.get(role);
 
 /** The in-process door: straight into the handler of the daemon whose directory was named. A peer
@@ -175,7 +198,7 @@ async function latestElection(twin: Twin): Promise<string> {
 
 /** A file in a twin's own private `secrets` directory, made 0700 on first use. */
 function secretOf(twin: Twin, name: string): string {
-  const dir = join(scratch, `secrets-${twin}`, 'secrets');
+  const dir = join(scratch, `g${generation}`, `secrets-${twin}`, 'secrets');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return join(dir, name);
 }
@@ -201,6 +224,28 @@ async function latestBallot(twin: Twin): Promise<string> {
 }
 
 /**
+ * `$request` as the officer twin's latest `registrations` read would name it in the written-out
+ * scripts: its authority's oldest pending request, or its oldest once none is pending.
+ */
+async function firstRequest(twin: Twin, authority8: string): Promise<string> {
+  const d = daemonOf('officer', twin);
+  if (!d) return NO_REQUEST;
+  const all = PenLog.of(await d.peer.storage.log());
+  const mine = all
+    .records()
+    .filter(isCeremonyRequest)
+    .filter((r) => {
+      const p = all.get(targets(r, 'of')[0] ?? '');
+      return String((p?.body as { authority?: unknown } | undefined)?.authority).startsWith(
+        authority8,
+      );
+    })
+    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
+  const first = mine.find((r) => statusOf(all, r) === 'p') ?? mine[0];
+  return first ? first.body.registrant : NO_REQUEST;
+}
+
+/**
  * A call as one twin gets it: its peer's directory, and `$token`, `$net`, `$me8`, `$election` and
  * `$authority` as that twin makes them: the officer's token file, its latest network, its officer's
  * id prefix, its latest election and that network's authority.
@@ -209,6 +254,7 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
   const election = await latestElection(twin);
   const authority = await lastAuthority(twin);
   const ballot = await latestBallot(twin);
+  const request = await firstRequest(twin, authority);
   return [
     role,
     verb,
@@ -229,14 +275,16 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                   ? ballot
                   : f === REVISION
                     ? revisionFile
-                    : f.startsWith(SECRET_PREFIX)
-                      ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                      : f.startsWith(REGISTRANT_PREFIX)
-                        ? writeRegistrant(
-                            secretOf(twin, `registrant-${f.slice(REGISTRANT_PREFIX.length)}.json`),
-                            f.slice(REGISTRANT_PREFIX.length),
-                          )
-                        : f,
+                    : f === REQUEST
+                      ? request
+                      : f.startsWith(SECRET_PREFIX)
+                        ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                        : f.startsWith(PRIVATE_FILE_PREFIX)
+                          ? writePrivateFile(
+                              secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
+                              f.slice(PRIVATE_FILE_PREFIX.length),
+                            )
+                          : f,
     ),
   ];
 };
@@ -279,7 +327,8 @@ describe('doors', () => {
       );
       expect(runs).toBe(600);
       // The runner's written-out scripts, call by call, reach answers the draws seldom do.
-      for (const [name, script] of Object.entries(FIXED))
+      for (const [name, script] of Object.entries(FIXED)) {
+        await rebootAll();
         for (const step of script) {
           if (step.kind !== 'call' || step.verb === 'stop') continue;
           const peer = PEERS[step.label];
@@ -289,6 +338,7 @@ describe('doors', () => {
           expect(jsonEquals(cli, door), `script ${name}: ${step.verb}`).toBe(true);
           if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(step.verb);
         }
+      }
       // The law has teeth only if the draws reached every verb's answer, not just its refusals.
       expect([...answered].sort()).toEqual(
         [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort(),
