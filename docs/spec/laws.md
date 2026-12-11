@@ -168,16 +168,23 @@ catalogue and this list together (ADR-0000, amendment of 2026-12-10).
 
 ```ratchet
 not yet: A1 A2 A3 A4 A5
-not yet: B1 B2 B3 B4 B5
+not yet: B1 B2 B4 B5
 not yet: C1 C2 C4 C5
 not yet: D1 D2 D3 D4
-not yet: E1 E2 E3 E4 E5 E6 E7 E8
-not yet: F1 F2 F3 F4 F5 F6 F7 F8 F9
+not yet: E1 E3 E4 E5 E6 E7 E8
+not yet: F1 F2 F4 F5 F6 F7 F8 F9
 not yet: G1 G2 G3 G4
 not yet: H1 H2 H3 H4 H5 H6
-not yet: T1 T2 T3 T4 T5 T6 T7 T8 T9
+not yet: T1 T2 T3 T5 T6 T7 T8 T9
 not yet: K1 K2
 ```
 
 Kept so far: C3 for the read verbs, through the command line and the in-process door (plan 0.3).
 It covers each verb as it is built, since the doors law draws from every verb vt serves.
+
+E2, T4, F3 and B3 are kept on the election core in `src/election/`, by seeded tests in
+`test/election/election.test.ts` (from PR #718, 2026-12-11): a sealed roll does not change, the live
+draft is the latest unstruck one on every device, every vote block holds as many votes as voters,
+and the tally ignores the order records arrive in and any that arrive twice. The script runner
+(`src/script/`) drives that core; vt's daemons do not serve its verbs yet, so plan tasks 3.7, 5.1,
+5.3 and 6.2 stay open until they do, and they carry these tests with them.

@@ -36,3 +36,5 @@ Start with `docs/adr/0000-what-vt-is.md`, then `docs/adr/0009-bisimulation.md` a
 | `docs/spec/lean/VoteTime.lean` | Lean statements of the time laws, to prove |
 | `docs/handoff.md` | The brief for the session that starts the build |
 | `docs/baseline.md` | Upstream's baseline and what vt carries so far (plan 0.1) |
+| `src/election/`, `src/script/` | The election core and a script runner over in-process parties (`npm run script -w vt -- <script.json>`); not yet served by the daemons |
+| `scenarios/` | Scripts the runner plays, each also a test |
