@@ -15,6 +15,7 @@
     "diff:record": "VT_DIFF_LIVE=1 VT_DIFF_RECORD=1 vitest run --config vitest.config.mts test/diff"
   },
   "dependencies": {
+    "@cosys/cbor": "0.0.0",
     "@cosys/crypto": "0.0.0",
     "@cosys/meta": "0.0.0",
     "better-sqlite3": "^13.0.3"

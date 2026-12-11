@@ -63,9 +63,18 @@ so the meeting plans from results. The order after that follows the election's o
       source; quarantine. *C5, H4.*
 - [ ] **1.4 Translation.** T from upstream rows to vt records for every concept the read verbs show,
       with naturality laws. *A2, G1, G3.*
-- [ ] **1.5 Signing.** Domain-separated signatures over deterministic CBOR; reserved operations refused
+- [x] **1.5 Signing.** Domain-separated signatures over deterministic CBOR; reserved operations refused
       for agent keys. *A1, A3, H1.* Propose the law for intent I4 here: no verb, line or record
       carries a private key (ADR-0000, amendment of 2026-12-10).
+      *(2026-12-11: `src/signing.ts`. Each party holds an Ed25519 key through `@cosys/crypto`; the
+      world's `Directory` lists each public key as a person's or an agent's. `publish` signs
+      `cosys-vt/record/1`, a zero byte, then the record as deterministic CBOR from `@cosys/cbor`
+      (floats and null refused); every arrival checks the author's key, that the id is the
+      content's hash, and the signature, before the store (C5). An agent key refuses to sign, and
+      arrival refuses, the election, a decision, the roll seal, a final vote and the result seal
+      (H1). Final votes are signed by the voter and checked before a pool forms. A1, A3, C5 and H1
+      came off the ratchet. I4's law is H7, kept: no answer, line or record of a whole election
+      carries a secret key. Open: keys kept on a device, and records signed through the daemons.)*
 
 ## Track 2: network, officers and elections (verbs in `verbs.md` tracks 1 and 2)
 

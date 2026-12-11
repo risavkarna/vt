@@ -71,7 +71,7 @@ there."
 | I1 | The election authority advertises and revises an election, with its timeframes and keyholders | E4, T3, T5 |
 | I2 | The roll is fixed at the start of the election, or grows until it closes | E2 |
 | I3 | District authorities publish and revise ballot templates | T2, T4 |
-| I4 | A registrant holds a key pair whose private half stays with them, best in a hardware vault | none yet: proposed with plan 1.5, no verb, line or record carries a private key |
+| I4 | A registrant holds a key pair whose private half stays with them, best in a hardware vault | H7 |
 | I5 | Public and private registrant details cannot be changed without detection | A3, A5 |
 | I6 | The authority may keep private details; tampering with them changes the hash | A5 |
 | I7 | Stakeholders can see the public part of a registration | C1, with the registration read verbs (track 3) |
@@ -86,3 +86,8 @@ there."
 
 A5, E8, F8, F9 and H6 were added to `docs/spec/laws.md` with this amendment, so that every intent row
 but I4 has a law; I4 waits for plan 1.5, where vt's keys are built.
+
+*Added 2026-12-11 (plan 1.5):* I4's law is **H7**: no verb answer, script line or record carries a
+secret key. vt's `Signer` holds the secret in a private field and offers only `sign`; a test runs the
+whole election and finds no party's secret in any answer or stored record. Where a person's key is
+kept on a device (a hardware vault where there is one) is the daemon's, and stays open.
