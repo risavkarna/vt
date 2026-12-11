@@ -2,8 +2,10 @@
   Time-based MACER for the vote (ADR-0005): the model and its laws.
   Written in the style of cosys-work/tda spec/Macer (Box.lean, AsOf.lean). `npm run vt:lean` compiles
   it with the toolchain `spec/lean-toolchain` pins, warnings as errors, so a `sorry` fails it (plan P.1).
-  These are laws of the model. vt keeps them once its code has a live version that a test holds to
-  this model (track 5); until then they stay on the ratchet's list (`docs/spec/laws.md`).
+  These are laws of the model, each under the assumption its statement names: `live_perm` (T4)
+  for a log whose version ids are distinct, as content ids make them, and the T5 theorems for an
+  extension outside the cut. A proof here does not move the ratchet (`docs/spec/laws.md`): T4 is kept
+  there by the election core's seeded test, and T5 is not yet kept by a test of vt's code.
 -/
 
 namespace VoteTime
@@ -112,17 +114,26 @@ theorem live_perm (l l' : List Version) (c : Option Close)
   · subst hxy; rfl
   exact step_comm x y (fun e => hxy (eq_of_id_eq hnd hx hy e)) z
 
-/-- T5: once sealed, no later version changes the live version. -/
-theorem live_stable_after_seal (l more : List Version) (c : Close) :
-    live (l ++ more) (some c) = live l (some c) ∨ (∃ v ∈ more, v.id ∈ c.cut) := by
-  by_cases h : ∃ v ∈ more, v.id ∈ c.cut
-  · exact Or.inr h
-  · left
-    have hnil : more.filter (fun v => v.id ∈ c.cut) = [] := by
-      rw [List.filter_eq_nil_iff]
-      intro v hv hin
-      exact h ⟨v, hv, by simpa using hin⟩
-    simp only [live, counted, List.filter_append, hnil, List.append_nil]
+/-- T5: once sealed, no later version outside the cut changes the live version. -/
+theorem live_stable_after_seal (l more : List Version) (c : Close)
+    (h : ∀ v ∈ more, v.id ∉ c.cut) :
+    live (l ++ more) (some c) = live l (some c) := by
+  have hnil : more.filter (fun v => v.id ∈ c.cut) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro v hv hin
+    exact h v hv (by simpa using hin)
+  simp only [live, counted, List.filter_append, hnil, List.append_nil]
+
+/-- T5 for every extension: when ids are distinct and the cut names only versions the log held at
+the seal, no later version is in the cut, so none changes the live version. -/
+theorem live_stable_of_distinct_ids (l more : List Version) (c : Close)
+    (hid : ((l ++ more).map Version.id).Nodup) (hcut : ∀ i ∈ c.cut, ∃ w ∈ l, w.id = i) :
+    live (l ++ more) (some c) = live l (some c) := by
+  apply live_stable_after_seal
+  intro v hv hin
+  obtain ⟨w, hw, hwv⟩ := hcut v.id hin
+  rw [List.map_append, List.nodup_append] at hid
+  exact hid.2.2 w.id (List.mem_map_of_mem hw) v.id (List.mem_map_of_mem hv) hwv
 
 /-- T8, on the model: the final vote is the live version at the close, and there is at most one. -/
 theorem one_final (l : List Version) (c : Close) :
