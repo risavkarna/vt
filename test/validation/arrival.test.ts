@@ -5,13 +5,14 @@
  * C5: for every replicated record, validation runs before it enters any view. H4: never a
  * replicated record in a view without validation. The raw replication path is an outsider on the
  * courier, which hands a party records directly, past every writer's own check: the records of a
- * whole election, key ceremony included, in a seeded random order, among copies altered eight ways.
+ * whole election, key ceremony included (with a complaint about a forged share), in a seeded random order, among copies altered eight ways.
  * The law: every valid record ends in the view, no altered one does, and every record the view holds
  * validates against it, whatever the order.
  */
 
 import { createHash } from 'node:crypto';
 
+import { sealTo } from '@cosys/crypto';
 import { PenLog, gen, mulberry32, type Gen, type Rec } from '@cosys/meta';
 import { expect } from 'vitest';
 
@@ -19,16 +20,22 @@ import { memoryStorage, type StorageBox } from '../../src/boxes/storage';
 import {
   ADMIN,
   AUTHORITY,
-  CERTIFICATION,
+  DKG_COMMITMENT,
+  DKG_SHARE,
+  ELECTION_TALLY,
   REGISTRATION_REQUEST,
   USER,
   key,
   sharedRegistry,
 } from '../../src/concepts';
 import { Door } from '../../src/door';
+import { cosignCertification, proposeCertification } from '../../src/election/certify';
 import { anchor, signResult } from '../../src/election/count';
 import { createElection, type ElectionBody } from '../../src/election/election';
+import { SHARE_INFO, type CommitmentBody, type ShareBody } from '../../src/election/keys';
 import { decide, requestRegistration, signRoll } from '../../src/election/registration';
+import { submitBallot } from '../../src/election/ballots';
+import { cliTimeline, defaultQuestions, proposeElection } from '../../src/election/setup';
 import { stamp } from '../../src/election/witness';
 import {
   RAD,
@@ -131,6 +138,56 @@ async function election(): Promise<Signed[]> {
     at: 1,
   });
   for (const r of founding.records) await publish('o1', r);
+  const authority = founding.records.find((r) => r.concept === key(AUTHORITY)) as Rec;
+  const { timeline, votingStarts, date } = cliTimeline(1000, 90_000, 60_000);
+  const electionProposal = proposeElection(
+    'o1',
+    authority.id,
+    {
+      authority: (authority.body as { id: string }).id,
+      election: 'election-1000',
+      title: 'Arrivals 2027',
+      type: 'o',
+      date,
+      revisionDeadline: votingStarts,
+      ballotDeadline: votingStarts,
+      keyholders: ['kh-a', 'kh-b'],
+      threshold: 2,
+      tags: [],
+      instructions: '# Arrivals 2027',
+      timeline,
+    },
+    2,
+  );
+  await publish('o1', electionProposal);
+  for (const q of defaultQuestions('o1', electionProposal, 2)) await publish('o1', q);
+  await publish(
+    'o1',
+    submitBallot(
+      'o1',
+      electionProposal,
+      {
+        election: 'election-1000',
+        ballot: 'chair',
+        description: 'Chair',
+        districts: [],
+        questions: [
+          {
+            code: 'chair',
+            title: 'Chair',
+            instructions: '',
+            options: [
+              { code: 'asha', title: 'Asha' },
+              { code: 'bimal', title: 'Bimal' },
+            ],
+            sequence: 0,
+          },
+        ],
+        submitterSigned: false,
+      },
+      3,
+    ),
+  );
   const e = createElection('o1', 1, E);
   const id = e.id;
   await publish('o1', e);
@@ -138,9 +195,29 @@ async function election(): Promise<Signed[]> {
   for (const q of requests) await publish(q.author, q);
   for (const q of requests) for (const o of ['o1', 'o2']) await publish(o, decide(o, E, q, 'a', 3));
   for (const o of ['o1', 'o2']) await publish(o, signRoll(o, E, id, await w.log(o), 11));
-  for (let round = 0; round < 4; round++)
+  // k1 deals k2 a share that does not check, so k2 complains, k1 is left out and k2, k3 start again.
+  const forge = async (r: Rec): Promise<Rec> => {
+    const b = r.body as ShareBody;
+    if (r.concept !== key(DKG_SHARE) || r.author !== 'k1' || b.to !== 'k2' || b.attempt !== 1)
+      return r;
+    const theirs = (await w.log('k1'))
+      .records()
+      .find(
+        (c) =>
+          c.concept === key(DKG_COMMITMENT) && c.author === 'k2' && c.entity.includes('/dkg/1/'),
+      ) as Rec<CommitmentBody>;
+    const box = sealTo(
+      theirs.body.transportKey,
+      new TextEncoder().encode('01'.repeat(32)),
+      SHARE_INFO,
+    );
+    const { concept, author, stamp: at, entity } = r;
+    return record<ShareBody>({ concept, author, stamp: at, entity, body: { ...b, box } });
+  };
+  for (let round = 0; round < 8; round++)
     for (const k of E.keyholders)
-      for (const r of w.keyholder(k, E, id).step(await w.log(k), 12)) await publish(k, r);
+      for (const r of w.keyholder(k, E, id).step(await w.log(k), 12))
+        await publish(k, await forge(r));
   await publish('t1', stamp('t1', id, 'drafts_close', 20));
   await publish('t1', stamp('t1', id, 'polls_closed', 30));
   await publish(
@@ -153,9 +230,21 @@ async function election(): Promise<Signed[]> {
       body: { election: id, ballot: 'chair', votes: ['s1', 's2', 's3'], voters: VOTERS },
     }),
   );
-  for (const k of ['k1', 'k2']) await publish(k, w.keyholder(k, E, id).release(await w.log(k), 31));
+  for (const k of ['k2', 'k3']) await publish(k, w.keyholder(k, E, id).release(await w.log(k), 31));
   const tally = { counts: { chair: { asha: 1, bimal: 2 } }, disputed: [], excluded: [] };
-  await publish('o1', signResult('o1', E, id, tally, 32));
+  const sealed = signResult('o1', E, id, tally, 32);
+  await publish('o1', sealed);
+  const proposal = proposeCertification(
+    'o1',
+    E,
+    id,
+    sealed.body.root,
+    'positive',
+    'As counted.',
+    32,
+  );
+  await publish('o1', proposal);
+  await publish('o2', cosignCertification('o2', E, proposal, 32));
   await publish('o1', anchor('o1', id, await w.log('o1'), 'test', 33));
 
   // `o2` joins the network and accepts `o1`'s invitation, then two administration changes, each
@@ -170,7 +259,6 @@ async function election(): Promise<Signed[]> {
       body: { id: 'o2', name: 'Second officer', network: founding.networkId },
     }),
   );
-  const authority = founding.records.find((r) => r.concept === key(AUTHORITY))!;
   const key2 = invite();
   const invitation = invitationRecord({
     authority,
@@ -313,7 +401,7 @@ function altered(w: World, r: Signed, change: Change): Rec {
       return signAs(w, r.author, reid({ ...bare, concept: 'vote@1' }));
     case 'unvalidated':
       // A declared concept no engine validates yet.
-      return signAs(w, r.author, reid({ ...bare, concept: key(CERTIFICATION), refs: [] }));
+      return signAs(w, r.author, reid({ ...bare, concept: key(ELECTION_TALLY), refs: [] }));
     case 'dangling':
       // Names an election no store holds; a record that names none is tampered with instead.
       return 'election' in body

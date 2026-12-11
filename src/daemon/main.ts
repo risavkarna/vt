@@ -204,6 +204,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     courier,
     concepts: CONCEPTS_FOR[role](),
     relays,
+    secretsDir: join(peerDir, 'secrets'),
     vault,
     recents,
     authPrompts: 0,

@@ -34,6 +34,8 @@ import type { Rec } from '@cosys/meta';
 
 import {
   ADMIN_CANCELLATION,
+  CERTIFICATION,
+  CERTIFICATION_PROPOSAL,
   COSIGN,
   ELECTION,
   KEY_RELEASE,
@@ -68,6 +70,8 @@ export const RESERVED: ReadonlySet<string> = new Set(
     FINAL_VOTE,
     RESULT_SEAL,
     KEY_RELEASE,
+    CERTIFICATION_PROPOSAL,
+    CERTIFICATION,
     SIGNING_SESSION,
     COSIGN,
     ADMIN_CANCELLATION,

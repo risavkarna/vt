@@ -23,6 +23,7 @@ import {
   ADMIN_PROPOSAL,
   AUTHORITY,
   COSIGN,
+  ELECTION_PROPOSAL,
   NETWORK,
   OFFICER,
   SIGNING_SESSION,
@@ -120,7 +121,7 @@ function networkByHash(log: PenLog, hash: string): Rec | undefined {
     .sort((a, b) => b.stamp - a.stamp)[0];
 }
 
-/** The records of one network: its own, its primary authority's, and its users'. */
+/** The records of one network: its own, its primary authority's, its users' and its elections'. */
 function networkLog(log: PenLog, net: Rec): PenLog {
   const n = bodyOf(net);
   const authority = n.authority;
@@ -149,6 +150,8 @@ function networkLog(log: PenLog, net: Rec): PenLog {
         case key(USER):
         case key(USER_KEY):
           return b.network === n.id;
+        case key(ELECTION_PROPOSAL):
+          return b.authority === authority;
         default:
           return false;
       }
@@ -257,7 +260,7 @@ export interface OpenNetwork {
 }
 
 /** `pickArgs` to `network` alone, the party check, then upstream's `openOfficerNetwork`. */
-async function openOfficerNetwork(peer: Peer, args: Answer): Promise<OpenNetwork> {
+export async function openOfficerNetwork(peer: Peer, args: Answer): Promise<OpenNetwork> {
   pickArgs(args, ['network']);
   assertTestParty(peer);
   return openNetwork(peer, args['network']);
