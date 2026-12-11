@@ -16,6 +16,7 @@
 import { gen, mulberry32 } from '@cosys/meta';
 
 import type { Role } from '../../src/ctl/protocol';
+import { verbRows } from '../support/catalogue';
 
 export const PEERS = {
   officer: 'officer',
@@ -139,6 +140,12 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--election', 'election-1', '--token-file', TOKEN],
     ['--network', NET, '--token-file', TOKEN],
   ],
+  election: [
+    ['--network', NET, '--election', ELECTION],
+    ['--network', NET, '--election', 'election-1'],
+    ['--network', NET, '--election', 'bad id'],
+    ['--network', NET],
+  ],
   elections: [
     ['--network', NET],
     ['--network', NET, '--json'],
@@ -170,6 +177,7 @@ export const FLOW: readonly string[] = [
   'create-election',
   'elections',
   'ballot-submit',
+  'election',
 ];
 
 function flowScript(built: readonly string[]): Step[] {
@@ -194,6 +202,13 @@ function flowScript(built: readonly string[]): Step[] {
   return steps;
 }
 
+/** The rows upstream serves that vt has not built: never drawn. */
+const TODO: ReadonlySet<string> = new Set(
+  verbRows()
+    .filter((r) => r.status === 'todo')
+    .map((r) => `${r.role} ${r.verb}`),
+);
+
 /** Seed 0 is the happy path (`FLOW`); every other seed draws a script. */
 export function makeScript(seed: number, built: readonly string[], calls = 24): Step[] {
   if (seed === 0) return flowScript(built);
@@ -214,6 +229,12 @@ export function makeScript(seed: number, built: readonly string[], calls = 24): 
     const aimed = VERB_FLAGS[verb] !== undefined && r() < 0.75;
     if (aimed) label = 'officer';
     const role = aimed ? PEERS[label] : r() < 0.85 ? PEERS[label] : gen.pick(ROLE_LIST)(r);
+    // A built verb's name that upstream also serves for a role vt has not built it for yet would
+    // compare an answer with a missing verb; such a call waits until that row is built.
+    if (TODO.has(`${role} ${verb}`)) {
+      i--;
+      continue;
+    }
     // A stop is rarer than a read, so most calls find their peer up.
     if (verb === 'stop' && r() < 0.6) {
       i--;

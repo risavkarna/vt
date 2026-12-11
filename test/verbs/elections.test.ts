@@ -259,3 +259,36 @@ test('ballot-submit locks a default ballot whose needle goes only to a 0600 file
     done();
   }
 });
+
+test('election reads one election with its keyholders, timeline and each ballot locked for confirmation', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', {
+      network: net,
+      tokenFile: token,
+      keyholders: 'kh-a,kh-b,kh-c',
+    });
+    await result(d, 'ballot-submit', {
+      network: net,
+      election: electionId,
+      tokenFile: token,
+      ballotId: 'chair',
+    });
+    expect(await result(d, 'election', { network: net, election: electionId })).toMatchObject({
+      electionId,
+      title: 'vt-election',
+      type: 'o',
+      revision: 0,
+      keyholders: ['kh-a', 'kh-b', 'kh-c'],
+      keyholderThreshold: 2,
+      ballots: [{ id: 'chair', locked: true, confirmed: false }],
+    });
+    expect(await code(d, 'election', { network: net })).toBe('election-required');
+    expect(await code(d, 'election', { network: net, election: 'election-1' })).toBe(
+      'election-unknown',
+    );
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});

@@ -262,7 +262,7 @@ export function electionsOf(
     current: signed.filter((p) => p.body.date >= now).map(view),
     proposed: proposals
       .filter((p) => signers(p) < melThreshold)
-      .map((p) => ({ id: p.body.election, revision: 1, signers: signers(p) })),
+      .map((p) => ({ id: p.body.election, revision: 0, signers: signers(p) })),
     history: signed.filter((p) => p.body.date < now).map(view),
   };
 }
