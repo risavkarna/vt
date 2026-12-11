@@ -21,7 +21,7 @@ import { isAbsolute, join } from 'node:path';
 
 import type { PenLog, Rec } from '@cosys/meta';
 
-import { AUTHORITY, ELECTION_PROPOSAL, key } from '../concepts';
+import { AUTHORITY, BALLOT_PROPOSAL, ELECTION_PROPOSAL, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import { userIdOf } from '../governance/found';
@@ -425,8 +425,48 @@ async function ballotSubmit(peer: Peer, args: Answer): Promise<Answer> {
   }
 }
 
+/** Upstream's `election` read: one current election's details, and each ballot's confirmation state. */
+async function election(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  const a = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'peer'));
+  if (Object.keys(a).some((k) => k !== 'network' && k !== 'election')) throw verbRefusal('bad-arg');
+  party(peer);
+  if (typeof a.election !== 'string' || !ELECTION_ID.test(a.election))
+    throw verbRefusal('election-required');
+  const { net, log, me } = await openOfficerNetwork(peer, { network: a.network });
+  const authority = String((net.body as Json).authority);
+  const now = Date.now();
+  const e = currentElection(log, authority, a.election, now);
+  const ceb = managersOf(log, authority, now, 'ceb');
+  // A ballot names its election's proposal, not the network, so it is read from the whole store.
+  const ballots = (await held(peer))
+    .records()
+    .filter(
+      (r): r is Rec<BallotProposalBody> =>
+        r.concept === key(BALLOT_PROPOSAL) && r.refs.some((x) => x.target === e.id),
+    )
+    .sort((x, y) => x.stamp - y.stamp || (x.id < y.id ? -1 : 1))
+    .map((b) => {
+      const v = ballotConfirmation(b, me, ceb?.threshold ?? 1);
+      return { id: b.body.ballot, locked: v.locked, confirmed: v.confirmed };
+    });
+  return {
+    electionId: e.body.election,
+    title: e.body.title,
+    type: e.body.type,
+    // Upstream numbers an election's first revision 0.
+    revision: 0,
+    keyholders: [...e.body.keyholders],
+    keyholderThreshold: e.body.threshold,
+    timeline: { ...e.body.timeline },
+    ballots,
+    ms: Math.round(performance.now() - began),
+  };
+}
+
 export const ELECTION_VERBS: Registry = {
   'create-election': createElection,
   elections,
   'ballot-submit': ballotSubmit,
+  election,
 };
