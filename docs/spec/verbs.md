@@ -78,7 +78,7 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `user` | Read this officer's user record and keys | 1 network and officers | todo |
 | officer | `add-key` | Add a key (`--recovery` for a vault-held recovery key) | 1 network and officers | todo |
 | officer | `revoke-key` | Revoke a key | 1 network and officers | todo |
-| officer | `revise-user` | Revise the user's name, signed over the engine digest | 2 elections | todo |
+| officer | `revise-user` | Revise the user's name, signed over the engine digest | 2 elections | built |
 | officer | `replace-signing-key` | Replace the signing key under the recovery key and renew the intake key | 1 network and officers | todo |
 | officer | `renew-intake-key` | Renew a stranded officer intake key | 3 registration | bisimilar |
 | officer | `export-founding-bundle` | Export the founding bundle and its fingerprint to 0600 `--bundle-file` / `--fingerprint-file` | 1 network and officers | todo |
