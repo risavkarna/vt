@@ -204,6 +204,12 @@ signature tasks, elections and election.
       `overdue` in `dkg-status`, a flag for officers that ends nothing. `test/election/dkg-faults.test.ts`
       keeps F7 over all of it. Still open: the R0 commit-reveal, and officers revoking a keyholder,
       which waits for election revisions (2.2).)*
+- [ ] **4.2 Seats.** Officer `invite-keyholder`, keyholder `join`, `accept` and `decline`.
+      *(2026-12-11, first slice: `invite-keyholder` writes an INVITATION of type `k` of the election
+      proposal (`src/election/keyholders.ts`), signed by an officer of the current administration,
+      valid for one of upstream's presets (1, 12, 24, 72 or 168 hours). The private half of the seat
+      key goes only into the share, a new 0600 file in the peer's `secrets/`. `keyholder-policy`
+      counts these seats. Next: the keyholder's answer to the share, through `join` and `accept`.)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 

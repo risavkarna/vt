@@ -489,3 +489,66 @@ test('task-sign --reject closes the task as a private draft, signing nothing', a
     done();
   }
 });
+
+test('invite-keyholder writes a seat invitation a replica validates, and the share only to a 0600 file', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    expect(await code(d, 'invite-keyholder', { network: net, election: electionId })).toBe(
+      'name-required',
+    );
+    expect(
+      await code(d, 'invite-keyholder', {
+        network: net,
+        election: electionId,
+        name: 'kh-a',
+        expiryHours: '5',
+      }),
+    ).toBe('expiry-not-preset');
+    expect(
+      await code(d, 'invite-keyholder', { network: net, election: electionId, name: 'kh-a' }),
+    ).toBe('token-absent');
+    const before = (await d.peer.storage.log()).length;
+    const answer = await result(d, 'invite-keyholder', {
+      network: net,
+      election: electionId,
+      name: 'kh-a',
+      tokenFile: token,
+    });
+    expect(answer).toMatchObject({
+      electionId,
+      name: 'kh-a',
+      expiryHours: 24,
+      invitedSeats: 1,
+      signatures: 1,
+    });
+    const file = String(answer.shareFile);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    const share = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    expect(share).toMatchObject({ type: 'k', name: 'kh-a' });
+    expect(String(share.inviteKey).endsWith(String(answer.inviteKey8))).toBe(true);
+    const log = await d.peer.storage.log();
+    expect(log.length).toBe(before + 1);
+    const seat = log.at(-1)!;
+    expect(JSON.stringify(seat.body)).not.toContain(String(share.invitePrivate));
+    const replica = PenLog.of(log.slice(0, -1));
+    const k = log.find((r) => r.concept === key(USER_KEY));
+    const directory = new Directory();
+    directory.add(k?.author ?? '', String((k?.body as { key?: unknown }).key), 'person');
+    expect(validate(seat, replica, { concepts: authorityRegistry(), directory })).toBe('valid');
+    expect(
+      await result(d, 'keyholder-policy', { network: net, election: electionId }),
+    ).toMatchObject({ invitedSeats: 1 });
+    expect(
+      await code(d, 'invite-keyholder', {
+        network: net,
+        election: electionId,
+        name: 'kh-a',
+        tokenFile: token,
+      }),
+    ).toBe('share-file-exists');
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});

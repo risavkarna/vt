@@ -115,6 +115,7 @@ import {
 } from './governance/admin';
 import { ALL_SCOPES, MEMBER_KEY } from './governance/found';
 import { INVITATION_SPAN_MS, OFFICER_INVITE, chainOf, inviteeOf } from './governance/invite';
+import { KEYHOLDER_INVITE, presetExpiry, seatEntity } from './election/keyholders';
 import { canonicalOf } from './translation/network';
 import { signatureRefusal, type Directory } from './signing';
 
@@ -271,6 +272,8 @@ const namedOf = (
 const SCOPES: ReadonlySet<string> = new Set(ALL_SCOPES);
 /** Upstream's `PERSON_TEXT_RE`: a name or title an invitation offers. */
 const PERSON_TEXT = /^[\p{L}\p{N} .,'()&-]{1,80}$/u;
+/** Upstream's keyholder seat name (`invite-keyholder` `NAME_RE`). */
+const SEAT_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/;
 
 /** Thresholds as upstream's `ThresholdPoliciesValid`: each names a scope and needs one signature or more. */
 const policiesValid = (policies: unknown): boolean =>
@@ -700,69 +703,7 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
     }),
 
   [key(INVITATION)]: (r, held) =>
-    shaped(r, ['authority', 'type', 'name', 'title', 'scopes', 'expiration', 'inviteKey'], () => {
-      const b = bodyOf(r);
-      const resent = targets(r, 'supersedes').length > 0;
-      return all(
-        () => ok(text(b.authority) && b.type === OFFICER_INVITE, 'it is an officer invitation'),
-        () =>
-          ok(
-            typeof b.name === 'string' &&
-              PERSON_TEXT.test(b.name) &&
-              typeof b.title === 'string' &&
-              PERSON_TEXT.test(b.title),
-            'it offers a name and a title',
-          ),
-        () => ok(scopesValid(b.scopes) && b.scopes.length > 0, 'its scopes are scopes, each once'),
-        () =>
-          ok(
-            typeof b.inviteKey === 'string' && HASH.test(b.inviteKey),
-            'its key is 32 bytes of hex',
-          ),
-        () => ok(int(b.expiration), 'it names its expiry'),
-        () =>
-          ok(
-            r.entity === `authority/${String(b.authority)}/invitation/${String(b.inviteKey)}`,
-            'its entity',
-          ),
-        () => ok(r.refs.length === (resent ? 2 : 1), 'it names its authority, and what it resends'),
-        () => namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => 'valid'),
-        () =>
-          resent
-            ? named(r, 'supersedes', held, (prev) =>
-                all(
-                  () =>
-                    ok(
-                      prev.concept === r.concept &&
-                        prev.entity === r.entity &&
-                        json(prev.body) === json(r.body),
-                      'it resends the invitation it supersedes, unchanged',
-                    ),
-                  () => ok(prev.stamp < r.stamp, 'it is made after what it resends'),
-                  () =>
-                    ok(
-                      toSecond(r.stamp) < (b.expiration as number),
-                      'it is resent before the invitation expires',
-                    ),
-                  () => senderOrRad(r, held, prev, b.authority),
-                ),
-              )
-            : all(
-                () =>
-                  ok(
-                    b.expiration === r.stamp + INVITATION_SPAN_MS,
-                    'it expires an hour after it is made',
-                  ),
-                () =>
-                  currentAt(held, b.authority, r.stamp, (g) =>
-                    ok(
-                      usersOf(g).includes(r.author),
-                      'it is sent by an officer of the current administration',
-                    ),
-                  ),
-              ),
-      );
-    }),
+    bodyOf(r).type === KEYHOLDER_INVITE ? seatInvitation(r, held) : officerInvitation(r, held),
 
   [key(INVITATION_ANSWER)]: (r, held) => {
     const accepted = bodyOf(r).accepted === true;
@@ -944,6 +885,107 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
       );
     }),
 };
+
+/** An officer invitation, as `invite-officer` writes it, and its resends. */
+const officerInvitation = (r: Rec, held: PenLog): Verdict =>
+  shaped(r, ['authority', 'type', 'name', 'title', 'scopes', 'expiration', 'inviteKey'], () => {
+    const b = bodyOf(r);
+    const resent = targets(r, 'supersedes').length > 0;
+    return all(
+      () => ok(text(b.authority) && b.type === OFFICER_INVITE, 'it is an officer invitation'),
+      () =>
+        ok(
+          typeof b.name === 'string' &&
+            PERSON_TEXT.test(b.name) &&
+            typeof b.title === 'string' &&
+            PERSON_TEXT.test(b.title),
+          'it offers a name and a title',
+        ),
+      () => ok(scopesValid(b.scopes) && b.scopes.length > 0, 'its scopes are scopes, each once'),
+      () =>
+        ok(typeof b.inviteKey === 'string' && HASH.test(b.inviteKey), 'its key is 32 bytes of hex'),
+      () => ok(int(b.expiration), 'it names its expiry'),
+      () =>
+        ok(
+          r.entity === `authority/${String(b.authority)}/invitation/${String(b.inviteKey)}`,
+          'its entity',
+        ),
+      () => ok(r.refs.length === (resent ? 2 : 1), 'it names its authority, and what it resends'),
+      () => namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => 'valid'),
+      () =>
+        resent
+          ? named(r, 'supersedes', held, (prev) =>
+              all(
+                () =>
+                  ok(
+                    prev.concept === r.concept &&
+                      prev.entity === r.entity &&
+                      json(prev.body) === json(r.body),
+                    'it resends the invitation it supersedes, unchanged',
+                  ),
+                () => ok(prev.stamp < r.stamp, 'it is made after what it resends'),
+                () =>
+                  ok(
+                    toSecond(r.stamp) < (b.expiration as number),
+                    'it is resent before the invitation expires',
+                  ),
+                () => senderOrRad(r, held, prev, b.authority),
+              ),
+            )
+          : all(
+              () =>
+                ok(
+                  b.expiration === r.stamp + INVITATION_SPAN_MS,
+                  'it expires an hour after it is made',
+                ),
+              () =>
+                currentAt(held, b.authority, r.stamp, (g) =>
+                  ok(
+                    usersOf(g).includes(r.author),
+                    'it is sent by an officer of the current administration',
+                  ),
+                ),
+            ),
+    );
+  });
+
+/**
+ * A keyholder seat invitation, as `invite-keyholder` writes it: of an election proposal of its
+ * authority, by an officer of the current administration, valid for one of the offered presets.
+ */
+const seatInvitation = (r: Rec, held: PenLog): Verdict =>
+  shaped(r, ['authority', 'type', 'election', 'name', 'expiration', 'inviteKey'], () => {
+    const b = bodyOf(r);
+    return all(
+      () => ok(typeof b.name === 'string' && SEAT_NAME.test(b.name), 'it names the seat'),
+      () =>
+        ok(typeof b.inviteKey === 'string' && HASH.test(b.inviteKey), 'its key is 32 bytes of hex'),
+      () =>
+        ok(
+          int(b.expiration) && presetExpiry(r.stamp, b.expiration as number),
+          'it expires after one of the offered validities',
+        ),
+      () => ok(r.refs.length === 1, 'it names only its election'),
+      () =>
+        namedOf(
+          r,
+          held,
+          key(ELECTION_PROPOSAL),
+          { authority: b.authority, election: b.election },
+          (p) =>
+            all(
+              () => ok(r.entity === seatEntity(p, String(b.inviteKey)), 'its entity'),
+              () =>
+                currentAt(held, b.authority, r.stamp, (g) =>
+                  ok(
+                    usersOf(g).includes(r.author),
+                    'it is sent by an officer of the current administration',
+                  ),
+                ),
+            ),
+        ),
+    );
+  });
 
 const VALIDATORS: Readonly<Record<string, Validator>> = {
   ...GOVERNANCE,
