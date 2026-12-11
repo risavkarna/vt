@@ -72,3 +72,75 @@ export async function collectStamps(
 /** Stamps as a witness seal's attestations. */
 export const attestations = (stamps: readonly Stamp[]): Attestation[] =>
   stamps.map((s) => ({ by: s.tsa, at: s.at }));
+
+/**
+ * The witness box (ADR-0003, settled 2026-12-11): one interface over both kinds of TSA an election
+ * may declare. A **party** TSA signs `stampMessage` with its Ed25519 key, as above. An **RFC 3161**
+ * TSA answers with a time-stamp token; its verifier checks the token's message imprint against the
+ * digest and its signature against the certificate the election pins, and gives the token's
+ * `genTime`. Either way the box yields the same attestation, so seals never see which kind spoke.
+ *
+ * vt has no RFC 3161 verifier yet: parsing CMS needs DER and X.509 code, which is a dependency or a
+ * hand-written parser, and either needs its decision first. Until one is given, an RFC 3161 stamp is
+ * refused with that reason, never accepted unchecked.
+ */
+export type TsaKind = 'party' | 'rfc3161';
+
+export interface DeclaredTsa {
+  readonly name: string;
+  readonly kind: TsaKind;
+  /** Party: hex Ed25519 public key. RFC 3161: hex SHA-256 of the pinned certificate. */
+  readonly key: string;
+}
+
+export interface Rfc3161Stamp {
+  readonly tsa: string;
+  readonly digest: string;
+  /** The DER time-stamp token, hex. */
+  readonly token: string;
+}
+
+export type AnyStamp =
+  ({ readonly kind: 'party' } & Stamp) | ({ readonly kind: 'rfc3161' } & Rfc3161Stamp);
+
+/** Checks an RFC 3161 token: the witnessed time if it holds, or `null`. */
+export interface Rfc3161Verifier {
+  verify(token: Uint8Array, digest: string, pinnedCert: string): number | null;
+}
+
+export class WitnessBox {
+  private readonly byName: ReadonlyMap<string, DeclaredTsa>;
+
+  constructor(
+    declared: readonly DeclaredTsa[],
+    private readonly rfc3161: Rfc3161Verifier | null = null,
+  ) {
+    this.byName = new Map(declared.map((d) => [d.name, d]));
+  }
+
+  /** The attestation a stamp gives for `digest`, or why it gives none. */
+  check(s: AnyStamp, digest: string): Attestation | string {
+    const d = this.byName.get(s.tsa);
+    if (!d) return `${s.tsa} is not a declared TSA`;
+    if (d.kind !== s.kind) return `${s.tsa} is declared ${d.kind}, not ${s.kind}`;
+    if (s.digest !== digest) return 'the stamp witnesses another digest';
+    if (s.kind === 'party')
+      return stampValid(s, d.key) ? { by: s.tsa, at: s.at } : 'bad stamp signature';
+    if (!this.rfc3161) return 'no RFC 3161 verifier is configured';
+    let at: number | null = null;
+    try {
+      at = this.rfc3161.verify(hexToBytes(s.token), digest, d.key);
+    } catch {
+      at = null;
+    }
+    return at === null ? 'the time-stamp token does not verify' : { by: s.tsa, at };
+  }
+
+  /** The attestations of the stamps that hold; the rest are dropped. */
+  attest(stamps: readonly AnyStamp[], digest: string): Attestation[] {
+    return stamps.flatMap((s) => {
+      const a = this.check(s, digest);
+      return typeof a === 'string' ? [] : [a];
+    });
+  }
+}

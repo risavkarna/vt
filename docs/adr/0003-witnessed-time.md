@@ -29,3 +29,20 @@ E4, H5, T6. Tested with two TSA personas, one late and one silent.
 
 Which TSA protocol: RFC 3161 responses, or signed stamps from TSAs that are election parties. The
 vt starts with a test double behind one interface and leaves the choice to Risav.
+
+## Settled 2026-12-11: both kinds, behind one witness box
+
+Risav, 2026-12-11, on the coordinator's recommendation: an election may declare either kind of TSA,
+and both sit behind one witness box (`WitnessBox` in `src/time/tsa.ts`). A declared TSA names its
+kind and its key: a party TSA's Ed25519 public key, or the SHA-256 of an RFC 3161 TSA's pinned
+certificate. A party stamp is checked as before; an RFC 3161 token goes to a verifier that checks
+the message imprint against the digest and the signature against the pinned certificate, and gives
+`genTime`. Either way the box yields one attestation `{ by, at }`, so seals and laws never see which
+kind spoke. This also fits nep, whose stamps are party-signed.
+
+vt has no RFC 3161 verifier yet. Parsing a time-stamp token needs DER, CMS and X.509 code, which
+is either a new dependency (an ADR under tda ADR-01 §7) or a hand-written parser tested against
+tokens made by `openssl ts`; that choice is open. Until it is made, the box refuses every RFC 3161
+stamp with the reason "no RFC 3161 verifier is configured" rather than accepting one unchecked.
+Rejected: accepting an RFC 3161 token on its claimed `genTime` without verifying it, which would
+let the writer's clock back in.
