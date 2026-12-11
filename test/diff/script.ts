@@ -357,10 +357,10 @@ function tour(built: readonly string[]): Step[] {
 }
 
 /**
- * The officer's happy path, in the order each verb needs the one before, then each other role's
- * `readback` and `stop`: seed 0's script. Random
- * scripts reach a verb that needs an election rarely, so this one makes sure each built verb's
- * answer, and not only its refusals, is compared with upstream's.
+ * The officer's happy path, in the order each verb needs the one before, then its `readback` and
+ * each other role's: seed 0's script. Random scripts reach a verb that needs an election rarely, so
+ * this one makes sure each built verb's answer, and not only its refusals, is compared with
+ * upstream's.
  */
 export const FLOW: readonly string[] = [
   'found',
@@ -384,6 +384,8 @@ function flowScript(built: readonly string[]): Step[] {
         verb,
         flags: VERB_FLAGS[verb]?.[0] ?? [],
       });
+  // The officer's readback counts the prompts each verb asked for.
+  steps.push({ kind: 'call', label: 'officer', role: 'officer', verb: 'readback', flags: [] });
   steps.push({ kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] });
   // Every role answers its common verbs.
   for (const label of ['kh-a', 'v1'] as const) {

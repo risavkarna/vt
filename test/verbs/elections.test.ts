@@ -86,6 +86,7 @@ test('create-election writes one proposal a replica validates, and elections rea
   const { d, token, net, done } = await founded();
   try {
     const before = Date.now();
+    const prompts = d.peer.authPrompts;
     const created = await result(d, 'create-election', {
       network: net,
       tokenFile: token,
@@ -106,6 +107,8 @@ test('create-election writes one proposal a replica validates, and elections rea
       electionCount: 1,
       signatures: 1,
     });
+    // The token's preflight and the batch's one signature, as upstream counts them.
+    expect(d.peer.authPrompts - prompts).toBe(2);
     // Voting starts the lead after now rounded up to a second; it closes six minutes after the window.
     const starts = Date.parse(String(created.votingStartsAt));
     expect(starts % 1000).toBe(0);
