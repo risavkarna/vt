@@ -6157,8 +6157,8 @@
       "$net",
       "--expect-name",
       "River Town",
-      "--timeout-ms",
-      "5"
+      "--args-json",
+      "{\"timeoutMs\":\"5\"}"
      ]
     },
     {
@@ -6601,11 +6601,11 @@
      "err": [
       {
        "error": {
-        "name": "NetworkVerbError",
-        "code": "preview-mismatch",
-        "message": "officer verb refused (preview-mismatch)",
+        "name": "KeyholderVerbError",
+        "code": "bad-args",
+        "message": "keyholder join refused (bad-args) field=timeoutMs",
         "chain": [
-         "NetworkVerbError"
+         "KeyholderVerbError"
         ]
        }
       }
