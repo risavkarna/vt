@@ -109,6 +109,7 @@ export function ballotConfirmation(
   ballotRecord: Rec<BallotProposalBody>,
   me: string,
   threshold: number,
+  withdrawn = false,
 ): {
   readonly locked: boolean;
   readonly confirmed: boolean;
@@ -117,6 +118,9 @@ export function ballotConfirmation(
 } {
   const signed = ballotRecord.body.submitterSigned ? 1 : 0;
   const confirmed = signed >= threshold;
+  // Withdrawn before it was confirmed: no confirmation task is open, so it is not locked either.
+  if (withdrawn && !confirmed)
+    return { locked: false, confirmed, canWithdraw: false, ownTaskOpen: false };
   return {
     locked: !confirmed,
     confirmed,

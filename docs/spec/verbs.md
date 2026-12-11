@@ -19,7 +19,7 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `join` | Join a second officer's network (registered, not used by a one-officer run) | 1 network and officers | todo |
 | officer | `mint` | Mint a voter join code | 1 network and officers | todo |
 | officer | `create-election` | Create the election | 2 elections | bisimilar |
-| officer | `keyholder-policy` | Set the keyholder policy | 4 keys | todo |
+| officer | `keyholder-policy` | Set the keyholder policy | 4 keys | bisimilar |
 | officer | `invite-keyholder` | Invite keyholders to their seats | 4 keys | todo |
 | officer | `ballot-submit` | Propose and submit the ballot | 2 elections | bisimilar |
 | officer | `task-sign` | Sign or reject a signature task: the ballot's (`--election --ballot`) or any kind by `--task <key>` | 1 network and officers | todo |
@@ -51,8 +51,8 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `serve-authority` | List this peer in an authority's peers (Settings > Serve) | 1 network and officers | todo |
 | officer | `unserve-authority` | Remove this peer from an authority's peers | 1 network and officers | todo |
 | officer | `elections` | Read current, proposed and past elections | 2 elections | bisimilar |
-| officer | `revise-election` | Propose an election revision from a JSON `--revision-file` | 2 elections | todo |
-| officer | `withdraw-ballot` | Withdraw a ballot from confirmation | 2 elections | todo |
+| officer | `revise-election` | Propose an election revision from a JSON `--revision-file` | 2 elections | bisimilar |
+| officer | `withdraw-ballot` | Withdraw a ballot from confirmation | 2 elections | bisimilar |
 | officer | `registration-policy` | Read the registration policy, its issues and the confirmation gate | 3 registration | bisimilar |
 | officer | `set-registration-field` | Add or replace a registration field | 3 registration | bisimilar |
 | officer | `remove-registration-field` | Remove a registration field | 3 registration | bisimilar |

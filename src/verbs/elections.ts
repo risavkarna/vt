@@ -48,6 +48,7 @@ import {
   timelineArgs,
   type ElectionProposalBody,
 } from '../election/setup';
+import { revisionDraftOf, withdrawalOf } from '../election/drafts';
 import { Signer } from '../signing';
 import { validate } from '../validation';
 import { TokenRefused } from '../vault';
@@ -214,6 +215,18 @@ async function createElection(peer: Peer, args: Answer): Promise<Answer> {
   }
 }
 
+/** An authority's election proposals, oldest first. */
+function proposalsOf(log: PenLog, authority: string): Rec<ElectionProposalBody>[] {
+  return log
+    .records()
+    .filter(
+      (r): r is Rec<ElectionProposalBody> =>
+        r.concept === key(ELECTION_PROPOSAL) &&
+        (r.body as ElectionProposalBody).authority === authority,
+    )
+    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
+}
+
 async function elections(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   const a = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'peer'));
@@ -224,9 +237,17 @@ async function elections(peer: Peer, args: Answer): Promise<Answer> {
   const now = Date.now();
   const managers = managersOf(log, authority, now);
   const view = electionsOf(log, authority, managers?.threshold ?? 1, now);
+  // This officer's own revision drafts, unsigned, as upstream lists its unsigned revisions.
+  const drafts = await peer.drafts.log();
+  const revisions = proposalsOf(log, authority)
+    .filter((p) => view.current.some((e) => e.id === p.body.election))
+    .flatMap((p) => {
+      const d = revisionDraftOf(drafts, p);
+      return d ? [{ id: p.body.election, revision: d.body.revision, signers: 0 }] : [];
+    });
   return {
     current: view.current.map((e) => ({ ...e })),
-    proposed: view.proposed.map((p) => ({ ...p })),
+    proposed: [...view.proposed.map((p) => ({ ...p })), ...revisions],
     history: view.history.map((e) => ({ ...e })),
     ms: Math.round(performance.now() - began),
   };
@@ -323,6 +344,25 @@ export function currentElection(
         (r.body as ElectionProposalBody).authority === authority &&
         (r.body as ElectionProposalBody).election === id,
     ) as Rec<ElectionProposalBody>;
+}
+
+/** The call's arguments without the colocation label; any other key is `bad-arg`. */
+export function pick(args: Answer, allowed: readonly string[]): Json {
+  const a = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'peer'));
+  if (Object.keys(a).some((k) => !allowed.includes(k))) throw verbRefusal('bad-arg');
+  return a;
+}
+
+/** Upstream's `openElection` of the configuration verbs: the id's shape first, then the network. */
+export async function openConfigElection(
+  peer: Peer,
+  a: Json,
+): Promise<{ log: PenLog; me: string; authority: string; election: Rec<ElectionProposalBody> }> {
+  if (typeof a.election !== 'string' || !ELECTION_ID.test(a.election))
+    throw verbRefusal('election-required');
+  const { net, log, me } = await openOfficerNetwork(peer, { network: a.network });
+  const authority = String((net.body as Json).authority);
+  return { log, me, authority, election: currentElection(log, authority, a.election, Date.now()) };
 }
 
 /**
@@ -442,6 +482,7 @@ async function election(peer: Peer, args: Answer): Promise<Answer> {
   const now = Date.now();
   const e = currentElection(log, authority, a.election, now);
   const ceb = managersOf(log, authority, now, 'ceb');
+  const drafts = await peer.drafts.log();
   // A ballot names its election's proposal, not the network, so it is read from the whole store.
   const ballots = (await held(peer))
     .records()
@@ -451,7 +492,12 @@ async function election(peer: Peer, args: Answer): Promise<Answer> {
     )
     .sort((x, y) => x.stamp - y.stamp || (x.id < y.id ? -1 : 1))
     .map((b) => {
-      const v = ballotConfirmation(b, me, ceb?.threshold ?? 1);
+      const v = ballotConfirmation(
+        b,
+        me,
+        ceb?.threshold ?? 1,
+        withdrawalOf(drafts, b) !== undefined,
+      );
       return { id: b.body.ballot, locked: v.locked, confirmed: v.confirmed };
     });
   return {

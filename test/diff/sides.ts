@@ -19,13 +19,17 @@ import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../../src/cli/cli';
 import {
+  BALLOT,
   ELECTION,
   ME8,
   NET,
+  NO_BALLOT,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
   PEERS,
+  REVISION,
+  REVISION_FILE,
   TOKEN,
   type Label,
   type Step,
@@ -147,8 +151,14 @@ class Made {
   private readonly nets = new Map<Label, string>();
   private readonly me8s = new Map<Label, string>();
   private readonly elections = new Map<Label, string>();
+  private readonly ballots = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
+  }
+  revisionFile(): string {
+    const path = join(this.scratch, 'tokens', 'revision.json');
+    if (!existsSync(path)) writeFileSync(path, REVISION_FILE, { mode: 0o600, flag: 'wx' });
+    return path;
   }
   token(label: Label): string {
     const path = join(this.scratch, 'tokens', `${label}.token`);
@@ -166,12 +176,16 @@ class Made {
             ? (this.me8s.get(label) ?? NO_ME8)
             : f === ELECTION
               ? (this.elections.get(label) ?? NO_ELECTION)
-              : f,
+              : f === BALLOT
+                ? (this.ballots.get(label) ?? NO_BALLOT)
+                : f === REVISION
+                  ? this.revisionFile()
+                  : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
     if (raw.exit !== 0) return;
-    let answer: { networkHash?: unknown; me8?: unknown; electionId?: unknown };
+    let answer: { networkHash?: unknown; me8?: unknown; electionId?: unknown; ballotId?: unknown };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
     } catch {
@@ -183,6 +197,8 @@ class Made {
       this.me8s.set(step.label, answer.me8);
     if (step.verb === 'create-election' && typeof answer.electionId === 'string')
       this.elections.set(step.label, answer.electionId);
+    if (step.verb === 'ballot-submit' && typeof answer.ballotId === 'string')
+      this.ballots.set(step.label, answer.ballotId);
   }
 }
 
