@@ -506,14 +506,37 @@ const senderOrRad = (r: Rec, held: PenLog, version: Rec, authority: unknown): Ve
 };
 
 const GOVERNANCE: Readonly<Record<string, Validator>> = {
-  [key(USER)]: (r) =>
+  // A user writes its own record; a revision supersedes the last one, under a new name.
+  [key(USER)]: (r, held) =>
     shaped(r, ['id', 'name', 'network'], () => {
       const b = bodyOf(r);
+      const revised = targets(r, 'supersedes').length > 0;
       return all(
         () => ok(text(b.id) && text(b.name) && text(b.network), 'its fields are named'),
         () => ok(r.author === b.id, 'a user writes its own record'),
         () => ok(r.entity === `network/${String(b.network)}/user/${String(b.id)}`, 'its entity'),
-        () => ok(r.refs.length === 0, 'a user names no record'),
+        () => ok(r.refs.length === (revised ? 1 : 0), 'a user names only what it revises'),
+        () =>
+          revised
+            ? all(
+                () =>
+                  ok(
+                    typeof b.name === 'string' && PERSON_TEXT.test(b.name),
+                    'a revised name is a name',
+                  ),
+                () =>
+                  named(r, 'supersedes', held, (prev) =>
+                    all(
+                      () =>
+                        ok(
+                          prev.concept === r.concept && prev.entity === r.entity,
+                          'it revises its own user record',
+                        ),
+                      () => ok(prev.stamp < r.stamp, 'it is made after what it revises'),
+                    ),
+                  ),
+              )
+            : 'valid',
       );
     }),
 

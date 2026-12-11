@@ -137,3 +137,28 @@ test('a network revision is a private draft until an rn officer applies it as a 
     done();
   }
 });
+
+test('revise-user writes a user record that supersedes the live one, and admin reads the new name', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    expect(await code(d, 'revise-user', { network: net })).toBe('name-required');
+    expect(await code(d, 'revise-user', { network: net, name: 'Asha K' })).toBe('token-absent');
+    const before = await d.peer.storage.log();
+    expect(
+      await result(d, 'revise-user', { network: net, name: 'Asha K', tokenFile: token }),
+    ).toMatchObject({ name: 'Asha K', signatures: 1 });
+    const log = await d.peer.storage.log();
+    expect(log.length).toBe(before.length + 1);
+    const k = log.find((r) => r.concept === key(USER_KEY));
+    const directory = new Directory();
+    directory.add(k?.author ?? '', String((k?.body as { key?: unknown }).key), 'person');
+    expect(
+      validate(log.at(-1)!, PenLog.of(before), { concepts: authorityRegistry(), directory }),
+    ).toBe('valid');
+    const admin = await result(d, 'admin', { network: net });
+    expect((admin.officers as { name: unknown }[])[0]?.name).toBe('Asha K');
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});

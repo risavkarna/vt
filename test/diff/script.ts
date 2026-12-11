@@ -325,6 +325,12 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--token-file', TOKEN],
     ['--network', NET],
   ],
+  'revise-user': [
+    ['--network', NET, '--name', 'Asha K', '--token-file', TOKEN],
+    ['--network', NET, '--name', '<x>', '--token-file', TOKEN],
+    ['--network', NET, '--token-file', TOKEN],
+    ['--network', NET, '--name', 'Asha K'],
+  ],
   'invite-keyholder': [
     [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'],
     [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-b', '--expiry-hours', '168'],
@@ -704,6 +710,8 @@ export const FLOW: readonly string[] = [
   'propose-network-revision',
   'apply-network-revision',
   'network',
+  'revise-user',
+  'admin',
 ];
 
 function flowScript(built: readonly string[]): Step[] {

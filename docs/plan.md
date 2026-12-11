@@ -142,6 +142,9 @@ signature tasks, elections and election.
       drafts on the officer's peer (deviation X9), `revise-election`, `keyholder-policy` and
       `withdraw-ballot`. `task-sign` and `tasks` confirm a ballot through a `ceb` signing
       session. Signing revision drafts and the core's `ELECTION` record come next.)*
+      *(Same day: the network revision verbs, proposals as private drafts (X9) and applying as a
+      signed `network` record that supersedes the live one, and `revise-user`, a user record
+      that supersedes the officer's own.)*
 
 ## Track 3: registration (verbs track 3)
 
