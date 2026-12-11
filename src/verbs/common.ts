@@ -25,6 +25,7 @@ import { USER_REVISION_VERBS } from './revise-user';
 import { TASK_VERBS } from './tasks';
 import { INTAKE_CEREMONY_VERBS } from './intake-ceremony';
 import { VOTER_CEREMONY_VERBS } from './voter-ceremony';
+import { VOTER_CONTINUITY_VERBS } from './voter-continuity';
 import { REGISTRANT_VERBS } from './registrants';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
@@ -93,5 +94,11 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...USER_REVISION_VERBS,
   },
   keyholder: { ...COMMON },
-  voter: { ...COMMON, ...VOTER_JOIN_VERBS, ...VOTER_READ_VERBS, ...VOTER_CEREMONY_VERBS },
+  voter: {
+    ...COMMON,
+    ...VOTER_JOIN_VERBS,
+    ...VOTER_READ_VERBS,
+    ...VOTER_CEREMONY_VERBS,
+    ...VOTER_CONTINUITY_VERBS,
+  },
 };

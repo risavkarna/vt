@@ -21,7 +21,6 @@ import { targets, type PenLog, type Rec } from '@cosys/meta';
 import {
   ASSOCIATION,
   ATTESTATION_CHALLENGE,
-  ATTESTATION_VERDICT,
   REGISTRATION_DECISION,
   RETRACTION,
   key,
@@ -35,6 +34,7 @@ import {
   REGISTRANT_STATUSES,
   actionsFor,
   lifecycle,
+  liveAssociations,
   publicOf,
   registrantsOf,
   type RegistrantBody,
@@ -52,7 +52,7 @@ import {
   resolve,
   write,
 } from './intake';
-import { requestsOf, tiersOf } from './intake-ceremony';
+import { notify, requestsOf, tiersOf } from './intake-ceremony';
 import { networkVerbError, verbRefusal } from './refusals';
 
 const APPROVAL = ['tokenFile', 'approvalToken'];
@@ -227,9 +227,11 @@ async function setRegistrantStatus(peer: Peer, args: Answer): Promise<Answer> {
     const expiration =
       action === 'renew' ? new Date(String(a.expiration)).toISOString() : head.body.expiration;
     const me = userIdOf(peer.vault.publicKey() ?? '');
-    const [next] = (await write(peer, all, me, secret, [
+    const signed = await write(peer, all, me, secret, [
       lifecycle(me, head, { status: to ?? head.body.status, expiration }, Date.now()),
-    ])) as Rec<RegistrantBody>[];
+    ]);
+    await tellVoter(peer, String(a.network), all, id, signed);
+    const next = signed[0] as Rec<RegistrantBody> | undefined;
     return {
       registrantId: id,
       action,
@@ -247,33 +249,69 @@ async function associations(peer: Peer, args: Answer): Promise<Answer> {
   const a = base(peer, args, ['registrant']);
   const id = idArg(a, 'registrant');
   const { all } = await resolve(peer, String(a.network), String(a.authority));
-  const of = (concept: string): Rec[] =>
-    all
-      .records()
-      .filter(
-        (r) => r.concept === concept && (r.body as { registrant?: unknown }).registrant === id,
-      );
-  const verdicts = new Map<string, unknown>();
-  for (const v of of(key(ATTESTATION_VERDICT)).sort((x, y) => x.stamp - y.stamp)) {
-    const b = v.body as { deviceKey?: unknown; verdict?: unknown };
-    verdicts.set(String(b.deviceKey), b.verdict ?? null);
-  }
+  // An association is enacted only by an attestation that passed, so its verdict is `pass`.
   return {
-    associations: of(key(ASSOCIATION)).map((r) => {
-      const device = String((r.body as { deviceKey?: unknown }).deviceKey);
-      return { deviceKey8: device.slice(-8), verdict: verdicts.get(device) ?? null };
-    }),
+    associations: liveAssociations(all)
+      .filter((r) => r.body.registrant === id)
+      .map((r) => ({ deviceKey8: r.body.deviceKey.slice(-8), verdict: 'pass' })),
     ms: ms(began),
   };
 }
 
-/** The challenges no retraction has removed, each with its registrant, by nonce. */
-export function challengesOf(all: PenLog): { r: Rec<ChallengeBody>; registrantId: string }[] {
+async function removeAssociation(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  const a = base(peer, args, ['registrant', 'device', ...APPROVAL]);
+  const id = idArg(a, 'registrant');
+  if (typeof a.device !== 'string' || !/^[A-Za-z0-9]{8}$/.test(a.device))
+    throw verbRefusal('device-required');
+  const tail = a.device;
+  const secret = intakeSecret(peer, a);
+  try {
+    const network = String(a.network);
+    const { all } = await resolve(peer, network, String(a.authority));
+    const hits = liveAssociations(all).filter(
+      (r) => r.body.registrant === id && r.body.deviceKey.slice(-8) === tail,
+    );
+    if (hits.length === 0) throw verbRefusal('device-unknown');
+    if (hits.length > 1) throw verbRefusal('device-ambiguous');
+    const me = userIdOf(peer.vault.publicKey() ?? '');
+    const signed = await write(peer, all, me, secret, [retract(me, hits[0]!, Date.now())]);
+    await tellVoter(peer, network, all, id, signed);
+    return { registrantId: id, removed: tail, ms: ms(began) };
+  } finally {
+    secret.fill(0);
+  }
+}
+
+/** Hands the registrant's voter what changed about them, as the ceremony's notices go. */
+async function tellVoter(
+  peer: Peer,
+  network: string,
+  all: PenLog,
+  registrantId: string,
+  signed: readonly Rec[],
+): Promise<void> {
+  const head = registrantsOf(all).get(registrantId);
+  const voter = head && requestOf(all, head)?.author;
+  if (voter) await notify(peer, network, voter, signed);
+}
+
+/** The challenges no retraction removed and no association consumed, by nonce. */
+export function challengesOf(
+  all: PenLog,
+): { r: Rec<ChallengeBody>; request: string; registrantId: string }[] {
   const retracted = new Set(
     all
       .records()
       .filter((r) => r.concept === key(RETRACTION))
       .flatMap((r) => targets(r, 'retracts')),
+  );
+  // Upstream's associate consumes the challenge it answered.
+  const associated = new Set(
+    all
+      .records()
+      .filter((r) => r.concept === key(ASSOCIATION))
+      .flatMap((r) => targets(r, 'of')),
   );
   return (
     all.records().filter((r) => r.concept === key(ATTESTATION_CHALLENGE)) as Rec<ChallengeBody>[]
@@ -282,8 +320,13 @@ export function challengesOf(all: PenLog): { r: Rec<ChallengeBody>; registrantId
     .map((c) => {
       const step = all.get(targets(c, 'of')[0] ?? '');
       const q = step && all.get(targets(step, 'decides')[0] ?? '');
-      return { r: c, registrantId: String((q?.body as { registrant?: unknown })?.registrant) };
+      return {
+        r: c,
+        request: q?.id ?? '',
+        registrantId: String((q?.body as { registrant?: unknown })?.registrant),
+      };
     })
+    .filter((c) => !associated.has(c.request))
     .sort((x, y) => (x.r.body.nonce < y.r.body.nonce ? -1 : 1));
 }
 
@@ -323,6 +366,7 @@ export const REGISTRANT_VERBS: Registry = {
   registrant,
   'set-registrant-status': setRegistrantStatus,
   associations,
+  'remove-association': removeAssociation,
   'attestation-challenges': attestationChallenges,
   'remove-attestation-challenge': removeAttestationChallenge,
 };

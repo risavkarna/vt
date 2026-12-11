@@ -14,7 +14,7 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
 | X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
@@ -115,6 +115,26 @@ cursor the last id, and `total` only on a page without a cursor.
 | `associations`: `associations` | associations an accepted attestation enacted; in production posture none is accepted, on either side | equal |
 | every other field | the same as U's | equal; `ms` kind only |
 
-*Open.* Accepting a token attestation (a test-posture daemon) comes with the association verbs
-(`remove-association`, re-association); until then `remove-association` can only refuse and stays
-`todo`. The access trail is not read yet (`access-history`, track 1).
+**Accepted devices** (written 2026-12-11, track 3). An officer daemon started with
+`--accept-token-attestations` (test posture, as U's) accepts a token attestation at its next
+sync: it signs an `a` step and an `association` record enacting it (U: the `Association` row and
+a `pass` verdict), deposits both to the voter, and the challenge the answer used is no longer
+listed, as U's associate consumes it. `remove-association` retracts the association and tells the
+voter. The voter's `read-decision` status follows U's `resolveRegistrationStatus` over what the
+voter holds: `registered` with a live association to an active registrant, `indeterminate` once
+an accepted request has lost its association. `registration-code` derives U's code (the same
+domain strings, alphabet and length) from a deterministic signature of the registrant id by the
+voter's identity key, which in C is Ed25519 (U: secp256k1), so the two sides' codes differ for
+the same registrant; neither is stored, and the file is the only place it goes.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `peer-sync`, `registrations`: `posture` | `token` on a daemon that accepts token attestations, else the start posture | equal |
+| `associations`: `verdict` | `pass`: an association is enacted only by an attestation that passed | equal |
+| `registration-code`: `codeFile` | the 0600 file written | kind only |
+| every other field | the same as U's | equal; `ms` kind only |
+
+*Open.* Re-association (`reassociate` and its officer review), and with it `device-retired` and
+`reassociation-status`. The registration code is not yet bound at registration, as U's P2P route
+sends it; that comes with re-association. The access trail is not read yet (`access-history`,
+track 1).

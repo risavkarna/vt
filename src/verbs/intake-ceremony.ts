@@ -50,7 +50,12 @@ import {
   type ChecklistItem,
   type Tiers,
 } from '../election/ceremony';
-import { enactRegistrant, registrantPublic } from '../election/registrant';
+import {
+  associate,
+  enactRegistrant,
+  liveAssociations,
+  registrantPublic,
+} from '../election/registrant';
 import { policyOf } from '../election/policy';
 import type { ElectionProposalBody } from '../election/setup';
 import { userIdOf } from '../governance/found';
@@ -147,7 +152,7 @@ const countOf = (all: PenLog, concept: string, where: (r: Rec) => boolean = () =
   all.records().filter((r) => r.concept === concept && where(r)).length;
 
 /** Upstream's `Association` and `AssociationDecision` status `c` counts. */
-const associations = (all: PenLog): number => countOf(all, key(ASSOCIATION));
+const associations = (all: PenLog): number => liveAssociations(all).length;
 const challenges = (all: PenLog): number =>
   countOf(all, key(ASSOCIATION_DECISION), (r) => bodyOf(r).status === 'c');
 
@@ -163,8 +168,12 @@ function attestationRows(all: PenLog, authority: string): { elections: number; s
   };
 }
 
+/** Upstream's attestation posture: `token` on a daemon that accepts token attestations. */
+export const attestationPosture = (peer: Peer): string =>
+  peer.info.acceptTokenAttestations ? 'token' : peer.info.posture;
+
 /** Hands the voter whose request it is what an officer wrote about it, in its mailbox. */
-async function notify(
+export async function notify(
   peer: Peer,
   network: string,
   voter: string,
@@ -191,8 +200,9 @@ async function steps(
   network: string,
   authority: string,
   sign: Signing,
-): Promise<{ tokenRefused: number }> {
+): Promise<{ tokenRefused: number; tokenAccepted: number }> {
   let tokenRefused = 0;
+  let tokenAccepted = 0;
   const now = Date.now();
   const all = PenLog.of(await peer.storage.log());
   const requests = new Map(requestsOf(all, authority).map((r) => [r.id, r]));
@@ -202,6 +212,7 @@ async function steps(
     const state = associationStateOf(all, q);
     let out: Rec[] = [];
     let refusal = false;
+    let accepting = false;
     if (state.status === 'p' && statusOf(all, req) === 'a') {
       const step = decideAssociation(sign.me, q, { status: 'c', refusal: '' }, now);
       out = [step, challenge(sign.me, step, bytesToHex(randomBytes(32)), now)];
@@ -216,13 +227,18 @@ async function steps(
         all
           .records()
           .some((r) => r.concept === key(ATTESTATION_ANSWER) && targets(r, 'answers')[0] === c.id);
-      // A token attestation is refused in production posture, as upstream's verifier refuses it.
-      // Accepting one (a test posture daemon) comes with associations.
+      // A token attestation is refused in production posture, as upstream's verifier refuses it,
+      // and accepted by a daemon started to accept them (test posture): the `a` step enacts the
+      // association.
       if (answered && !peer.info.acceptTokenAttestations) {
         out = [
           decideAssociation(sign.me, q, { status: 'r', refusal: 'token-attestation-refused' }, now),
         ];
         refusal = true;
+      } else if (answered) {
+        const step = decideAssociation(sign.me, q, { status: 'a', refusal: '' }, now);
+        out = [step, associate(sign.me, q, step, now)];
+        accepting = true;
       }
     }
     if (out.length === 0) continue;
@@ -238,9 +254,10 @@ async function steps(
       out,
     );
     if (refusal) tokenRefused++;
+    if (accepting) tokenAccepted++;
     await notify(peer, network, q.author, signed);
   }
-  return { tokenRefused };
+  return { tokenRefused, tokenAccepted };
 }
 
 async function peerSync(peer: Peer, args: Answer): Promise<Answer> {
@@ -283,7 +300,7 @@ async function peerSync(peer: Peer, args: Answer): Promise<Answer> {
     ).size;
     waiting.set(peer, pending);
     const sign: Signing = { me: userIdOf(peer.vault.publicKey() ?? ''), secret, refused: 0 };
-    const { tokenRefused } = await steps(peer, network, authority, sign);
+    const { tokenRefused, tokenAccepted } = await steps(peer, network, authority, sign);
     const after = PenLog.of(await peer.storage.log());
     return {
       imported: count,
@@ -292,8 +309,8 @@ async function peerSync(peer: Peer, args: Answer): Promise<Answer> {
       associations: { before, after: associations(after) },
       challenges: challenges(after),
       attestation: {
-        posture: peer.info.posture,
-        token: { accepted: 0, refused: tokenRefused },
+        posture: attestationPosture(peer),
+        token: { accepted: tokenAccepted, refused: tokenRefused },
         platform: { accepted: 0, refused: 0 },
       },
       refusals: tokenRefused > 0 ? ['token-attestation-refused'] : [],
@@ -399,7 +416,7 @@ async function registrations(peer: Peer, args: Answer): Promise<Answer> {
   counts.associations = associations(all);
   const me = userIdOf(peer.vault.publicKey() ?? '');
   return {
-    posture: peer.info.posture,
+    posture: attestationPosture(peer),
     intake: intakeState(keys, all, authority, me, Date.now()),
     attestationRows: attestationRows(all, authority),
     counts,

@@ -31,7 +31,12 @@ const LABELS = Object.keys(PEERS) as Label[];
 const ROLE_LIST: Role[] = ['officer', 'keyholder', 'voter'];
 
 export type Step =
-  | { readonly kind: 'start'; readonly label: Label }
+  | {
+      readonly kind: 'start';
+      readonly label: Label;
+      /** Test-posture start flags, such as the officer's `--accept-token-attestations`. */
+      readonly flags?: readonly string[];
+    }
   | {
       readonly kind: 'call';
       readonly label: Label;
@@ -520,6 +525,80 @@ const CEREMONY: Step[] = (() => {
 })();
 
 /**
+ * A device that passes: an officer that accepts token attestations (test posture) associates the
+ * voter's device once it answers its challenge; the voter reads itself registered and writes its
+ * registration code; the officer removes the association and the voter is no longer registered.
+ */
+const ASSOCIATED: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('assoc-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rg = ['--registrant', REGISTRANT];
+  const full = ['--registrant-file', privateFile('registrant-full.json'), '--election', ELECTION];
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('as-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('read-decision', ...n),
+    v('registration-code', ...n, ...t),
+    v('registration-code', ...n, '--code-file', secret('rc0')),
+    v('registration-code', ...n, '--code-file', secret('rc0'), ...t),
+    v('register', ...n, ...full, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('peer-sync', ...at, ...t),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    v('read-decision', ...n),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('registrations', ...at),
+    o('attestation-challenges', ...at),
+    o('registrants', ...at),
+    o('associations', ...at, ...rg),
+    v('read-decision', ...n),
+    v('read-decision', ...n, '--wait-for', 'registered', '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '2000'),
+    v('registration-code', ...n, '--code-file', secret('rc1'), ...t),
+    v('registration-code', ...n, '--code-file', secret('rc1'), ...t),
+    o('remove-association', ...at, ...rg, '--device', DEVICE),
+    o('remove-association', ...at, ...rg, '--device', 'short', ...t),
+    o('remove-association', ...at, '--device', DEVICE, ...t),
+    o('remove-association', ...at, ...rg, '--device', 'abcdefgh', ...t),
+    o('remove-association', ...at, ...rg, '--device', DEVICE, ...t),
+    o('associations', ...at, ...rg),
+    o('peer-sync', ...at, ...t),
+    v('read-decision', ...n),
+    v('registration-code', ...n, '--code-file', secret('rc2'), ...t),
+    v('stage-association', ...n, ...t),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
  * The registrant roster: an approved registrant listed and read, its tiers read into private
  * files, its device's challenge removed, and each lifecycle action taken on it.
  */
@@ -959,6 +1038,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
   ceremony: CEREMONY,
   decisions: DECISIONS,
   roster: ROSTER,
+  associated: ASSOCIATED,
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */

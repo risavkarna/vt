@@ -205,6 +205,12 @@ signature tasks, elections and election.
       challenge. All six are `bisimilar` (script `roster`), under deviation X8 and ADR-0010's
       amendment on the roster. The doors law now also runs the happy path and the administration
       tour.)*
+      *(Same day, eighth slice: accepted devices. An officer started with
+      `--accept-token-attestations` associates a device whose token answer arrives; officer
+      `remove-association` and voter `registration-code` are `bisimilar` (script `associated`),
+      and the voter's `read-decision` reads `registered` and `indeterminate` as upstream's does.
+      Validators for `association` and its retraction. Runner scripts may start a daemon with
+      test-posture flags, and the doors law boots that officer the same way.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

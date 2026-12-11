@@ -48,6 +48,7 @@ import {
 } from '../election/ceremony';
 import { currentEncryptionKey } from '../election/intake';
 import { policyOf } from '../election/policy';
+import { liveAssociations, registrantsOf } from '../election/registrant';
 import { managersOf, type ElectionProposalBody } from '../election/setup';
 import { userIdOf } from '../governance/found';
 import { readPrivate } from '../secret-files';
@@ -183,14 +184,14 @@ function tiersOf(form: readonly FormField[], d: Draft): Tiers {
   return { public: pub, privateDetails, selectiveDetails };
 }
 
-interface Approved {
+export interface Approved {
   readonly secret: Uint8Array;
   readonly pub: string;
   readonly me: string;
 }
 
 /** Upstream's `withVoterApproval`: a token, and the identity the voter joined with. */
-function approve(peer: Peer, a: Answer): Approved {
+export function approve(peer: Peer, a: Answer): Approved {
   const tokenFile = tokenForm(a);
   const pub = peer.vault.publicKey();
   if (pub === null) throw voterRefusal('identity-absent');
@@ -467,7 +468,7 @@ const met = (w: WaitFor, r: Reading): boolean =>
           r.registrationDecision === 'r';
 
 /** Takes the officer's notices from the voter's mailbox, each through the door. */
-async function takeNotices(peer: Peer): Promise<PenLog> {
+export async function takeNotices(peer: Peer): Promise<PenLog> {
   const all = await held(peer);
   const door = new Door(peer.storage, { concepts: peer.concepts, directory: directoryOf(all) });
   for (const r of await peer.courier.collect()) await door.arrive(r);
@@ -520,8 +521,41 @@ function readingOf(all: PenLog, last: Staged): Reading {
   return {
     registrationDecision: reg?.body.outcome ?? 'none',
     associationDecision: assoc?.body.status ?? 'none',
-    status: noticed ? 'pending' : 'notRegistered',
+    status: registrationStatusOf(all, last.identity, () => noticed),
   };
+}
+
+/**
+ * Upstream's `resolveRegistrationStatus`, over what this voter holds: `registered` when its device
+ * key has a live association with an active registrant, `indeterminate` when an association names
+ * a registrant it does not hold or an accepted request has lost its association, and otherwise
+ * `pending` once an officer has noticed one of its requests (`noticed`), else `notRegistered`.
+ */
+export function registrationStatusOf(
+  all: PenLog,
+  deviceKey: string,
+  noticed: () => boolean,
+): string {
+  const rows = liveAssociations(all).filter((r) => r.body.deviceKey === deviceKey);
+  const heads = registrantsOf(all);
+  let dangling = false;
+  for (const row of rows) {
+    const head = heads.get(row.body.registrant);
+    if (!head) dangling = true;
+    else if (head.body.status === 'a') return 'registered';
+  }
+  if (rows.length > 0) return dangling ? 'indeterminate' : 'notRegistered';
+  const me = userIdOf(deviceKey);
+  const accepted = all
+    .records()
+    .some(
+      (r) =>
+        r.concept === key(ASSOCIATION_DECISION) &&
+        (r.body as AssociationDecisionBody).status === 'a' &&
+        all.get(targets(r, 'decides')[0] ?? '')?.author === me,
+    );
+  if (accepted) return 'indeterminate';
+  return noticed() ? 'pending' : 'notRegistered';
 }
 
 const sleep = (t: number): Promise<void> => new Promise((r) => setTimeout(r, t));
@@ -539,7 +573,14 @@ async function readDecision(peer: Peer, args: Answer): Promise<Answer> {
   const waitMs = waitMsOf(a.waitMs, 0, READ_DECISION_WAIT_MAX_MS, 0);
   const last = peer.attempts.last();
   await openVoterNetwork(peer, network);
-  if (last === null) return { attempt: 'none', status: 'notRegistered', ms: ms(began) };
+  if (last === null) {
+    const key = peer.vault.publicKey();
+    const status =
+      key === null
+        ? 'notRegistered'
+        : registrationStatusOf(await takeNotices(peer), key, () => false);
+    return { attempt: 'none', status, ms: ms(began) };
+  }
   const deadline = Date.now() + waitMs;
   let polls = 0;
   let reading: Reading;

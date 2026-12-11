@@ -46,7 +46,12 @@ import { submitBallot } from '../../src/election/ballots';
 import { publishEncryptionKey, reviseIntakePolicy } from '../../src/election/intake';
 import { addDisclosure, retract, setAttestation } from '../../src/election/policy';
 import { cliTimeline, defaultQuestions, proposeElection } from '../../src/election/setup';
-import { enactRegistrant, lifecycle, registrantPublic } from '../../src/election/registrant';
+import {
+  associate,
+  enactRegistrant,
+  lifecycle,
+  registrantPublic,
+} from '../../src/election/registrant';
 import { stamp } from '../../src/election/witness';
 import {
   RAD,
@@ -281,6 +286,12 @@ async function election(): Promise<Signed[]> {
     'o1',
     decideAssociation('o1', device, { status: 'r', refusal: 'token-attestation-refused' }, 4),
   );
+  // A device that passed is associated, and an officer removes the association.
+  const accepted = decideAssociation('o1', device, { status: 'a', refusal: '' }, 4);
+  await publish('o1', accepted);
+  const associated = associate('o1', device, accepted, 4);
+  await publish('o1', associated);
+  await publish('o1', retract('o1', associated, 5));
   const e = createElection('o1', 1, E);
   const id = e.id;
   await publish('o1', e);

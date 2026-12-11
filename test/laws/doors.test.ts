@@ -27,7 +27,7 @@ import { Ids, lines, normaliseLine } from '../diff/normalise';
 import { isCeremonyRequest } from '../../src/election/ceremony';
 import { statusOf } from '../../src/verbs/intake-ceremony';
 import { challengesOf } from '../../src/verbs/registrants';
-import { registrantsOf } from '../../src/election/registrant';
+import { liveAssociations, registrantsOf } from '../../src/election/registrant';
 import { networkByHash } from '../../src/verbs/officer';
 import {
   AUTHORITY,
@@ -52,6 +52,8 @@ import {
   NO_REGISTRANT,
   NONCE,
   NO_NONCE,
+  DEVICE,
+  NO_DEVICE,
   writePrivateFile,
   TOKEN,
   VERB_FLAGS,
@@ -94,7 +96,7 @@ beforeAll(async () => {
 });
 
 /** Boots every role on both twins, in the directories of the current generation. */
-async function bootAll(): Promise<void> {
+async function bootAll(acceptTokenAttestations = false): Promise<void> {
   for (const twin of TWINS)
     for (const role of ROLES) {
       const d = await runDaemon(
@@ -105,7 +107,7 @@ async function bootAll(): Promise<void> {
           peerDir: dirOf(role, twin),
           relayEnv: join(scratch, 'relay.env'),
           posture: 'production',
-          acceptTokenAttestations: false,
+          acceptTokenAttestations: role === 'officer' && acceptTokenAttestations,
           relayReadyMs: 5000,
         },
         { out: () => {}, exit: () => {} },
@@ -119,13 +121,13 @@ async function bootAll(): Promise<void> {
  * Stops every daemon and boots fresh ones in new directories, so a written-out script starts from
  * empty peers as it does in the live record, whatever the scripts before it left behind.
  */
-async function rebootAll(): Promise<void> {
+async function rebootAll(acceptTokenAttestations = false): Promise<void> {
   for (const twin of daemons.values()) {
     for (const d of twin.values()) await d.stop('test');
     twin.clear();
   }
   generation += 1;
-  await bootAll();
+  await bootAll(acceptTokenAttestations);
 }
 
 afterAll(async () => {
@@ -254,15 +256,18 @@ async function firstRequest(twin: Twin, authority8: string): Promise<string> {
   return first ? first.body.registrant : NO_REQUEST;
 }
 
-/** The first registrant, by id, and the first open challenge, by nonce, a twin's officer holds. */
-async function firstRoster(twin: Twin): Promise<{ registrant: string; nonce: string }> {
+/** A twin's officer's first registrant by id, first open challenge by nonce, and first device. */
+async function firstRoster(
+  twin: Twin,
+): Promise<{ registrant: string; nonce: string; device: string }> {
   const d = daemonOf('officer', twin);
-  if (!d) return { registrant: NO_REGISTRANT, nonce: NO_NONCE };
+  if (!d) return { registrant: NO_REGISTRANT, nonce: NO_NONCE, device: NO_DEVICE };
   const all = PenLog.of(await d.peer.storage.log());
   const ids = [...registrantsOf(all).keys()].sort();
   return {
     registrant: ids[0] ?? NO_REGISTRANT,
     nonce: challengesOf(all)[0]?.r.body.nonce ?? NO_NONCE,
+    device: liveAssociations(all)[0]?.body.deviceKey.slice(-8) ?? NO_DEVICE,
   };
 }
 
@@ -303,14 +308,16 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                         ? roster.registrant
                         : f === NONCE
                           ? roster.nonce
-                          : f.startsWith(SECRET_PREFIX)
-                            ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                            : f.startsWith(PRIVATE_FILE_PREFIX)
-                              ? writePrivateFile(
-                                  secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
-                                  f.slice(PRIVATE_FILE_PREFIX.length),
-                                )
-                              : f,
+                          : f === DEVICE
+                            ? roster.device
+                            : f.startsWith(SECRET_PREFIX)
+                              ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                              : f.startsWith(PRIVATE_FILE_PREFIX)
+                                ? writePrivateFile(
+                                    secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
+                                    f.slice(PRIVATE_FILE_PREFIX.length),
+                                  )
+                                : f,
     ),
   ];
 };
@@ -361,7 +368,15 @@ describe('doors', () => {
         ...Object.entries(FIXED),
       ];
       for (const [name, script] of scripts) {
-        await rebootAll();
+        // A script's officer may start in test posture, accepting token attestations.
+        await rebootAll(
+          script.some(
+            (x) =>
+              x.kind === 'start' &&
+              x.label === 'officer' &&
+              (x.flags ?? []).includes('--accept-token-attestations'),
+          ),
+        );
         for (const step of script) {
           if (step.kind !== 'call' || step.verb === 'stop') continue;
           const peer = PEERS[step.label];

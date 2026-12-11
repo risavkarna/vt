@@ -301,6 +301,7 @@ export async function runScript(
           join(scratch, 'relay.env'),
           '--party',
           party,
+          ...(step.flags ?? []),
         ];
         const p = launch(side.vt, argv);
         daemons.set(step.label, p);

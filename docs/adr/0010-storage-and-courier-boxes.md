@@ -301,3 +301,9 @@ agent does not sign.
 already is that record, and a second copy is a second thing to keep secret. Signing the access
 event with a standing peer key: an officer signature is reserved to the person (AGENTS rule 5).
 
+Accepted devices (same day). An officer daemon that accepts token attestations (test posture)
+signs, on an answered challenge, an `a` step and an `association` record that enacts it, and
+deposits both to the voter, so the voter reads its own registration from what it holds. Removing
+an association is a retraction of it, deposited to the voter the same way, as are lifecycle
+actions on its registrant.
+

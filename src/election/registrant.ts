@@ -15,9 +15,15 @@
 
 import { targets, type PenLog, type Rec } from '@cosys/meta';
 
-import { REGISTRANT, REGISTRANT_PUBLIC, key } from '../concepts';
+import { ASSOCIATION, REGISTRANT, REGISTRANT_PUBLIC, RETRACTION, key } from '../concepts';
 import { record } from '../records';
-import type { CeremonyDecisionBody, CeremonyRequestBody, Tiers } from './ceremony';
+import type {
+  AssociationDecisionBody,
+  AssociationRequestBody,
+  CeremonyDecisionBody,
+  CeremonyRequestBody,
+  Tiers,
+} from './ceremony';
 
 /** Upstream's `RegistrantStatus`: active, suspended, revoked. */
 export type RegistrantStatus = 'a' | 's' | 'r';
@@ -155,4 +161,55 @@ export function publicOf(
     .find(
       (r) => r.concept === key(REGISTRANT_PUBLIC) && targets(r, 'of').some((t) => chain.has(t)),
     ) as Rec<RegistrantPublicBody> | undefined;
+}
+
+/**
+ * A device's key associated with a registrant (upstream's `Association`), enacted by an officer's
+ * `a` step on the device's association request once its attestation passed. A retraction removes
+ * it. It expires as a registrant does, with no validity policy.
+ */
+export interface AssociationBody {
+  readonly registrant: string;
+  readonly deviceKey: string;
+  readonly expiration: string;
+}
+
+export const associationRecordEntity = (associationRequestEntity: string): string =>
+  `${associationRequestEntity}/associated`;
+
+export const associate = (
+  officer: string,
+  request: Rec<AssociationRequestBody>,
+  step: Rec<AssociationDecisionBody>,
+  at: number,
+): Rec<AssociationBody> =>
+  record({
+    concept: key(ASSOCIATION),
+    author: officer,
+    stamp: at,
+    entity: associationRecordEntity(request.entity),
+    refs: [
+      { role: 'of', target: request.id },
+      { role: 'enacts', target: step.id },
+    ],
+    body: {
+      registrant: request.body.registrant,
+      deviceKey: request.body.deviceKey,
+      expiration: expirationFrom(at),
+    },
+  });
+
+/** The associations no retraction has removed. */
+export function liveAssociations(log: PenLog): Rec<AssociationBody>[] {
+  const retracted = new Set(
+    log
+      .records()
+      .filter((r) => r.concept === key(RETRACTION))
+      .flatMap((r) => targets(r, 'retracts')),
+  );
+  return log
+    .records()
+    .filter(
+      (r) => r.concept === key(ASSOCIATION) && !retracted.has(r.id),
+    ) as Rec<AssociationBody>[];
 }

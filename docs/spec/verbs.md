@@ -68,7 +68,7 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `access-history` | Read a registrant's access history | 1 network and officers | todo |
 | officer | `set-registrant-status` | Renew, reinstate, suspend or revoke a registrant | 3 registration | bisimilar |
 | officer | `associations` | List a registrant's device associations | 3 registration | bisimilar |
-| officer | `remove-association` | Remove a device association | 3 registration | todo |
+| officer | `remove-association` | Remove a device association | 3 registration | bisimilar |
 | officer | `attestation-challenges` | List attestation challenges | 3 registration | bisimilar |
 | officer | `remove-attestation-challenge` | Remove an attestation challenge | 3 registration | bisimilar |
 | officer | `reassociations` | List pending re-association requests | 3 registration | todo |
@@ -133,7 +133,7 @@ daemon serves it, and the runner compares it from the first build.
 | voter | `cast` | Build and sign the vote | 5 vote | todo |
 | voter | `send` | Pool and send the vote | 5 vote | todo |
 | voter | `results` | Read the election results | 5 vote | todo |
-| voter | `registration-code` | Write the registration code to a 0600 `--code-file` (registered device) | 3 registration | todo |
+| voter | `registration-code` | Write the registration code to a 0600 `--code-file` (registered device) | 3 registration | bisimilar |
 | voter | `reassociate` | Re-associate a new device with a code or identity file | 3 registration | todo |
 | voter | `reassociate-advance` | Advance a pending re-association | 3 registration | todo |
 | voter | `reassociation-status` | Read the re-association resume state | 3 registration | todo |
