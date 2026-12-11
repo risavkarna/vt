@@ -60,3 +60,33 @@ item 5 left open.
    whose primary authority it does not hold yet, and vt's does too; the generators draw such states.
 8. **A2, G1 and G3 stay on the ratchet** until T covers every table a read verb shows. Their tests
    are seeded but are not `keeps` tests until then.
+
+## Amendment, 2026-12-11: founding a network on an officer's daemon (plan 2.1, first slice)
+
+The officer daemon serves `found`, `authority-id`, `network` and `admin` through the one handler,
+with upstream's arguments, refusals and answers. The rules:
+
+1. **People sign through their token.** An officer's signing key is made on the first `found` and
+   sealed under a key drawn from the person's approval token (`src/vault.ts`); every later use reads
+   the token from its file and unseals the key, and nothing keeps the key between calls. A missing,
+   loose or wrong token refuses the use as upstream does (`TokenSignerError`, `token-refused`), and
+   a use of a key already made counts as an approval prompt before the token is read, as upstream's
+   vault counts it. The secret is in no answer and no record (law H7).
+2. **A founding is six records, in the shapes T gives upstream's rows:** the officer as a user of
+   the network, the officer's key, the authority, its first administration, the officer, and the
+   network (`src/governance/found.ts`). The defaults are upstream's. The authority and the network
+   get random UUIDs and the network's hash is H16 of its id. The officer's user id is H16 of the
+   officer's public key.
+3. **Users are per network.** Upstream keeps each network in its own database, so the founder's
+   name can differ between two networks of one peer. vt keeps one store per peer, so its user and
+   key records name their network, and a read takes the records of the network it names.
+4. **The writer validates as a replica does.** Each founding record is signed, then validated
+   against the store with plan 1.3's validators, all six before any is written. The validators of
+   the founding concepts take a network's founding as written by the officer who founded its
+   authority, and an authority's first administration as its only one until later slices add
+   proposals and signatures. Any party may found an authority; what it governs comes with its
+   administration.
+5. **The daemon's door stays shut to other peers** (`this peer is on no network yet`) until `join`
+   gives it the founder's key from an invitation, in a later slice of plan 2.1.
+6. **The recent order is upstream's,** a fold of local events (ADR-0001's amendment below): a
+   founding adds and opens its network, a read opens it, and a boot reopens each in turn.

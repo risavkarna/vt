@@ -2,7 +2,9 @@
  * Seeded scripts for the differential runner (ADR-0009): start three peers, one per role, then
  * draw calls from small sets so the interesting cases come up often: the wrong role, an unknown or
  * malformed verb, bad flags, `--json`, a stop, a call to a stopped peer, and a restart. Every
- * running peer is stopped at the end.
+ * running peer is stopped at the end. A verb that takes arguments draws its own well-formed ones
+ * more often than not: a script names an approval token file and the network a peer founded last
+ * as `$token` and `$net`, which each side makes at run time (`sides.ts`).
  *
  * Only verbs that are built, or that neither side serves, are drawn: a `todo` verb has nothing
  * to compare yet, and the ratchet keeps that list shrinking.
@@ -51,6 +53,58 @@ export const FLAGS: readonly (readonly string[])[] = [
   ['--x', '1', '--x', '2'],
 ];
 
+/** A flag value each side makes when it runs the script: its approval token file. */
+export const TOKEN = '$token';
+/** A flag value each side makes: the hash of the network the peer founded last. */
+export const NET = '$net';
+/** The network hash a call names before its peer has founded one. */
+export const NO_NET = '0'.repeat(32);
+
+/** Each verb's own well-formed flags, drawn three times in five. */
+export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>> = {
+  found: [
+    ['--name', 'River Town', '--token-file', TOKEN],
+    [
+      '--name',
+      'Hill',
+      '--token-file',
+      TOKEN,
+      '--election-type',
+      'adhoc',
+      '--admin-name',
+      'Asha Rai',
+      '--admin-title',
+      'Clerk',
+    ],
+    [
+      '--name',
+      'Lake',
+      '--token-file',
+      TOKEN,
+      '--domain',
+      'lake.example',
+      '--authority-name',
+      'Lake Board',
+    ],
+    ['--name', 'River Town'],
+    ['--name', '!bad', '--token-file', TOKEN],
+  ],
+  'authority-id': [
+    ['--network-hash', NET],
+    ['--network-hash', 'abc'],
+  ],
+  network: [
+    ['--network', NET],
+    ['--network', NET, '--json'],
+    ['--network', NET, '--x', '1'],
+  ],
+  admin: [
+    ['--network', NET],
+    ['--network', NET, '--json'],
+    ['--network', 'abc'],
+  ],
+};
+
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */
 const NO_ARGS = new Set(['', '--json', '--timeout-ms 60000', '--args-json {}']);
 
@@ -67,20 +121,25 @@ export function makeScript(seed: number, built: readonly string[], calls = 24): 
   const running = new Set<Label>(LABELS);
   const pool = verbPool(built);
   for (let i = 0; i < calls; i++) {
-    const label = gen.pick(LABELS)(r);
+    let label = gen.pick(LABELS)(r);
     if (!running.has(label) && r() < 0.5) {
       steps.push({ kind: 'start', label });
       running.add(label);
       continue;
     }
-    const role = r() < 0.85 ? PEERS[label] : gen.pick(ROLE_LIST)(r);
     const verb = gen.pick(pool)(r);
+    // A verb with its own flags goes to its role's peer three times in four, so its answers come
+    // up and not only its refusals. Only the officer has such verbs yet.
+    const aimed = VERB_FLAGS[verb] !== undefined && r() < 0.75;
+    if (aimed) label = 'officer';
+    const role = aimed ? PEERS[label] : r() < 0.85 ? PEERS[label] : gen.pick(ROLE_LIST)(r);
     // A stop is rarer than a read, so most calls find their peer up.
     if (verb === 'stop' && r() < 0.6) {
       i--;
       continue;
     }
-    const flags = gen.pick(FLAGS)(r);
+    const own = VERB_FLAGS[verb];
+    const flags = own && r() < 0.6 ? gen.pick(own)(r) : gen.pick(FLAGS)(r);
     steps.push({ kind: 'call', label, role, verb, flags });
     if (verb === 'stop' && role === PEERS[label] && NO_ARGS.has(flags.join(' ')))
       running.delete(label);

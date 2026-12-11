@@ -1,0 +1,42 @@
+/**
+ * The refusals the officer verbs raise, in upstream's shapes: a name, a code and a fixed message
+ * that never carries an input. `NetworkVerbError` is what `found` and `authority-id` raise and may
+ * name the argument at fault; `VerbRefusal` is what `network` and `admin` raise; `TokenSignerError`
+ * is a use of the officer's key that the token did not open.
+ *
+ * @module
+ */
+
+import { VerbError, type ErrorView } from '../ctl/protocol';
+
+export class Refusal extends VerbError {
+  constructor(
+    name: string,
+    code: string,
+    readonly text: string,
+    readonly causes: readonly string[] = [name],
+  ) {
+    super(name, code);
+  }
+  override view(): ErrorView {
+    return { name: this.name, code: this.code, message: this.text, chain: [...this.causes] };
+  }
+}
+
+export const networkVerbError = (code: string, arg?: string): Refusal =>
+  new Refusal(
+    'NetworkVerbError',
+    code,
+    `officer verb refused (${code}${arg === undefined ? '' : ` ${arg}`})`,
+  );
+
+export const verbRefusal = (code: string): Refusal =>
+  new Refusal('VerbRefusal', code, `officer verb refused (${code})`);
+
+export const tokenRefused = (operation: 'provision' | 'hold'): Refusal =>
+  new Refusal(
+    'TokenSignerError',
+    'token-refused',
+    `token signer refused (token-refused, ${operation})`,
+    ['TokenSignerError', 'KeyVaultError'],
+  );

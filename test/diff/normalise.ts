@@ -1,10 +1,11 @@
 /**
  * ADR-0009's normalisation: removes what neither side chooses, so two answers compare by meaning.
  *
- * - Random ids (peer ids, network hashes, owner-set hashes) become `#1`, `#2`, ... in the order
- *   each side first shows them, so the same script must show them in the same order.
- * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`) and host measures (`rssMb`,
- *   `heapUsedMb`) keep only their kind.
+ * - Random ids (peer ids, network, authority and user ids and their 8-character prefixes, network
+ *   hashes, owner-set hashes) become `#1`, `#2`, ... in the order each side first shows them, so
+ *   the same script must show them in the same order.
+ * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`) and host measures
+ *   (`rssMb`, `heapUsedMb`) keep only their kind.
  * - `verbs` lists keep the built verbs only: a `todo` verb is compared once it is built.
  * - Deviation X8: `circuitAddrs` compares as "one or more" (upstream shows one address per relay
  *   transport, vt one).
@@ -31,9 +32,19 @@ export class Ids {
 }
 
 const EMPTY_OWNER_SET = 'e3b0c442:0';
-const TIMES = new Set(['ms', 'uptimeMs', 'readyMs', 'relayReadyMs']);
+const TIMES = new Set(['ms', 'uptimeMs', 'readyMs', 'relayReadyMs', 'createMs']);
 const MEASURES = new Set(['rssMb', 'heapUsedMb']);
-const IDS = new Set(['peerId8', 'recent0']);
+const IDS = new Set([
+  'peerId8',
+  'recent0',
+  'networkHash',
+  'networkHash8',
+  'authorityId8',
+  'me8',
+  'id8',
+  'id',
+  'hash',
+]);
 
 export function normaliseValue(
   v: unknown,

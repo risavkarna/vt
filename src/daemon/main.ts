@@ -33,7 +33,9 @@ import {
 import type { Arrival, CourierBox } from '../boxes/courier';
 import { openSqliteStorage, type SqliteStorage } from '../boxes/sqlite';
 import { dialRelay } from '../relay/client';
-import { readRelayEnv } from '../relay/wire';
+import { readRelayEnv, relayMultiaddr } from '../relay/wire';
+import { Recents } from '../governance/recents';
+import { Vault } from '../vault';
 import { LOCK_FILE, PORT_FILE, STORE_FILE, TOKEN_FILE, type ExitCode } from '../ctl/protocol';
 import { serveCtl } from '../ctl/server';
 import { REGISTRIES } from '../verbs/common';
@@ -48,6 +50,8 @@ export interface DaemonDeps {
   readonly registry?: Registry;
   /** Joins a courier other than the relay (the in-process tests use a `MemoryHub`). */
   readonly courier?: (party: string, onArrival: Arrival) => CourierBox | Promise<CourierBox>;
+  /** The relay addresses a founded network lists, with a courier other than the relay (tests). */
+  readonly relays?: readonly string[];
 }
 
 export interface Daemon {
@@ -133,6 +137,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   };
 
   let courier: CourierBox;
+  let relays: readonly string[] = deps.relays ?? [];
   const relayBegan = Date.now();
   if (deps.courier) {
     try {
@@ -147,6 +152,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       release();
       return fail('relay-env');
     }
+    relays = [relayMultiaddr(address)];
     try {
       courier = await dialRelay(address, peerId, onArrival, opts.relayReadyMs);
     } catch {
@@ -178,6 +184,10 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     resolveStopped(reason);
     deps.exit(0);
   };
+  const vault = new Vault(peerDir);
+  const recents = new Recents(peerDir);
+  // Upstream reopens every network it knows at boot, once it knows its officer.
+  if (vault.publicKey() !== null) recents.booted();
   const peer: Peer = {
     info: {
       role,
@@ -187,11 +197,19 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       recreated: false,
       acceptTokenAttestations: opts.acceptTokenAttestations,
       startedAt: began,
+      party: opts.party,
+      posture: opts.posture,
     },
     storage,
     courier,
+    concepts: CONCEPTS_FOR[role](),
+    relays,
+    vault,
+    recents,
     authPrompts: 0,
-    recentNetworks: [],
+    get recentNetworks() {
+      return recents.list();
+    },
     owners: [],
     // The reply is written before the daemon goes.
     stop: (reason) => void setTimeout(() => void stop(reason), 50),

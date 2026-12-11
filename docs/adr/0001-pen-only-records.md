@@ -92,3 +92,10 @@ these rules.
 A concept no upstream table holds is vt's own, under its deviation row: `witness_stamp` (X3),
 `roll_final` and `result_seal` (X4), and `anchor`, `vote_draft` and `final_vote` (X5). The mapping
 test fails on any other.
+
+## Amendment, 2026-12-11: an officer daemon's local working state (plan 2.1)
+
+Under §4, two kinds of file in a peer's directory are local working state, never replicated and
+never rewritten: the vault (`vault/token.check`, `vault/officer.key`, `vault/officer.pub`, each
+written once) and `recents.log`, an append-only list of the events that order the networks the peer
+knows. The recent list is a fold of those events, so nothing in it is updated in place.

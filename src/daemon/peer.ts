@@ -9,8 +9,12 @@
  * @module
  */
 
+import type { Registry as Concepts } from '@cosys/meta';
+
 import type { CourierBox } from '../boxes/courier';
 import type { StorageBox } from '../boxes/storage';
+import type { Recents } from '../governance/recents';
+import type { Vault } from '../vault';
 import {
   VERBS_VERB,
   VERB_NAME,
@@ -31,6 +35,9 @@ export interface PeerInfo {
   readonly recreated: boolean;
   readonly acceptTokenAttestations: boolean;
   readonly startedAt: number;
+  /** The party the peer runs for, and the posture it was started in. */
+  readonly party: string;
+  readonly posture: 'production' | 'test';
 }
 
 export interface Peer {
@@ -39,9 +46,17 @@ export interface Peer {
   readonly storage: StorageBox;
   /** How this peer reaches other parties (ADR-0010 §1). */
   readonly courier: CourierBox;
-  /** Approval prompts this boot has made (none until approval-class verbs exist). */
-  readonly authPrompts: number;
-  /** Network hashes this peer joined, most recent first. */
+  /** The concepts this peer's role holds: what its own writes may be (law H3). */
+  readonly concepts: Concepts;
+  /** The relay addresses a network this peer founds lists. */
+  readonly relays: readonly string[];
+  /** The officer's key, sealed under the person's approval token (an authority peer). */
+  readonly vault: Vault;
+  /** The networks this peer knows, in upstream's recent order. */
+  readonly recents: Recents;
+  /** Approval prompts this boot has made: each use of a key the token must open. */
+  authPrompts: number;
+  /** Network hashes this peer knows, most recent first. */
   readonly recentNetworks: readonly string[];
   /** The officer keys that own this peer's networks (an authority peer only). */
   readonly owners: readonly string[];

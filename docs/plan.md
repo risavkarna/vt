@@ -109,6 +109,13 @@ signature tasks, elections and election.
 
 - [ ] **2.1 Found, join, invitations, administration.** Quorum seals under threshold policies; the 300 s
       admin change delay as a lease. *D1, D2, D4, E6.*
+      *(2026-12-11, first slice: the officer daemon serves `found`, `authority-id`, `network` and
+      `admin`. `found` writes the six founding records signed with the officer's key, which the
+      person's approval token unseals (`src/vault.ts`), each validated before the store takes it;
+      the reads answer from `src/views/governance.ts`. The differential runner draws each verb's own
+      arguments, with each side's token file and founded network, and the four verbs are
+      `bisimilar`. ADR-0007's amendment records the rules. The laws of this task come with `join`,
+      invitations and administration changes.)*
 - [ ] **2.2 Elections.** Create, revise and confirm, with the revision cut-off as a witness seal. *E4.*
 
 ## Track 3: registration (verbs track 3)

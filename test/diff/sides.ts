@@ -11,13 +11,14 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../../src/cli/cli';
-import { PEERS, type Label, type Step } from './script';
+import { NET, NO_NET, PEERS, TOKEN, type Label, type Step } from './script';
 
 export interface Raw {
   readonly exit: number;
@@ -126,6 +127,38 @@ async function until(test: () => boolean, ms: number, what: string): Promise<voi
   }
 }
 
+/**
+ * Each label's approval token file (0600, 32 random bytes as hex), and the network hash its latest
+ * `found` answered, so a script can name them before either side has made them.
+ */
+class Made {
+  private readonly nets = new Map<Label, string>();
+  constructor(private readonly scratch: string) {
+    mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
+  }
+  token(label: Label): string {
+    const path = join(this.scratch, 'tokens', `${label}.token`);
+    if (!existsSync(path))
+      writeFileSync(path, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600, flag: 'wx' });
+    return path;
+  }
+  resolve(label: Label, flags: readonly string[]): string[] {
+    return flags.map((f) =>
+      f === TOKEN ? this.token(label) : f === NET ? (this.nets.get(label) ?? NO_NET) : f,
+    );
+  }
+  saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
+    if (step.verb !== 'found' || raw.exit !== 0) return;
+    try {
+      const hash = (JSON.parse(raw.out.split('\n')[0] ?? '') as { networkHash?: unknown })
+        .networkHash;
+      if (typeof hash === 'string') this.nets.set(step.label, hash);
+    } catch {
+      // not an answer
+    }
+  }
+}
+
 /** Runs a script on one side and returns each step's raw outcome. */
 export async function runScript(
   side: Side,
@@ -135,6 +168,7 @@ export async function runScript(
   const scratch = mkdtempSync(join(tmpdir(), `vt-diff-${side.name}-`));
   const relay = launch(side.relay(scratch));
   const daemons = new Map<Label, Proc>();
+  const made = new Made(scratch);
   const dir = (label: Label): string => join(scratch, 'run', party, label);
   try {
     await until(() => relay.out.includes('RELAY_READY'), 90_000, 'the relay');
@@ -173,8 +207,10 @@ export async function runScript(
         results.push({ exit: code ?? 0, out: shown.join('\n'), err: '' });
         continue;
       }
-      const argv = [step.role, step.verb, '--peer', dir(step.label), ...step.flags];
+      const flags = made.resolve(step.label, step.flags);
+      const argv = [step.role, step.verb, '--peer', dir(step.label), ...flags];
       const raw = side.call ? await side.call(argv) : await spawnCall(side.vt, argv);
+      made.saw(step, raw);
       results.push(raw);
       if (step.verb === 'stop' && raw.exit === 0) {
         const p = daemons.get(step.label);

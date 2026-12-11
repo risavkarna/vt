@@ -1,5 +1,6 @@
 /**
- * Plan task 1.3, validation on arrival: laws C5 and H4.
+ * Plan task 1.3, validation on arrival: laws C5 and H4. Since plan 2.1 the flow founds its network
+ * first, so the founding concepts' validators are on the path too.
  *
  * C5: for every replicated record, validation runs before it enters any view. H4: never a
  * replicated record in a view without validation. The raw replication path is an outsider on the
@@ -15,12 +16,19 @@ import { PenLog, gen, mulberry32, type Gen, type Rec } from '@cosys/meta';
 import { expect } from 'vitest';
 
 import { memoryStorage, type StorageBox } from '../../src/boxes/storage';
-import { CERTIFICATION, REGISTRATION_REQUEST, key, sharedRegistry } from '../../src/concepts';
+import {
+  AUTHORITY,
+  CERTIFICATION,
+  REGISTRATION_REQUEST,
+  key,
+  sharedRegistry,
+} from '../../src/concepts';
 import { Door } from '../../src/door';
 import { anchor, signResult } from '../../src/election/count';
 import { createElection, type ElectionBody } from '../../src/election/election';
 import { decide, requestRegistration, signRoll } from '../../src/election/registration';
 import { stamp } from '../../src/election/witness';
+import { found } from '../../src/governance/found';
 import { idOf, record, sha256 } from '../../src/records';
 import { Signer, type Signed } from '../../src/signing';
 import { VALIDATED, validate } from '../../src/validation';
@@ -59,13 +67,27 @@ const secretOf = (name: string): Uint8Array =>
   new Uint8Array(createHash('sha256').update(`vt-arrival-test/1:${name}`).digest());
 const world = (): World => new World(PARTIES, undefined, secretOf);
 
-/** Every record of one election as vt's own flow writes it, each signed by its author. */
+/** Every record of a founding and one election as vt's own flow writes them, each signed by its author. */
 async function election(): Promise<Signed[]> {
   const w = world();
+  const order: string[] = [];
   const publish = async (author: string, r: Rec): Promise<void> => {
     await w.publish(author, r);
     await w.settle();
+    order.push(r.id);
   };
+  const founding = found({
+    name: 'Arrivals',
+    authorityName: 'Arrivals Authority',
+    domain: 'authority.vt.invalid',
+    adminName: 'vt officer',
+    adminTitle: 'Chair',
+    electionType: 'o',
+    relays: ['/ip4/127.0.0.1/tcp/1/p2p/relay'],
+    officer: { id: 'o1', key: w.directory.get('o1')?.key ?? '' },
+    at: 1,
+  });
+  for (const r of founding.records) await publish('o1', r);
   const e = createElection('o1', 1, E);
   const id = e.id;
   await publish('o1', e);
@@ -92,7 +114,9 @@ async function election(): Promise<Signed[]> {
   const tally = { counts: { chair: { asha: 1, bimal: 2 } }, disputed: [], excluded: [] };
   await publish('o1', signResult('o1', E, id, tally, 32));
   await publish('o1', anchor('o1', id, await w.log('o1'), 'test', 33));
-  return (await w.log('o1')).records() as Signed[];
+  // In the order they were written, so each names only records before it.
+  const log = await w.log('o1');
+  return order.map((id) => log.get(id) as Signed);
 }
 
 type Change =
@@ -139,14 +163,17 @@ function altered(w: World, r: Signed, change: Change): Rec {
     case 'stranger':
       return new Signer(r.author, 'person', new Uint8Array(32).fill(97)).sign(bare);
     case 'other-party': {
-      // The same fact claimed by another party, signed by that party.
+      // The same fact claimed by another party, signed by that party. Any party may found an
+      // authority, so an authority is tampered with instead.
+      if (r.concept === key(AUTHORITY)) return tampered;
       const other = r.author === 'v2' ? 't1' : 'v2';
       return w.sign(other, reid({ ...bare, author: other }));
     }
     case 'impostor': {
       // As 'other-party', by a party of another role, with the entity naming it as the author does.
       // Any party may ask to register, so a request falls back to 'other-party'.
-      if (r.concept === key(REGISTRATION_REQUEST)) return altered(w, r, 'other-party');
+      if (r.concept === key(REGISTRATION_REQUEST) || r.concept === key(AUTHORITY))
+        return altered(w, r, 'other-party');
       const other = r.author.startsWith('k') ? 'o2' : 'k3';
       const entity = r.entity
         .split('/')
