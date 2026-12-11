@@ -168,3 +168,28 @@ copies none (§3). Before the bridge relies on one of the patched behaviours, it
 shows whether the unpatched release changes a verdict, and any difference that remains is
 registered in `docs/spec/deviations.md`, with its ADR, before code depends on it. Whether to raise
 the missing patches with their projects is Risav's call; nothing goes to GotChoices from vt's work.
+
+## Amendment, 2026-12-11: CouchDB mailboxes, and iroh through tda's own addon
+
+**Mailboxes.** `src/boxes/couch-mailbox.ts` keeps each party's mailbox as one CouchDB database,
+`vt_mbox_` and 40 hex digits of the SHA-256 of the party's address. A record is one document whose
+`_id` is the SHA-256 of its wire form, so a record deposited twice is kept once and two records that
+claim one id are kept apart, as every courier keeps them. `collect` deletes exactly the documents
+it read; the database stays, empty, and an empty one does not count against `MAILBOXES`.
+`withMailboxes` puts the store behind any courier's direct path. The courier conformance suite runs
+it behind the loopback relay against a CouchDB double (`test/support/couch-double.ts`), and against
+a real server when `VT_COUCHDB_URL` is set. The server's credentials never reach an error.
+
+**iroh.** The direct path takes no new dependency: tda already builds `piroh-host` as a Node addon
+(`packages/peer-iroh/node`, `npm run iroh:addon`), which the clinic command line loads. vt's iroh
+courier calls the same addon through the same `invoke`, loaded the way
+`apps/clinic/src/cli/iroh-addon.ts` loads it, and without the addon vt says it has no iroh. The
+npm package `@number0/iroh` was not taken: tda ADR-01's 2026-11-24 amendment keeps platform
+primitives inlined, and the addon already is.
+
+`src/boxes/iroh-courier.ts` is that courier. Each party binds one endpoint with no relay, its iroh
+key fresh per join and separate from its signing key, and announces its dial target in a
+`PeerDirectory`; a send is one stream answered `ok` once the receiver's `onArrival` returns. The
+first slice rides piroh's `tapp/sync/1`, the only protocol a plain endpoint accepts; vt's own ALPN
+is a change to `piroh` and is left open in the plan. With CouchDB mailboxes it passes the courier
+conformance suite whenever the addon is built.

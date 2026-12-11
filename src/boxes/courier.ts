@@ -33,7 +33,10 @@ export interface CourierStatus {
   readonly viaRelay: boolean;
   /** Addresses at which other parties reach this one through the relay. */
   readonly relayAddrs: number;
-  /** Addresses that bypass the relay. Always 0: a vt peer is never reached directly. */
+  /**
+   * Addresses that bypass the relay: 0 for the hub and the relay courier, the endpoint's own for
+   * iroh. The daemons run on the relay courier, so their readback says 0 (X8).
+   */
   readonly directAddrs: number;
   /** Open connections to the relay. */
   readonly connections: number;
