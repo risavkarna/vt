@@ -255,3 +255,15 @@ Rejected, both on the decision card of 2026-12-11:
   wait on a person's signature.
 - **Ask for the token anyway.** The simplest code, but upstream refuses a token on these verbs, so
   they would stop being bisimilar for no gain a draft does not already give.
+
+Added the same day, `task-sign` and `tasks` for a ballot's confirmation (plan 2.2). The `ceb`
+officers sign a ballot proposal through a signing session, as an administration change is signed at
+`rad`: the first signer opens a `SIGNING_SESSION` whose subject is the ballot proposal, at scope
+`ceb`, and each later one cosigns it. A submitter who signed at submission counts too. The ballot
+is confirmed once as many have signed as the `ceb` threshold asks, a fold over the records. A replica
+takes such a session only from a `ceb` officer of the administration current when it opens.
+`task-sign --reject` closes the officer's task without the token, which upstream writes unsigned,
+so vt keeps the rejection as a private draft (X9). Task keys are `ballot-` and 16 hex digits of a
+hash of the ballot proposal's id; the runner compares them as names. Open against upstream: other
+kinds of task (an administration change above a `rad` threshold of 1, registrations) and
+`tasks --authority`'s device-change requests.

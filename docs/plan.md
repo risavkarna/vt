@@ -140,8 +140,8 @@ signature tasks, elections and election.
       The differential runner's seed 0 is the officer's happy path, so each built verb's answer
       is compared, not only its refusals. Then `election`, `certifications`, and, as private
       drafts on the officer's peer (deviation X9), `revise-election`, `keyholder-policy` and
-      `withdraw-ballot`. Confirming and signing drafts (`task-sign`, `tasks`) and the core's
-      `ELECTION` record come next.)*
+      `withdraw-ballot`. `task-sign` and `tasks` confirm a ballot through a `ceb` signing
+      session. Signing revision drafts and the core's `ELECTION` record come next.)*
 
 ## Track 3: registration (verbs track 3)
 

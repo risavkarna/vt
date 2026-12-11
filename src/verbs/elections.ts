@@ -48,7 +48,8 @@ import {
   timelineArgs,
   type ElectionProposalBody,
 } from '../election/setup';
-import { revisionDraftOf, withdrawalOf } from '../election/drafts';
+import { seenOf } from '../election/confirm';
+import { revisionDraftOf } from '../election/drafts';
 import { Signer } from '../signing';
 import { validate } from '../validation';
 import { TokenRefused } from '../vault';
@@ -88,7 +89,7 @@ const csv = (v: unknown, fallback: readonly string[], code: string): string[] =>
 };
 
 /** The approval token's file, as upstream's `withCallApproval` checks the two ways to give it. */
-function approvalFile(a: Json): string {
+export function approvalFile(a: Json): string {
   const hasFile = Object.hasOwn(a, 'tokenFile');
   const hasToken = Object.hasOwn(a, 'approvalToken');
   if (!hasFile && !hasToken) throw approvalRefusal('token-absent');
@@ -484,20 +485,15 @@ async function election(peer: Peer, args: Answer): Promise<Answer> {
   const ceb = managersOf(log, authority, now, 'ceb');
   const drafts = await peer.drafts.log();
   // A ballot names its election's proposal, not the network, so it is read from the whole store.
-  const ballots = (await held(peer))
-    .records()
+  const all = (await held(peer)).records();
+  const ballots = all
     .filter(
       (r): r is Rec<BallotProposalBody> =>
         r.concept === key(BALLOT_PROPOSAL) && r.refs.some((x) => x.target === e.id),
     )
     .sort((x, y) => x.stamp - y.stamp || (x.id < y.id ? -1 : 1))
     .map((b) => {
-      const v = ballotConfirmation(
-        b,
-        me,
-        ceb?.threshold ?? 1,
-        withdrawalOf(drafts, b) !== undefined,
-      );
+      const v = ballotConfirmation(b, me, ceb?.threshold ?? 1, seenOf(all, drafts, b));
       return { id: b.body.ballot, locked: v.locked, confirmed: v.confirmed };
     });
   return {

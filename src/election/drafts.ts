@@ -10,6 +10,8 @@
  *   outstanding proposal; nothing is overwritten.
  * - a **withdrawal draft** (`RETRACTION`) of a ballot proposal: upstream's
  *   `withdrawBallotConfirmation`, which closes the submitter's confirmation task.
+ * - a **rejection draft** (`RETRACTION`, its entity naming the officer): upstream's `rejectTask`
+ *   on a ballot's confirmation task, which closes that officer's task and signs nothing.
  *
  * Reads take the latest draft by stamp, then id, so they never depend on the order records came in.
  *
@@ -81,8 +83,38 @@ export function revisionDraft(
 export function withdrawalOf(drafts: readonly Rec[], ballot: Rec): Rec<WithdrawalBody> | undefined {
   return drafts.find(
     (r): r is Rec<WithdrawalBody> =>
-      r.concept === key(RETRACTION) && targets(r, 'retracts')[0] === ballot.id,
+      r.concept === key(RETRACTION) &&
+      targets(r, 'retracts')[0] === ballot.id &&
+      r.entity === `${ballot.entity}/withdrawal`,
   );
+}
+
+/** The officers whose rejection of their confirmation task of a ballot this peer holds. */
+export function rejectionsOf(drafts: readonly Rec[], ballot: Rec): string[] {
+  return drafts
+    .filter(
+      (r) =>
+        r.concept === key(RETRACTION) &&
+        targets(r, 'retracts')[0] === ballot.id &&
+        r.entity === `${ballot.entity}/rejection/${r.author}`,
+    )
+    .map((r) => r.author);
+}
+
+/** An officer's rejection of their own confirmation task (upstream's `rejectTask`, unsigned). */
+export function rejectionDraft(
+  officer: string,
+  ballot: Rec<{ readonly election: string; readonly ballot: string }>,
+  at: number,
+): Rec<WithdrawalBody> {
+  return record({
+    concept: key(RETRACTION),
+    author: officer,
+    stamp: Math.max(at, ballot.stamp),
+    entity: `${ballot.entity}/rejection/${officer}`,
+    refs: [{ role: 'retracts', target: ballot.id }],
+    body: { election: ballot.body.election, ballot: ballot.body.ballot },
+  });
 }
 
 /** The submitter's withdrawal of a ballot proposal from confirmation. */

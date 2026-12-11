@@ -329,6 +329,31 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--election', ELECTION, '--ballot', 'bad id'],
     ['--network', NET, '--election', ELECTION],
   ],
+  'task-sign': [
+    ['--network', NET, '--election', ELECTION, '--ballot', BALLOT, '--token-file', TOKEN],
+    ['--network', NET, '--election', ELECTION, '--ballot', BALLOT, '--reject'],
+    ['--network', NET, '--election', ELECTION, '--ballot', 'nope', '--token-file', TOKEN],
+    [
+      '--network',
+      NET,
+      '--election',
+      ELECTION,
+      '--ballot',
+      BALLOT,
+      '--reject',
+      '--token-file',
+      TOKEN,
+    ],
+    ['--network', NET, '--task', 'ballot-0123456789abcdef', '--token-file', TOKEN],
+    ['--network', NET, '--task', 'bad', '--token-file', TOKEN],
+    ['--network', NET, '--election', ELECTION, '--ballot', BALLOT, '--wait-ms', 'soon'],
+    ['--network', NET, '--election', ELECTION, '--ballot', BALLOT],
+  ],
+  tasks: [
+    ['--network', NET],
+    ['--network', NET, '--json'],
+    ['--network', NET, '--x', '1'],
+  ],
   certifications: [
     ['--network', NET, '--election', ELECTION],
     ['--network', NET, '--election', 'election-1'],
@@ -629,6 +654,10 @@ export const FLOW: readonly string[] = [
   'revise-election',
   'elections',
   'withdraw-ballot',
+  'election',
+  'ballot-submit',
+  'tasks',
+  'task-sign',
   'election',
 ];
 

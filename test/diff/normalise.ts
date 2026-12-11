@@ -58,6 +58,9 @@ const TIMES = new Set([
   'createMs',
   'proposeMs',
   'submitMs',
+  'waitMs',
+  'digestMs',
+  'completeMs',
 ]);
 const MEASURES = new Set(['rssMb', 'heapUsedMb', 'chars']);
 const ORDERED_INSTANTS = new Set(['effectiveAt', 'cancelled']);
@@ -74,6 +77,8 @@ const IDS = new Set([
   'hash',
   'electionId',
   'ballotId',
+  'key',
+  'task',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set(['votingStartsAt', 'closedAt', 'date']);
