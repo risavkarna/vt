@@ -4,7 +4,8 @@
  * malformed verb, bad flags, `--json`, a stop, a call to a stopped peer, and a restart. Every
  * running peer is stopped at the end. A verb that takes arguments draws its own well-formed ones
  * more often than not: a script names an approval token file and the network a peer founded last
- * as `$token` and `$net`, which each side makes at run time (`sides.ts`).
+ * as `$token` and `$net`, and the election it created last as `$election`, which each side makes at
+ * run time (`sides.ts`).
  *
  * Only verbs that are built, or that neither side serves, are drawn: a `todo` verb has nothing
  * to compare yet, and the ratchet keeps that list shrinking.
@@ -57,6 +58,10 @@ export const FLAGS: readonly (readonly string[])[] = [
 export const TOKEN = '$token';
 /** A flag value each side makes: the hash of the network the peer founded last. */
 export const NET = '$net';
+/** A flag value each side makes: the id of the election the peer created last. */
+export const ELECTION = '$election';
+/** The election id a call names before its peer has created one. */
+export const NO_ELECTION = 'election-0';
 /** The network hash a call names before its peer has founded one. */
 export const NO_NET = '0'.repeat(32);
 
@@ -103,6 +108,42 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--json'],
     ['--network', 'abc'],
   ],
+  'create-election': [
+    ['--network', NET, '--token-file', TOKEN, '--lead-ms', '90000', '--window-ms', '60000'],
+    [
+      '--network',
+      NET,
+      '--token-file',
+      TOKEN,
+      '--title',
+      'Board 2027',
+      '--keyholders',
+      'kh-a,kh-b,kh-c',
+      '--threshold',
+      '3',
+      '--type',
+      'adhoc',
+      '--tags',
+      'board,annual',
+    ],
+    ['--network', NET, '--token-file', TOKEN, '--threshold', '1'],
+    ['--network', NET, '--token-file', TOKEN, '--keyholders', 'kh-a,KH-A'],
+    ['--network', NET, '--token-file', TOKEN, '--lead-ms', '1000'],
+    ['--network', NET, '--title', 'No token'],
+  ],
+  'ballot-submit': [
+    ['--network', NET, '--election', ELECTION, '--token-file', TOKEN],
+    ['--network', NET, '--election', ELECTION, '--token-file', TOKEN, '--description', 'Chair'],
+    ['--network', NET, '--election', ELECTION, '--token-file', TOKEN, '--ballot-id', 'bad id'],
+    ['--network', NET, '--election', ELECTION, '--token-file', TOKEN, '--ballot-file', 'b.json'],
+    ['--network', NET, '--election', 'election-1', '--token-file', TOKEN],
+    ['--network', NET, '--token-file', TOKEN],
+  ],
+  elections: [
+    ['--network', NET],
+    ['--network', NET, '--json'],
+    ['--network', NET, '--x', '1'],
+  ],
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */
@@ -115,7 +156,47 @@ export const verbPool = (built: readonly string[]): string[] => [
   'Bad_Verb',
 ];
 
+/**
+ * The officer's happy path, in the order each verb needs the one before, then each other role's
+ * `readback` and `stop`: seed 0's script. Random
+ * scripts reach a verb that needs an election rarely, so this one makes sure each built verb's
+ * answer, and not only its refusals, is compared with upstream's.
+ */
+export const FLOW: readonly string[] = [
+  'found',
+  'authority-id',
+  'network',
+  'admin',
+  'create-election',
+  'elections',
+  'ballot-submit',
+];
+
+function flowScript(built: readonly string[]): Step[] {
+  const steps: Step[] = [{ kind: 'start', label: 'officer' }];
+  for (const verb of FLOW)
+    if (built.includes(verb))
+      steps.push({
+        kind: 'call',
+        label: 'officer',
+        role: 'officer',
+        verb,
+        flags: VERB_FLAGS[verb]?.[0] ?? [],
+      });
+  steps.push({ kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] });
+  // Every role answers its common verbs.
+  for (const label of ['kh-a', 'v1'] as const) {
+    const role = PEERS[label];
+    steps.push({ kind: 'start', label });
+    steps.push({ kind: 'call', label, role, verb: 'readback', flags: [] });
+    steps.push({ kind: 'call', label, role, verb: 'stop', flags: [] });
+  }
+  return steps;
+}
+
+/** Seed 0 is the happy path (`FLOW`); every other seed draws a script. */
 export function makeScript(seed: number, built: readonly string[], calls = 24): Step[] {
+  if (seed === 0) return flowScript(built);
   const r = mulberry32(seed);
   const steps: Step[] = LABELS.map((label) => ({ kind: 'start', label }));
   const running = new Set<Label>(LABELS);

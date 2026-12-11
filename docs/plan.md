@@ -40,6 +40,9 @@ so the meeting plans from results. The order after that follows the election's o
 - [x] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
       agent, two TSA doubles (one late, one silent). *(2026-12-10: `test/support/personas.ts`. The
       doubles sit behind the one `Tsa` interface in `src/time/tsa.ts`, since ADR-0003 is still open.)*
+      *(2026-12-11: ADR-0003 settled; the witness box takes party stamps and RFC 3161 tokens, the
+      latter through vt's own verifier `src/time/rfc3161.ts`, tested against tokens `openssl ts`
+      makes, RSA and ECDSA, and fresh ones when openssl is on the path. New law H8.)*
 - [x] **0.6 The two box interfaces** (ADR-0010 §1), with an in-process storage box and courier box and
       their conformance suites. Every workflow is written against these from the start. *K3.*
       Track 0's relay link (`src/relay/link.ts`) moves behind the courier box here. *(2026-12-11:
@@ -117,6 +120,13 @@ signature tasks, elections and election.
       `bisimilar`. ADR-0007's amendment records the rules. The laws of this task come with `join`,
       invitations and administration changes.)*
 - [ ] **2.2 Elections.** Create, revise and confirm, with the revision cut-off as a witness seal. *E4.*
+      *(2026-12-11, first slice: the officer daemon serves `create-election` and `elections`. An
+      election is one `ELECTION_PROPOSAL` of its authority with upstream's default registration
+      questions, current at the `mel` threshold, checked on arrival with upstream's keyholder policy and timeline rules; ADR-0007's amendment of that day
+      records the rules and what stays open. `ballot-submit` locks a ballot for confirmation.
+      Confirming (`task-sign`), revising, withdrawing and the core's `ELECTION` record come next.
+      The differential runner's seed 0 is the officer's happy path, so each built verb's answer
+      is compared, not only its refusals.)*
 
 ## Track 3: registration (verbs track 3)
 
@@ -146,6 +156,14 @@ signature tasks, elections and election.
       (record signatures already bind each package to its election, so a replay into another
       election fails, but attempts and restarts are not modelled), complaints with evidence when a
       share does not open, and round deadlines.)*
+      *(Same day, second slice: attempts, complaints and deadlines, as upstream's evaluator rules 5,
+      8 and 10 have them. A keyholder whose share from a dealer does not open or fails Feldman's
+      check (`dealtShareValid`, ADR-03 §F as amended) publishes `dkg_complaint` with its transport
+      secret for the attempt; the attempt ends and the fold leaves out whoever was wrong. At most 3
+      attempts; fewer than k left fails. A keyholder silent past `dkgRoundMs` (24 h by default) is
+      `overdue` in `dkg-status`, a flag for officers that ends nothing. `test/election/dkg-faults.test.ts`
+      keeps F7 over all of it. Still open: the R0 commit-reveal, and officers revoking a keyholder,
+      which waits for election revisions (2.2).)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 
@@ -179,10 +197,18 @@ signature tasks, elections and election.
       *(2026-12-10, PR #718: `tally`, a fold in canonical order that is null until polls closed are
       witnessed, and `result`, sealed at an officer quorum on one tally root, are built; B3 is kept by
       a seeded test, and E4, E5 and F5 have example tests. Certification is open.)*
+      *(2026-12-11, certification: `src/election/certify.ts`, after upstream's schema version 3. An
+      officer proposes a positive or negative certification of the sealed tally's root, with a
+      statement of at most 2,000 characters; other officers co-sign it, and it takes effect at the
+      officer quorum. One per election: the first proposal to reach quorum stands. Officer verbs
+      `certify-election` (co-signs a waiting proposal with the same outcome and statement, or
+      proposes) and `certifications`, in the full election scenario. Proposals and co-signs are
+      reserved, never signed by an agent key. E5 is kept by a seeded test and comes off the
+      not-yet list. Validation records (E8) are open.)*
 
 ## Track 7: the stacks (ADR-0010)
 
-- [ ] **7.1 CoSys storage box.** SQLite append-only tables behind `penGuard`; DataFusion for views.
+- [x] **7.1 CoSys storage box.** SQLite append-only tables behind `penGuard`; DataFusion for views.
       Passes the storage conformance suite. *A4, K3.*
       *(2026-12-10, SQLite half, PR #718; on main's box interface 2026-12-11: `src/boxes/sqlite.ts`
       passes the storage suite with the in-process box, K3 included; triggers refuse UPDATE, DELETE,
@@ -190,12 +216,40 @@ signature tasks, elections and election.
       it held; the full election scenario answers the same over SQLite boxes as over in-process ones;
       `npm run script -w vt -- <script> --store <dir>` keeps one file per party. DataFusion views are
       open.)*
-- [ ] **7.2 CoSys courier box.** iroh direct; CouchDB on k3s for mailboxes (deposit, collect, deleted
-      on collection). Passes the courier conformance suite. *K2.*
+      *(2026-12-11, DataFusion half: `native/views`, DataFusion 55.2.0 as SOMA pins it (tda ADR-01,
+      amended) in a Node addon, `npm run vt:views-addon`. `src/views/views.ts` projects the records a
+      view reads into flat tables and runs its SQL, queries only. The first two views are the
+      approved voters and the released shares; each equals its fold in `src/election/` on every
+      seeded log (`test/views/views.test.ts`, run when the addon is built). Each new read view joins
+      with its own SQL and the same law.)*
+- [x] **7.2 CoSys courier box.** iroh direct; CouchDB on k3s for mailboxes (deposit, collect, deleted
+      on collection). Passes the courier conformance suite. *K2.* *2026-12-11, first half:* CouchDB
+      mailboxes (`src/boxes/couch-mailbox.ts`, `withMailboxes`) pass the suite behind the loopback
+      relay against a CouchDB double, and against a real server when `VT_COUCHDB_URL` is set. iroh
+      direct goes through tda's own `piroh-node` addon (ADR-0010, amendment of the same day).
+      *Second half, same day:* `src/boxes/iroh-courier.ts` (`joinIroh`, `PeerDirectory`) with
+      CouchDB mailboxes passes the whole suite, the delivery property included, when the addon is
+      built (`npm run iroh:addon`, or `VT_IROH_ADDON`); without it that network is left out. Still
+      open: vt's own ALPN in `piroh` (the first slice rides `tapp/sync/1`), the directory as the
+      parties' signed records, a run against CouchDB on k3s, and the daemons on iroh, whose readback
+      then reports direct addresses (a row under X8).
 - [ ] **7.3 Bridge storage box.** Quereus and Optimystic in a Sereus strand, behind vt's write fence,
       at the versions ADR-0010's 2026-12-11 amendment pins (Quereus 6.1.1, Optimystic 1.32.0,
       Sereus 2.3.0). *K1, K3.*
+      *(2026-12-11, first slice: `src/bridge/quereus-storage.ts`, the storage box over Quereus 6.1.1
+      in its memory module, passes the storage conformance suite beside the in-process and SQLite
+      boxes, K3 included. `check on update, delete (false)` refuses UPDATE and DELETE in the database
+      itself; Quereus 6.1.1 lets `INSERT OR REPLACE` past that check, so `penGuard` alone holds that
+      path, and a test records the gap. `src/bridge/` is the bridge package, fenced by
+      `test/bridge/fence.test.ts`. Open: Optimystic underneath, the Sereus strand around it, and K1
+      through the differential runner.)*
 - [ ] **7.4 Bridge courier box.** Sereus networking with FRET over libp2p. *K2.*
+      *(2026-12-11, first slice: `src/bridge/libp2p-courier.ts`, a courier over the client node
+      `@optimystic/db-p2p` 1.32.0 builds (libp2p 3 with TCP, Noise and yamux, FRET beside it), on
+      vt's own protocol `/cosys-vt/courier/1`. It passes the courier conformance suite, the delivery
+      property included, with the iroh courier's `PeerDirectory` and mailboxes in memory. Open:
+      routing to a party through FRET instead of a directory, mailboxes in an Optimystic
+      collection, and K2 through the differential runner.)*
 - [ ] **7.5 The stacks bisimilar.** The differential runner over vt-on-CoSys, vt-on-bridge and upstream
       `vt`, the same seeded scripts. *K1, K2, G2, G4.*
 

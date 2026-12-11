@@ -17,7 +17,16 @@ import { isAbsolute } from 'node:path';
 import { bytesToHex, signingPublicKey } from '@cosys/crypto';
 import { PenLog, type Rec } from '@cosys/meta';
 
-import { AUTHORITY, NETWORK, OFFICER, ADMIN, USER, USER_KEY, key } from '../concepts';
+import {
+  ADMIN,
+  AUTHORITY,
+  ELECTION_PROPOSAL,
+  NETWORK,
+  OFFICER,
+  USER,
+  USER_KEY,
+  key,
+} from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import { found as founding, userIdOf } from '../governance/found';
@@ -72,12 +81,12 @@ const text = (v: string | undefined, re: RegExp, arg: string, fallback: string):
   return v;
 };
 
-async function held(peer: Peer): Promise<PenLog> {
+export async function held(peer: Peer): Promise<PenLog> {
   return PenLog.of(await peer.storage.log());
 }
 
 /** Who may sign on this peer's networks: every user key it holds, and its own officer's. */
-function directoryOf(log: PenLog, officer?: { id: string; key: string }): Directory {
+export function directoryOf(log: PenLog, officer?: { id: string; key: string }): Directory {
   const dir = new Directory();
   const add = (name: string, k: string): void => {
     try {
@@ -100,7 +109,7 @@ function networkByHash(log: PenLog, hash: string): Rec | undefined {
     .sort((a, b) => b.stamp - a.stamp)[0];
 }
 
-/** The records of one network: its own, its primary authority's, and its users'. */
+/** The records of one network: its own, its primary authority's, its users' and its elections'. */
 function networkLog(log: PenLog, net: Rec): PenLog {
   const n = bodyOf(net);
   const authority = n.authority;
@@ -118,6 +127,8 @@ function networkLog(log: PenLog, net: Rec): PenLog {
         case key(USER):
         case key(USER_KEY):
           return b.network === n.id;
+        case key(ELECTION_PROPOSAL):
+          return b.authority === authority;
         default:
           return false;
       }
@@ -207,7 +218,7 @@ async function authorityId(peer: Peer, args: Answer): Promise<Answer> {
 }
 
 /** Upstream's `openOfficerNetwork`, after `pickArgs` and the party check: the network's records. */
-async function openOfficerNetwork(
+export async function openOfficerNetwork(
   peer: Peer,
   args: Answer,
 ): Promise<{

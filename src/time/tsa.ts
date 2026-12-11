@@ -80,9 +80,9 @@ export const attestations = (stamps: readonly Stamp[]): Attestation[] =>
  * digest and its signature against the certificate the election pins, and gives the token's
  * `genTime`. Either way the box yields the same attestation, so seals never see which kind spoke.
  *
- * vt has no RFC 3161 verifier yet: parsing CMS needs DER and X.509 code, which is a dependency or a
- * hand-written parser, and either needs its decision first. Until one is given, an RFC 3161 stamp is
- * refused with that reason, never accepted unchecked.
+ * The RFC 3161 verifier is `rfc3161` in `rfc3161.ts`, vt's own DER and CMS reader (Risav,
+ * 2026-12-11). A box built without one refuses every RFC 3161 stamp with that reason, never
+ * accepting one unchecked.
  */
 export type TsaKind = 'party' | 'rfc3161';
 

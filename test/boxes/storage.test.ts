@@ -1,7 +1,7 @@
 /**
  * The storage box conformance suite (ADR-0010 §4): every storage box passes it before it is wired
- * in. Today that is the in-process box and the SQLite box (plan 7.1); the bridge box (track 7) joins
- * `BOXES` when it lands. K3, that no write overwrites or deletes a record, is kept here for every box,
+ * in. Today that is the in-process box, the SQLite box (plan 7.1) and the bridge's Quereus box (plan
+ * 7.3, first slice). K3, that no write overwrites or deletes a record, is kept here for every box,
  * and a box that overwrites is shown failing it.
  */
 
@@ -9,15 +9,18 @@ import { LawFailure, PenLog, gen, readAsOf, type Gen, type Rec, type View } from
 import { describe, expect, test } from 'vitest';
 
 import { openSqliteStorage } from '../../src/boxes/sqlite';
+import { openQuereusStorage } from '../../src/bridge/quereus-storage';
 import { STORAGE_OPS, memoryStorage, type StorageBox } from '../../src/boxes/storage';
 import { forAllAsync, keeps } from '../support/law';
 
 type Body = { readonly n: number };
 
-const BOXES: readonly (readonly [string, () => StorageBox<Body>])[] = [
+const BOXES: readonly (readonly [string, () => StorageBox<Body> | Promise<StorageBox<Body>>])[] = [
   ['in-process', () => memoryStorage<Body>(() => 0)],
   // In memory, so each draw gets a fresh database; the file-backed box is `test/boxes/sqlite.test.ts`'s.
   ['SQLite', () => openSqliteStorage<Body>(':memory:', () => 0).box],
+  // The bridge's first slice: Quereus, in its memory module (plan 7.3).
+  ['Quereus (bridge)', async () => (await openQuereusStorage<Body>(() => 0)).box],
 ];
 
 const CONCEPTS = ['ballot@1', 'vote@1', 'seal@1'] as const;
@@ -62,12 +65,12 @@ const json = (x: unknown): string => JSON.stringify(x);
 
 for (const [name, make] of BOXES) {
   describe(`storage box: ${name}`, () => {
-    test('offers the storage operations and no others', () => {
-      expect(operations(make())).toEqual([...STORAGE_OPS].sort());
+    test('offers the storage operations and no others', async () => {
+      expect(operations(await make())).toEqual([...STORAGE_OPS].sort());
     });
 
     test('append adds a record once; the same record again is held', async () => {
-      const box = make();
+      const box = await make();
       const r = record(() => 0.5);
       expect(await box.append(r)).toBe('added');
       expect(await box.append({ ...r })).toBe('held');
@@ -75,7 +78,7 @@ for (const [name, make] of BOXES) {
     });
 
     test('a different record under a held id is refused, and nothing changes', async () => {
-      const box = make();
+      const box = await make();
       const r = record(() => 0.5);
       await box.append(r);
       const before = json(await box.log());
@@ -89,7 +92,7 @@ for (const [name, make] of BOXES) {
         'storage reads as a PenLog',
         (r) => ({ records: gen.array(record, 30)(r), t: gen.int(-1, 21)(r) }),
         async ({ records, t }) => {
-          const box = make();
+          const box = await make();
           for (const x of records) await box.append(x);
           const log = PenLog.of(distinct(records));
           return (
@@ -104,7 +107,7 @@ for (const [name, make] of BOXES) {
     });
 
     test('what a box returns shares nothing with what it holds', async () => {
-      const box = make();
+      const box = await make();
       const r = record(() => 0.3);
       await box.append(r);
       const [read] = await box.log();
@@ -115,7 +118,7 @@ for (const [name, make] of BOXES) {
     });
 
     test('a quarantined record is kept with its reason and read by no view', async () => {
-      const box = make();
+      const box = await make();
       const r = record(() => 0.2);
       await box.quarantine(r, 'unvalidated');
       expect(await box.log()).toEqual([]);
@@ -132,7 +135,7 @@ for (const [name, make] of BOXES) {
 }
 
 /** K3 over seeded runs of appends, repeats and quarantines; throws `LawFailure` with its seed. */
-async function penOnly(make: () => StorageBox<Body>): Promise<void> {
+async function penOnly(make: () => StorageBox<Body> | Promise<StorageBox<Body>>): Promise<void> {
   type Step = { readonly op: 'append' | 'again' | 'quarantine'; readonly r: Rec<Body> };
   const step: Gen<Step> = (r) => ({
     op: gen.pick(['append', 'append', 'again', 'quarantine'] as const)(r),
@@ -142,7 +145,7 @@ async function penOnly(make: () => StorageBox<Body>): Promise<void> {
     'K3',
     gen.array(step, 40),
     async (steps) => {
-      const box = make();
+      const box = await make();
       for (const s of steps) {
         const before = await box.log();
         const aside = await box.quarantined();

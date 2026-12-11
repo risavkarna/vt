@@ -503,6 +503,42 @@
     "election": "$e.election",
     "store": "test-store"
    }
+  },
+  {
+   "at": 33,
+   "as": "o1",
+   "verb": "certify-election",
+   "args": {
+    "election": "$e.election",
+    "outcome": "positive",
+    "statement": "counted as published"
+   }
+  },
+  {
+   "at": 33,
+   "as": "o3",
+   "verb": "certifications",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 34,
+   "as": "o2",
+   "verb": "certify-election",
+   "args": {
+    "election": "$e.election",
+    "outcome": "positive",
+    "statement": "counted as published"
+   }
+  },
+  {
+   "at": 34,
+   "as": "o3",
+   "verb": "certifications",
+   "args": {
+    "election": "$e.election"
+   }
   }
  ]
 }

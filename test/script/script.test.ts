@@ -52,6 +52,14 @@ describe('scenarios/full-election.json', () => {
     });
     expect(answer(out, 'release', 'k2')).toMatchObject({ answer: { released: 2, need: 2 } });
     expect(answer(out, 'dkg-status', 'k3')).toMatchObject({ answer: { phase: 'ready' } });
+    expect(answer(out, 'certifications', 'o3')).toMatchObject({
+      answer: { certifications: [{ status: 'waiting', outcome: 'positive', signed: ['o1'] }] },
+    });
+    expect(answer(out, 'certifications', 'o3', 1)).toMatchObject({
+      answer: {
+        certifications: [{ status: 'certified', outcome: 'positive', signed: ['o1', 'o2'] }],
+      },
+    });
     expect(out.filter((o) => 'refused' in o)).toHaveLength(3);
   });
 });

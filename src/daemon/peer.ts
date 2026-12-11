@@ -50,6 +50,8 @@ export interface Peer {
   readonly concepts: Concepts;
   /** The relay addresses a network this peer founds lists. */
   readonly relays: readonly string[];
+  /** Where the person's private files go, 0700 (upstream's `secrets/` under the peer directory). */
+  readonly secretsDir: string;
   /** The officer's key, sealed under the person's approval token (an authority peer). */
   readonly vault: Vault;
   /** The networks this peer knows, in upstream's recent order. */
