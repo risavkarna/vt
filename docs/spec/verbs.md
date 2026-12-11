@@ -17,7 +17,7 @@ daemon serves it, and the runner compares it from the first build.
 | --- | --- | --- | --- | --- |
 | officer | `found` | Found the network | 1 network and officers | bisimilar |
 | officer | `join` | Join a second officer's network (registered, not used by a one-officer run) | 1 network and officers | todo |
-| officer | `mint` | Mint a voter join code | 1 network and officers | todo |
+| officer | `mint` | Mint a voter join code | 1 network and officers | bisimilar |
 | officer | `create-election` | Create the election | 2 elections | bisimilar |
 | officer | `keyholder-policy` | Set the keyholder policy | 4 keys | todo |
 | officer | `invite-keyholder` | Invite keyholders to their seats | 4 keys | todo |
@@ -125,7 +125,7 @@ daemon serves it, and the runner compares it from the first build.
 | keyholder | `capability` | Read the shared voter-invite capability | 4 keys | todo |
 | keyholder | `readback` | Read peer readiness and memory use | 4 keys | bisimilar |
 | keyholder | `stop` | Stop this peer daemon | 4 keys | bisimilar |
-| voter | `join` | Join with the code | 3 registration | todo |
+| voter | `join` | Join with the code | 3 registration | bisimilar |
 | voter | `register` | Register the device | 3 registration | todo |
 | voter | `stage-association` | Stage the association request | 3 registration | todo |
 | voter | `answer-challenge` | Answer the registration challenge | 3 registration | todo |

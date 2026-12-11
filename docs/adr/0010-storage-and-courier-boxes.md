@@ -229,3 +229,27 @@ same `PeerDirectory` as the iroh courier for now; routing through FRET's ring is
 pinned row it needs `@multiformats/multiaddr` 13.0.3 (Apache-2.0 OR MIT), which the Optimystic node
 already brings, declared so the bridge can name an address; every package the bridge added is MIT,
 Apache-2.0, or both.
+
+## Amendment, 2026-12-11: joining a network over the courier
+
+*Context.* Upstream's voter joins a network by redeeming a cadre invitation the founding officer's
+node minted, then opening the network's strand and accepting it when its founding rows hash to the
+digest the join code carries. vt has no cadre and no strand on the default stack, and a daemon was
+on no network until it founded one (plan 2.1).
+
+*Decision.* A peer's membership is its own local state (`src/cadre.ts`, ADR-0001 §4), never
+replicated: an officer's peer mints a one-key pass and keeps it as a write-once file; a joining peer
+proves it holds the pass by signing a join request with it, sent over the courier box to the
+addresses the code names. The officer's peer admits it while the pass runs and has uses left,
+writes the member once, and sends the network's shared records over the same courier. The joining
+peer stores them through a door whose directory is the network's own keys, and only if the founding
+records hash to the code's digest. Requests and answers are courier messages and never reach a
+store. Deviation X8 maps `mint` and `join` field by field.
+
+*Rejected.* Signing an invitation record with the officer's key: upstream's mint asks no token, so
+the key is sealed when `mint` runs, and a record nobody could sign would have to be a draft. Reusing
+the officer invitation records of plan 2.1 (`src/governance/invite.ts`): those are answered once,
+and a voter code admits up to a thousand voters.
+
+*Open.* Records written after the join reach the voter only when replication between daemons is
+built; until then the voter holds the network as it was when it joined.

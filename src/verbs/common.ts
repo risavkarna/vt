@@ -15,6 +15,7 @@ import { noArgs, type Answer, type Role } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import { ADMIN_CHANGE_VERBS } from './admin-change';
 import { ELECTION_VERBS } from './elections';
+import { MINT_VERBS, VOTER_JOIN_VERBS } from './join';
 import { INTAKE_VERBS } from './intake';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
@@ -73,7 +74,8 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...ELECTION_VERBS,
     ...REGISTRATION_POLICY_VERBS,
     ...INTAKE_VERBS,
+    ...MINT_VERBS,
   },
   keyholder: { ...COMMON },
-  voter: { ...COMMON },
+  voter: { ...COMMON, ...VOTER_JOIN_VERBS },
 };

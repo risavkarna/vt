@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { runCli } from '../../src/cli/cli';
 import {
   AUTHORITY,
+  SECRET_PREFIX,
   ELECTION,
   ME8,
   NET,
@@ -159,6 +160,12 @@ class Made {
       writeFileSync(path, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600, flag: 'wx' });
     return path;
   }
+  /** A file in this side's private `secrets` directory, which is made 0700 on first use. */
+  secret(name: string): string {
+    const dir = join(this.scratch, 'secrets');
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    return join(dir, name);
+  }
   resolve(label: Label, flags: readonly string[]): string[] {
     return flags.map((f) =>
       f === TOKEN
@@ -171,7 +178,9 @@ class Made {
               ? (this.elections.get(label) ?? NO_ELECTION)
               : f === AUTHORITY
                 ? (this.authorities.get(label) ?? NO_AUTHORITY)
-                : f,
+                : f.startsWith(SECRET_PREFIX)
+                  ? this.secret(f.slice(SECRET_PREFIX.length))
+                  : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {

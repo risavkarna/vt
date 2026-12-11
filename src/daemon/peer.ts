@@ -11,6 +11,7 @@
 
 import type { Registry as Concepts } from '@cosys/meta';
 
+import type { Cadre } from '../cadre';
 import type { CourierBox } from '../boxes/courier';
 import type { StorageBox } from '../boxes/storage';
 import type { Recents } from '../governance/recents';
@@ -48,6 +49,8 @@ export interface Peer {
   readonly courier: CourierBox;
   /** The concepts this peer's role holds: what its own writes may be (law H3). */
   readonly concepts: Concepts;
+  /** This peer's membership of its networks: voter passes and joins (deviation X8). */
+  readonly cadre: Cadre;
   /** The relay addresses a network this peer founds lists. */
   readonly relays: readonly string[];
   /** Where the person's private files go, 0700 (upstream's `secrets/` under the peer directory). */

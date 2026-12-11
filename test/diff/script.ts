@@ -66,6 +66,12 @@ export const ELECTION = '$election';
 export const NO_ELECTION = 'election-0';
 /** A flag value each side makes: the 8-character id `authority-id` answered last. */
 export const AUTHORITY = '$authority';
+/**
+ * A flag value each side makes: the path of a file named `name` in a private `secrets` directory
+ * of that side's own (0700, outside the repository), where `mint` writes and `join` reads.
+ */
+export const SECRET_PREFIX = '$secret/';
+export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
 /** The authority a call names before its peer has read one: well formed, and no authority's. */
 export const NO_AUTHORITY = '0'.repeat(8);
 /** The network hash a call names before its peer has founded one. */
@@ -265,6 +271,21 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     [...AT_AUTHORITY],
     ['--network', NET, '--token-file', TOKEN],
   ],
+  mint: [
+    ['--network-hash', NET, '--code-file', secret('code'), '--fingerprint-file', secret('fp')],
+    ['--network-hash', NET],
+    ['--network-hash', NET, '--code-file', 'rel/code', '--fingerprint-file', secret('fp')],
+    ['--network-hash', NET, '--code-file', secret('code'), '--fingerprint-file', secret('code')],
+    [
+      '--network-hash',
+      'f'.repeat(32),
+      '--code-file',
+      secret('c2'),
+      '--fingerprint-file',
+      secret('f2'),
+    ],
+    ['--network-hash', 'nope', '--code-file', secret('c3'), '--fingerprint-file', secret('f3')],
+  ],
   'renew-intake-key': [
     [...AT_AUTHORITY, '--token-file', TOKEN],
     ['--network', NET, '--token-file', TOKEN],
@@ -428,6 +449,48 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       o('renew-intake-key', ...AT_AUTHORITY, ...T),
       o('renew-intake-key', ...AT_AUTHORITY, '--token-file', '/nonexistent'),
       { kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] },
+    ];
+  })(),
+  join: (() => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const v = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'v1',
+      role: 'voter',
+      verb,
+      flags,
+    });
+    const code = secret('join-code');
+    const fp = secret('join-fp');
+    const mint = ['--network-hash', NET, '--code-file', code, '--fingerprint-file', fp];
+    return [
+      { kind: 'start', label: 'officer' },
+      o('mint', ...mint),
+      o('found', '--name', 'River Town', '--token-file', TOKEN),
+      o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', code),
+      o('mint', ...mint),
+      o('mint', ...mint),
+      o('mint', ...mint, '--x', '1'),
+      { kind: 'start', label: 'v1' },
+      v('join'),
+      v('join', '--code-file', 'rel/code'),
+      v('join', '--code-file', secret('missing')),
+      v('join', '--code-file', fp),
+      v('join', '--code-file', code, '--expect-fingerprint-file', code),
+      v('join', '--code-file', code, '--args-json', '{"timeoutMs":"5"}'),
+      v('join', '--code-file', code, '--x', '1'),
+      v('join', '--code-file', code, '--expect-fingerprint-file', fp),
+      v('join', '--code-file', code, '--expect-fingerprint-file', fp, '--token-file', TOKEN),
+      v('join', '--code-file', code),
+      v('readback'),
+      o('stop'),
+      v('stop'),
     ];
   })(),
 };
