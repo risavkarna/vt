@@ -33,6 +33,6 @@ Start with `docs/adr/0000-what-vt-is.md`, then `docs/adr/0009-bisimulation.md` a
 | `docs/spec/deviations.md` | Where vt deliberately differs from upstream, and what is compared instead |
 | `docs/spec/laws.md` | The law catalogue A to H and T1 to T9 |
 | `docs/spec/time-based-vote.md` | The vote: private drafts, a witnessed close, cast together |
-| `docs/spec/lean/VoteTime.lean` | Lean statements of the time laws, to prove |
+| `docs/spec/lean/VoteTime.lean` | Lean model of the time laws, proved; `npm run vt:lean` checks it |
 | `docs/handoff.md` | The brief for the session that starts the build |
 | `docs/baseline.md` | Upstream's baseline and what vt carries so far (plan 0.1) |

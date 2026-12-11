@@ -115,7 +115,9 @@ signature tasks, elections and election.
 
 ## Proofs, alongside every track
 
-- [ ] **P.1** `live_perm` and `live_stable_after_seal` in `docs/spec/lean/VoteTime.lean` (needs a
-      session that can reach `release.lean-lang.org`).
+- [x] **P.1** `live_perm` and `live_stable_after_seal` in `docs/spec/lean/VoteTime.lean` (needs a
+      session that can reach `release.lean-lang.org`). *Done 2026-12-11:* both proved, resting on
+      Lean's own axioms only; `npm run vt:lean` compiles the model with warnings as errors and runs
+      in `prepush`. These are laws of the model; T4 and T5 leave the ratchet in track 5.
 - [ ] **P.2** One Lean model per state machine, as each track builds it.
 - [ ] **P.3** Once-per-ballot as a linear resource; handler independence; translation functoriality.

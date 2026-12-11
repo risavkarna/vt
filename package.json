@@ -8,6 +8,7 @@
     "vt": "tsx src/bin/vt.ts",
     "relay": "tsx src/relay/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lean": "node scripts/lean-check.mjs",
     "test": "vitest run --config vitest.config.mts",
     "diff:live": "VT_DIFF_LIVE=1 vitest run --config vitest.config.mts test/diff",
     "diff:record": "VT_DIFF_LIVE=1 VT_DIFF_RECORD=1 vitest run --config vitest.config.mts test/diff"

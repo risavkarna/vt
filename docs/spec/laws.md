@@ -102,8 +102,8 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | T1 | For every schema, every log L and every step, L ⊆ next(L). | never (no overwrite) | fenced by the engine, proved on the model |
 | T2 | Every strike-out names exactly one earlier version of the same entity, signed by the same party. | and | tested |
 | T3 | A strike-out is admitted only if its witnessed stamp is before the window's sealed close. | not | tested |
-| T4 | For every log, the live version of an entity is the latest unstruck admitted version, whatever the order the records arrived in. | and | proved (as fold_perm) |
-| T5 | After the window seal, the live version never changes, for every later extension of the log. | and | proved |
+| T4 | For every log, the live version of an entity is the latest unstruck admitted version, whatever the order the records arrived in. | and | proved (`live_perm` in `docs/spec/lean/VoteTime.lean`) |
+| T5 | After the window seal, the live version never changes, for every later extension of the log. | and | proved (`live_stable_after_seal`) |
 | T6 | A window closes only with stamps from at least NumberRequiredTSAs of the TSAs the record declares. | and | tested |
 | T7 | One concept covers open and sealed states: state is a function of the records, the seals and the witnessed time, never a stored flag. | with | proved |
 | T8 | For every registrant and ballot, exactly one final vote is cast: the last version in the voter's private graph at the witnessed close. All final votes enter pools in one casting period, and the hash of the sealed final set matches its anchor in any durable store it was published to. | and | proved on the model, tested against the anchor |
@@ -181,3 +181,9 @@ not yet: K1 K2
 
 Kept so far: C3 for the read verbs, through the command line and the in-process door (plan 0.3).
 It covers each verb as it is built, since the doors law draws from every verb vt serves.
+
+Proved on the model, 2026-12-11 (plan P.1): T4 as `live_perm` and T5 as `live_stable_after_seal`,
+beside T8's `one_final`, in `docs/spec/lean/VoteTime.lean`. `npm run vt:lean` compiles the model
+with warnings as errors, so a `sorry` fails it, and `prepush` runs it after `macer:check`. Both
+laws stay on the list above: vt has no live version yet, and they come off it when track 5 adds
+one and a `keeps` test holds it to this model.
