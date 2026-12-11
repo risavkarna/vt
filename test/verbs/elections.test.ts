@@ -292,3 +292,20 @@ test('election reads one election with its keyholders, timeline and each ballot 
     done();
   }
 });
+
+test('certifications reads none before the daemon counts', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    expect(await result(d, 'certifications', { network: net, election: electionId })).toMatchObject(
+      { electionId, certifications: [] },
+    );
+    expect(await code(d, 'certifications', { network: net })).toBe('election-required');
+    expect(await code(d, 'certifications', { network: net, election: 'election-1' })).toBe(
+      'election-unknown',
+    );
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});

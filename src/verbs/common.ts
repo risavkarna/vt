@@ -14,6 +14,7 @@ import { sha256Hex } from '@cosys/crypto';
 import { noArgs, type Answer, type Role } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import { ADMIN_CHANGE_VERBS } from './admin-change';
+import { CERTIFY_VERBS } from './certify';
 import { ELECTION_VERBS } from './elections';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
@@ -71,6 +72,7 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...ADMIN_CHANGE_VERBS,
     ...ELECTION_VERBS,
     ...REGISTRATION_POLICY_VERBS,
+    ...CERTIFY_VERBS,
   },
   keyholder: { ...COMMON },
   voter: { ...COMMON },

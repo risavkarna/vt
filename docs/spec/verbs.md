@@ -61,7 +61,7 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `remove-disclosure-policy` | Remove a field's disclosure policy | 3 registration | bisimilar |
 | officer | `set-attestation-policy` | Set whether attestation is required | 3 registration | bisimilar |
 | officer | `remove-attestation-policy` | Revert to the default attestation requirement | 3 registration | bisimilar |
-| officer | `certifications` | Every authority's certification of an election, certified or waiting for co-signers | 6 results | todo |
+| officer | `certifications` | Every authority's certification of an election, certified or waiting for co-signers | 6 results | bisimilar |
 | officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | todo |
 | officer | `registrants` | List the registrant roster | 3 registration | todo |
 | officer | `registrant` | Read one registrant and its lifecycle actions (sealed tiers to a 0600 `--out-file`) | 3 registration | todo |

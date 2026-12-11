@@ -222,3 +222,36 @@ admitted only while the pairing stands (law D1). The records follow upstream's e
    Upstream's `resend-invite` and `cancel-invite` take no approval token, and vt signs every
    officer record with a key the token unseals, so those two verbs wait for a decision on how a
    daemon signs without one (plan 2.1).
+
+Added the same day, `certifications` (plan track 6): it checks its arguments and the election in
+upstream's order and reads the election's certifications. A certification names a sealed tally
+(`certify.ts`, law E5), and the daemon does not count yet, so the read answers an empty list, as
+upstream does before a tally. `certify-election` comes with the daemon's count: before it, the verb
+could only refuse, and a served verb must also answer.
+
+## Amendment, 2026-12-11: upstream's unsigned officer writes are private drafts (Risav)
+
+Upstream writes three officer changes with no signature: a proposed election revision
+(`revise-election`, and `keyholder-policy` with a new policy, through `adjustElection`) and the
+withdrawal of a ballot's confirmation (`withdraw-ballot`). Its replicas take them on the writer's
+key membership alone, and other officers see them at once.
+
+vt keeps every shared record signed by a person (item 3). These writes are **drafts on the
+officer's own peer**: records in the peer's private draft store, which no courier reads and no other
+party receives. A draft names the officer who made it, is not signed, and is never validated as a
+shared record. A newer draft of the same change supersedes the older one, as upstream replaces its
+outstanding proposal; nothing is overwritten. The officer's own reads (`elections`, `election`,
+`keyholder-policy`) show their drafts as upstream shows its unsigned rows, with no signers. A draft
+reaches the network only when a person signs it with the token (`task-sign`), and then as a signed
+record like any other.
+
+What differs from upstream is registered as X9: another officer sees a draft only once its maker has
+signed it. A one-officer run reads the same as upstream.
+
+Rejected, both on the decision card of 2026-12-11:
+
+- **A device agent key signs the draft.** It shares the draft at once, but needs a new binding
+  record from person to device, a law for it, and a check on every replica, for writes that still
+  wait on a person's signature.
+- **Ask for the token anyway.** The simplest code, but upstream refuses a token on these verbs, so
+  they would stop being bisimilar for no gain a draft does not already give.

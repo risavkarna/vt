@@ -234,6 +234,11 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     [...WRITE, '--required', 'yes'],
   ],
   'remove-attestation-policy': [[...WRITE], [...WRITE, '--confirm', 'yes']],
+  certifications: [
+    ['--network', NET, '--election', ELECTION],
+    ['--network', NET, '--election', 'election-1'],
+    ['--network', NET],
+  ],
 };
 
 /**
@@ -418,6 +423,7 @@ export const FLOW: readonly string[] = [
   'elections',
   'ballot-submit',
   'election',
+  'certifications',
 ];
 
 function flowScript(built: readonly string[]): Step[] {
@@ -431,6 +437,7 @@ function flowScript(built: readonly string[]): Step[] {
         verb,
         flags: VERB_FLAGS[verb]?.[0] ?? [],
       });
+  steps.push({ kind: 'call', label: 'officer', role: 'officer', verb: 'readback', flags: [] });
   steps.push({ kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] });
   // Every role answers its common verbs.
   for (const label of ['kh-a', 'v1'] as const) {

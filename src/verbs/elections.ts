@@ -98,7 +98,7 @@ function approvalFile(a: Json): string {
   return a.tokenFile;
 }
 
-function party(peer: Peer): void {
+export function party(peer: Peer): void {
   const p = peer.info.party.trim();
   if (p === '') throw verbRefusal('party-missing');
   if (p.toLowerCase() === PRODUCTION_PARTY) throw verbRefusal('production-party');
@@ -176,6 +176,8 @@ async function createElection(peer: Peer, args: Answer): Promise<Answer> {
     const proposal = proposeElection(me, authorityRecord.id, body, now);
     const unsigned: Rec[] = [proposal, ...defaultQuestions(me, proposal, now)];
     const signed = unsigned.map((r) => signer.sign(r));
+    // Upstream's vault opens the key once for the preflight and once for the batched signature.
+    peer.authPrompts++;
     let all = await held(peer);
     const at = { concepts: peer.concepts, directory: directoryOf(all) };
     // Every record is checked before any is written, so an election is all written or none is.
@@ -230,7 +232,7 @@ async function elections(peer: Peer, args: Answer): Promise<Answer> {
   };
 }
 
-const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
+export const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const BALLOT_ARGS = [
   'network',
   'election',
@@ -303,7 +305,7 @@ function privateFileOnce(path: string, data: string): boolean {
 }
 
 /** The current election a call names: upstream's `openElection`. */
-function currentElection(
+export function currentElection(
   log: PenLog,
   authority: string,
   id: unknown,
@@ -397,6 +399,8 @@ async function ballotSubmit(peer: Peer, args: Answer): Promise<Answer> {
       submitterSigned: ceb.threshold > 1,
     };
     const signed = new Signer(me, 'person', secret).sign(submitBallot(me, election, body, now));
+    // The key opens again only when the submitter signs, as upstream's lazy signer does.
+    if (body.submitterSigned) peer.authPrompts++;
     const all = await held(peer);
     const at = { concepts: peer.concepts, directory: directoryOf(all) };
     if (validate(signed, all, at) !== 'valid') throw verbRefusal('ballot-invalid');

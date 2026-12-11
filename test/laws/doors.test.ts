@@ -37,6 +37,7 @@ import {
   TOKEN,
   VERB_FLAGS,
   verbPool,
+  FLOW,
 } from '../diff/script';
 
 const LABEL: Record<Role, string> = { officer: 'officer', keyholder: 'kh-a', voter: 'v1' };
@@ -191,6 +192,19 @@ describe('doors', () => {
     'the command line and the in-process door give the same answer for every call',
     async () => {
       const answered = new Set<string>();
+      // The happy path first, so the verbs that need an election answer through both doors too.
+      for (const verb of FLOW) {
+        const argv = await made([
+          'officer',
+          verb,
+          '--peer',
+          dirOf('officer'),
+          ...(VERB_FLAGS[verb]?.[0] ?? []),
+        ]);
+        const cli = await through(argv);
+        if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(verb);
+        expect(written(cli)).toEqual(written(await through(argv, inProcess)));
+      }
       const runs = await forAllAsync(
         'C3 doors agree',
         calls,
