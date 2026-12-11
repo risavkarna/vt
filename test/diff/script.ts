@@ -639,7 +639,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       k('join', ...join),
       k('join', ...join, '--expect-name', 'River Town', '--code', 'x'),
       k('join', ...join, '--expect-name', 'River Town', '--x', '1'),
-      k('join', ...join, '--expect-name', 'River Town', '--timeout-ms', '5'),
+      k('join', ...join, '--expect-name', 'River Town', '--args-json', '{"timeoutMs":"5"}'),
       k('join', ...join, '--expect-name', 'Other Town', '--token-file', TOKEN),
       k('join', ...join, '--expect-name', 'River Town'),
       k('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),

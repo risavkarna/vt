@@ -56,3 +56,16 @@ of checks, refusal codes and the 0600 files in a 0700 `secrets` directory are U'
 | `mint`: `chars` | the length of the code in C's wire form | kind only |
 | `mint`: `members` | addresses of the officer's peer in the code | one or more on both sides |
 | `join`: every field | the same as U's (`outcome` `joined` or `already-joined`, `admittedVia` `redeemed` or `already-member`, four steps or three) | equal; `ms` kind only |
+
+**Officer and keyholder `join`** (written 2026-12-11, tracks 1 and 4). U's `authorityJoin` serves
+both roles over the same cadre join as the voter's; C's (`src/verbs/authority-join.ts`) does the
+same over the voter's join above. The code, the expected name, the expected fingerprint and the
+network hash are checked before anything is touched, a token file is required, and a peer that
+founded a network may not join one (U's founder guard, `join-founder-cannot-join`). The keyholder's
+verb checks its arguments first, in U's `parseKeyholderArgs` order and codes.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `steps` | U's join steps, `admitting`, `syncing`, `verifying`, `done` | equal |
+| `isJoinedNetwork`, `selfVouched`, `trustSaved`, `ownerTrust` | the peer holds the network and was admitted by its own pass; C has no owner trust store, so these state what a completed join leaves | equal |
+| `joinMs` | how long the join took | kind only |
