@@ -158,6 +158,13 @@ signature tasks, elections and election.
       the seeded ones, and the `registration-policy` script reaches every verb's answer; all eight
       are `bisimilar`. Registrants, an input of the confirmation gate, are none until the registrant
       engine writes them.)*
+      *(Same day, second slice: `bridge-config`, `set-bridge-url`, `enable-intake` and
+      `renew-intake-key` (`src/verbs/intake.ts` over `src/election/intake.ts`). The bridge URL is an
+      `intake_policy` of the authority, each revision superseding the one before, by a `vrg`
+      officer; the officer's intake key is a `user_encryption_key` it signs, its secret kept at rest
+      in write-once files (`src/intake-keys.ts`). Validators for both. All four are `bisimilar`
+      (script `intake`). Open: a `vrg` threshold above 1 (co-signed URL), and a stranded key's
+      renewal, both after administration and key changes.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

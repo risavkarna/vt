@@ -19,9 +19,11 @@ import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../../src/cli/cli';
 import {
+  AUTHORITY,
   ELECTION,
   ME8,
   NET,
+  NO_AUTHORITY,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
@@ -147,6 +149,7 @@ class Made {
   private readonly nets = new Map<Label, string>();
   private readonly me8s = new Map<Label, string>();
   private readonly elections = new Map<Label, string>();
+  private readonly authorities = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
   }
@@ -166,12 +169,19 @@ class Made {
             ? (this.me8s.get(label) ?? NO_ME8)
             : f === ELECTION
               ? (this.elections.get(label) ?? NO_ELECTION)
-              : f,
+              : f === AUTHORITY
+                ? (this.authorities.get(label) ?? NO_AUTHORITY)
+                : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
     if (raw.exit !== 0) return;
-    let answer: { networkHash?: unknown; me8?: unknown; electionId?: unknown };
+    let answer: {
+      networkHash?: unknown;
+      me8?: unknown;
+      electionId?: unknown;
+      authorityId8?: unknown;
+    };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
     } catch {
@@ -183,6 +193,8 @@ class Made {
       this.me8s.set(step.label, answer.me8);
     if (step.verb === 'create-election' && typeof answer.electionId === 'string')
       this.elections.set(step.label, answer.electionId);
+    if (step.verb === 'authority-id' && typeof answer.authorityId8 === 'string')
+      this.authorities.set(step.label, answer.authorityId8);
   }
 }
 
