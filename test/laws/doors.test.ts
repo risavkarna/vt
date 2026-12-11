@@ -30,6 +30,7 @@ import { Ids, lines, normaliseLine } from '../diff/normalise';
 import {
   AUTH8,
   ELECTION,
+  FIXED,
   FLAGS,
   ME8,
   NET,
@@ -243,6 +244,17 @@ describe('doors', () => {
         }
       const runs = await forAllAsync('C3 doors agree', calls, agree, { seed: 1, runs: 600 });
       expect(runs).toBe(600);
+      // The runner's written-out scripts, call by call, reach answers the draws seldom do.
+      for (const [name, script] of Object.entries(FIXED))
+        for (const step of script) {
+          if (step.kind !== 'call' || step.verb === 'stop') continue;
+          const peer = PEERS[step.label];
+          const drawn: Drawn = { peer, role: step.role, verb: step.verb, flags: step.flags };
+          const cli = await through(await made(drawn, 'cli'));
+          const door = await through(await made(drawn, 'door'), inProcess);
+          expect(jsonEquals(cli, door), `script ${name}: ${step.verb}`).toBe(true);
+          if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(step.verb);
+        }
       // The law has teeth only if the calls reached every verb's answer, not just its refusals.
       expect([...answered].sort()).toEqual(
         [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort(),

@@ -115,7 +115,7 @@ describe('ratchet: verbs', () => {
       readFileSync(join(HERE, 'upstream', 'read-verbs.json'), 'utf8'),
     ) as Transcript;
     const answered = new Set<string>();
-    for (const run of t.runs)
+    for (const run of [...t.runs, ...(t.fixed ?? [])])
       run.script.forEach((s, i) => {
         if (s.kind === 'call' && run.outcomes[i]?.exit === 0) answered.add(`${s.role} ${s.verb}`);
       });

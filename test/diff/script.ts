@@ -79,6 +79,9 @@ export const SHARE = '$share';
 
 /** An officer invitation's network, name and title. */
 const invitee = (name: string): string[] => ['--network', NET, '--name', name, '--title', 'Clerk'];
+/** An officer's election, and a policy write on it with its token and confirmation. */
+const IN_ELECTION = ['--network', NET, '--election', ELECTION];
+const WRITE = [...IN_ELECTION, '--token-file', TOKEN, '--confirm'];
 
 /** Each verb's own well-formed flags, drawn three times in five. */
 export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>> = {
@@ -232,6 +235,144 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--authority', NO_ME8],
     ['--network', NET, '--authority', 'x'],
   ],
+  'registration-policy': [
+    [...IN_ELECTION],
+    [...IN_ELECTION, '--json'],
+    ['--network', NET],
+    ['--network', NET, '--election', 'election-1'],
+  ],
+  'set-registration-field': [
+    [...WRITE, '--field', 'district', '--tier', 'selective', '--requirement', 'optional'],
+    [...WRITE, '--field', 'FirstName', '--tier', 'private', '--requirement', 'optional'],
+    [
+      ...IN_ELECTION,
+      '--token-file',
+      TOKEN,
+      '--field',
+      'x',
+      '--tier',
+      'public',
+      '--requirement',
+      'required',
+    ],
+    [...WRITE, '--field', '9x', '--tier', 'public', '--requirement', 'required'],
+    [...WRITE, '--field', 'x', '--tier', 'secret', '--requirement', 'required'],
+  ],
+  'remove-registration-field': [
+    [...WRITE, '--field', 'DOB'],
+    [...WRITE, '--field', 'nope'],
+  ],
+  'use-default-registration-fields': [[...WRITE], [...IN_ELECTION, '--confirm']],
+  'set-disclosure-policy': [
+    [...WRITE, '--field', 'district', '--audience', 'everyone'],
+    [...WRITE, '--field', 'Ghost', '--audience', 'district'],
+    [...WRITE, '--field', 'x', '--audience', 'nobody'],
+  ],
+  'remove-disclosure-policy': [
+    [...WRITE, '--field', 'GHOST'],
+    [...WRITE, '--field', 'nope'],
+  ],
+  'set-attestation-policy': [
+    [...WRITE, '--required', 'false'],
+    [...WRITE, '--required', 'yes'],
+  ],
+  'remove-attestation-policy': [[...WRITE], [...WRITE, '--confirm', 'yes']],
+};
+
+/**
+ * Scripts written out, beside the seeded ones, for answers a seeded script seldom reaches: each
+ * founds a network, creates an election and works on it. The election's registration stays open
+ * (the default lead), so neither side's speed changes an answer.
+ */
+export const FIXED: Readonly<Record<string, readonly Step[]>> = {
+  'registration-policy': ((): Step[] => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const field = (name: string, tier: string, requirement: string): Step =>
+      o(
+        'set-registration-field',
+        ...WRITE,
+        '--field',
+        name,
+        '--tier',
+        tier,
+        '--requirement',
+        requirement,
+      );
+    const DEFAULTS = [
+      'addressLine1',
+      'addressLine2',
+      'addressLine3',
+      'dob',
+      'email',
+      'firstName',
+      'lastName',
+      'phone',
+    ];
+    return [
+      { kind: 'start', label: 'officer' },
+      o('found', '--name', 'River Town', '--token-file', TOKEN),
+      o('registration-policy', ...IN_ELECTION),
+      o('create-election', '--network', NET, '--token-file', TOKEN),
+      o('network', '--network', NET),
+      o('authority-id', '--network-hash', NET),
+      o('elections', '--network', NET),
+      o('registration-policy', ...IN_ELECTION),
+      o(
+        'set-registration-field',
+        ...IN_ELECTION,
+        '--token-file',
+        TOKEN,
+        '--field',
+        'district',
+        '--tier',
+        'selective',
+        '--requirement',
+        'optional',
+      ),
+      field('district', 'selective', 'optional'),
+      o('registration-policy', ...IN_ELECTION),
+      field('FirstName', 'private', 'optional'),
+      o('set-disclosure-policy', ...WRITE, '--field', 'District', '--audience', 'district'),
+      o('set-disclosure-policy', ...WRITE, '--field', 'district', '--audience', 'everyone'),
+      o('set-disclosure-policy', ...WRITE, '--field', 'ghost', '--audience', 'everyone'),
+      o('registration-policy', ...IN_ELECTION, '--json'),
+      o('remove-disclosure-policy', ...WRITE, '--field', 'nope'),
+      o('remove-disclosure-policy', ...WRITE, '--field', 'GHOST'),
+      o('set-attestation-policy', ...WRITE, '--required', 'false'),
+      o('set-attestation-policy', ...WRITE, '--required', 'true'),
+      o('remove-attestation-policy', ...WRITE),
+      o('remove-attestation-policy', ...WRITE),
+      o('registration-policy', ...IN_ELECTION),
+      o('use-default-registration-fields', ...WRITE),
+      o(
+        'set-registration-field',
+        ...WRITE,
+        '--field',
+        'x',
+        '--tier',
+        'public',
+        '--requirement',
+        'required',
+        '--token-file',
+        'rel/token',
+      ),
+      o('remove-registration-field', ...WRITE, '--field', 'DOB'),
+      o('remove-registration-field', ...WRITE, '--field', 'dob'),
+      ...['FirstName', 'district', ...DEFAULTS.filter((f) => f !== 'dob' && f !== 'firstName')].map(
+        (f) => o('remove-registration-field', ...WRITE, '--field', f.toUpperCase()),
+      ),
+      o('registration-policy', ...IN_ELECTION),
+      o('use-default-registration-fields', ...WRITE),
+      o('registration-policy', ...IN_ELECTION),
+      { kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] },
+    ];
+  })(),
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */

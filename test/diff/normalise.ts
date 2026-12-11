@@ -6,7 +6,7 @@
  *   the same script must show them in the same order.
  * - An election's timeline keeps its events, each instant as its kind.
  * - A ballot's id, and the path of a private file a verb wrote (`needleFile`), keep only their kind.
- * - An election's id and the instants it derives from the clock (`votingStartsAt`, `closedAt`,
+ * - An election's id, also inside an engine's message, and the instants it derives from the clock (`votingStartsAt`, `closedAt`,
  *   `date`) keep only their kind.
  * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`,
  *   `proposeMs`, `submitMs`) and host measures
@@ -89,6 +89,8 @@ export function normaliseValue(
   built: (role: Role) => readonly string[],
 ): unknown {
   if (Array.isArray(v)) return v.map((x) => normaliseValue(x, ids, built));
+  // An engine's message may name an election by its id, which derives from the clock.
+  if (typeof v === 'string') return v.replace(/\belection-\d{6,}\b/g, (e) => ids.name(e));
   if (typeof v !== 'object' || v === null) return v;
   const o = v as Record<string, unknown>;
   const out: Record<string, unknown> = {};

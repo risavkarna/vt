@@ -17,6 +17,7 @@ import { ADMIN_CHANGE_VERBS } from './admin-change';
 import { ELECTION_VERBS } from './elections';
 import { INVITE_VERBS } from './invite';
 import { OFFICER_VERBS } from './officer';
+import { REGISTRATION_POLICY_VERBS } from './registration-policy';
 import { TASK_VERBS } from './tasks';
 
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -73,6 +74,7 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...INVITE_VERBS,
     ...TASK_VERBS,
     ...ELECTION_VERBS,
+    ...REGISTRATION_POLICY_VERBS,
   },
   keyholder: { ...COMMON },
   voter: { ...COMMON },
