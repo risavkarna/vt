@@ -4,6 +4,7 @@
  * - Random ids (peer ids, network, authority and user ids and their 8-character prefixes, network
  *   hashes, owner-set hashes) become `#1`, `#2`, ... in the order each side first shows them, so
  *   the same script must show them in the same order.
+ * - An election's timeline keeps its events, each instant as its kind.
  * - A ballot's id, and the path of a private file a verb wrote (`needleFile`), keep only their kind.
  * - An election's id and the instants it derives from the clock (`votingStartsAt`, `closedAt`,
  *   `date`) keep only their kind.
@@ -90,6 +91,8 @@ export function normaliseValue(
     else if (k === 'officers' && Array.isArray(x) && x.every((y) => typeof y === 'string'))
       out[k] = x.map((y: string) => (ID8.test(y) ? ids.name(y) : y));
     else if (k === 'needleFile' && typeof x === 'string') out[k] = '<private file>';
+    else if (k === 'timeline' && typeof x === 'object' && x !== null && !Array.isArray(x))
+      out[k] = Object.fromEntries(Object.keys(x).map((e) => [e, '<instant>']));
     else if (INSTANTS.has(k) && (typeof x === 'string' || typeof x === 'number'))
       out[k] = '<instant>';
     else if (k === 'ownerSetTag' && typeof x === 'string' && x !== EMPTY_OWNER_SET) {
