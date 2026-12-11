@@ -62,8 +62,15 @@ so the meeting plans from results. The order after that follows the election's o
       have no concept and say why; six more concepts are vt's own, under X3 to X5. The rules are ADR-0001's
       amendment of that day. A daemon's courier door now checks its role's registry, and H3 is kept
       by a seeded test across `World.publish`, the world's arrival step and each role's daemon door.)*
-- [ ] **1.2 Pen-only store.** `PenLog` over a store that offers no overwrite or delete; `penGuard` on
+- [x] **1.2 Pen-only store.** `PenLog` over a store that offers no overwrite or delete; `penGuard` on
       any SQL. *A4, T1.*
+      *(2026-12-11, done: each daemon keeps its records in the SQLite box, in `store.sqlite` in its
+      peer directory, so what it set aside survives a restart. A4 is kept by a seeded test that
+      writes every forbidden form (`UPDATE`, `UPDATE OR REPLACE`, `DELETE`, `REPLACE`,
+      `INSERT OR REPLACE`, upsert) against both tables in varied spellings: `penGuard` refuses each,
+      and run past it the triggers abort it with nothing changed. A fence test holds SQL to the one
+      box. T1 is kept by a seeded test that every step through every door keeps every log: a
+      world's parties on either box, each role's daemon door, and a voter's devices.)*
 - [ ] **1.3 Validate on arrival.** Signature, device chain and validator on every record from any
       source; quarantine. *C5, H4.*
 - [ ] **1.4 Translation.** T from upstream rows to vt records for every concept the read verbs show,

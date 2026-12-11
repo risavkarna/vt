@@ -25,6 +25,8 @@ export const VERBS_VERB = 'verbs';
 export const PORT_FILE = 'ctl.port';
 export const TOKEN_FILE = 'ctl.token';
 export const LOCK_FILE = 'daemon.lock';
+/** The daemon's storage box: a SQLite file whose tables refuse every update and delete (plan 1.2). */
+export const STORE_FILE = 'store.sqlite';
 
 export const EXIT = { PASS: 0, FAIL: 1, USAGE: 2, UNREACHABLE: 3 } as const;
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT];
