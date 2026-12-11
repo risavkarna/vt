@@ -3,8 +3,8 @@
  * one record (the pen log refuses two records under one id) and equal content gives one id on every
  * device.
  *
- * Records are not signed yet: `author` names the party. Signatures over deterministic CBOR are plan
- * task 1.5 (ADR-0006); the arrival check is where they will be verified.
+ * `author` names the party. Its signature rides beside the content, outside the id (`./signing`,
+ * plan task 1.5).
  *
  * @module
  */

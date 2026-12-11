@@ -94,6 +94,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | H4 | Never: a replicated row in a view without validation. | store API | not yet |
 | H5 | Never: a seal that rests on the writer's clock alone. | seal API takes witnesses | not yet |
 | H6 | Never: a counted vote whose voter entry is not signed by a device key associated with its registrant, so no party can vote on behalf of a voter. Added 2026-12-10 for intent I14 (ADR-0000). | validation at every door | spec'd: the schema's `VoterAssociated` check and the validation's device-key rule (`doc/encryption-formats.md` §7.3) |
+| H7 | Never: a verb answer, a script line or a record that carries a secret key. The signer offers only `sign`. Added 2026-12-11 for intent I4 (ADR-0000). | signing API, and a test over a whole election | not read yet |
 
 ## T. Time-based MACER
 
@@ -167,14 +168,14 @@ PR whose task closes it. A new law, such as one that fixes a flaw found while fo
 catalogue and this list together (ADR-0000, amendment of 2026-12-10).
 
 ```ratchet
-not yet: A1 A2 A3 A4 A5
+not yet: A2 A4 A5
 not yet: B1 B2 B4 B5
-not yet: C1 C2 C4 C5
+not yet: C1 C2 C4
 not yet: D1 D2 D3 D4
 not yet: E1 E3 E4 E5 E6 E7 E8
 not yet: F1 F2 F4 F5 F6 F7 F8 F9
 not yet: G1 G2 G3 G4
-not yet: H1 H2 H3 H4 H5 H6
+not yet: H2 H3 H4 H5 H6
 not yet: T1 T2 T3 T5 T6 T7 T8 T9
 not yet: K1 K2
 ```

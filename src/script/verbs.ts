@@ -200,7 +200,7 @@ const voter: Readonly<Record<string, Verb>> = {
     const f = d.finalVote(str(a, 'ballot'));
     if (!f) throw new Error('no draft to cast on this ballot');
     const q = w.pool.get(id) ?? [];
-    if (!q.some((x) => x.id === f.id)) q.push(f as Rec<FinalBody>);
+    if (!q.some((x) => x.id === f.id)) q.push(w.sign(actor, f as Rec<FinalBody>));
     w.pool.set(id, q);
     return { sent: true };
   },
@@ -238,14 +238,17 @@ export async function formPools(w: World, electionId: string, reader: string): P
   const log = await w.log(reader);
   const e = electionIn(log, electionId);
   if (!e) throw new Error(`no election ${electionId}`);
-  const finals = w.pool.get(electionId) ?? [];
-  const { blocks, refused } = formBlocks(
-    finals,
-    e,
-    electionId,
-    finalRoll(log, e, electionId) ?? [],
-    w.now,
-  );
+  // A final vote whose signature does not hold never reaches a block (laws C5, A3). Final votes
+  // are not shared records, so only the signature is checked here, not the shared registry (T9).
+  const handed = w.pool.get(electionId) ?? [];
+  const unsigned = handed.flatMap((f) => {
+    const reason = w.signatureRefusal(f);
+    return reason === null ? [] : [{ voter: f.author, ballot: f.body.ballot, reason }];
+  });
+  const finals = handed.filter((f) => w.signatureRefusal(f) === null);
+  const formed = formBlocks(finals, e, electionId, finalRoll(log, e, electionId) ?? [], w.now);
+  const blocks = formed.blocks;
+  const refused = [...unsigned, ...formed.refused];
   for (const b of blocks) await w.publish(b.author, b);
   w.pool.delete(electionId);
   return { blocks: blocks.length, refused };

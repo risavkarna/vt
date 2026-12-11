@@ -8,6 +8,9 @@
  * takes what was handed to it and empties its mailbox. A party checks each record that arrives
  * against the shared registry (ADR-0002); one the registry refuses, or one that differs from a record
  * the party already holds under its id, is quarantined with the reason, kept and read by no view.
+ * Every party holds its own Ed25519 key, and the world's directory lists each public key with its
+ * kind, person or agent (plan 1.5). `publish` signs with the author's key; every arrival is checked
+ * against the directory, so a forged, altered or agent-signed reserved record is quarantined.
  * The pool is ephemeral: final votes wait in memory, never in a store (law B5), until pools form from
  * all of them at once.
  *
@@ -27,14 +30,23 @@ import type { ElectionBody } from './election/election';
 import type { FinalBody } from './election/vote';
 import { VoterDevice } from './election/vote';
 import { sha256 } from './records';
+import { Directory, Signer, signatureRefusal, type Signed } from './signing';
 
 export type Role = 'officer' | 'voter' | 'tsa';
+
+/** A party as a script declares it. `agent: true` gives it an agent key (AGENTS.md rule 5). */
+export interface PartySpec {
+  readonly name: string;
+  readonly role: Role;
+  readonly agent?: boolean;
+}
 
 export interface Party {
   readonly name: string;
   readonly role: Role;
   readonly store: StorageBox;
   readonly courier: CourierBox;
+  readonly signer: Signer;
 }
 
 /** Makes a party's store. `clock` is the world's time, for the quarantine's `at`. */
@@ -50,21 +62,32 @@ export class World {
   private readonly handed = new Map<string, Rec[]>();
   private readonly devices = new Map<string, VoterDevice>();
   private readonly registry = sharedRegistry();
+  /** Every party's public key and kind, as the network's founding declares them. */
+  readonly directory = new Directory();
   /** Final votes handed to the pool, by election. Ephemeral: never written to a store. */
   readonly pool = new Map<string, Rec<FinalBody>[]>();
   /** The world's time: the stamp the next record gets unless a step names one. */
   now = 0;
 
   constructor(
-    parties: readonly { readonly name: string; readonly role: Role }[],
+    parties: readonly PartySpec[],
     storage: StorageFor = (_party, clock) => memoryStorage(clock),
+    /** Loads a party's secret key, where it is kept outside the world; a fresh key otherwise. */
+    secretOf: (party: string) => Uint8Array | undefined = () => undefined,
   ) {
     for (const p of parties) {
       if (this.parties.has(p.name)) throw new Error(`party ${p.name} named twice`);
       const handed: Rec[] = [];
       this.handed.set(p.name, handed);
+      const secret = secretOf(p.name);
+      const signer = secret
+        ? new Signer(p.name, p.agent ? 'agent' : 'person', secret)
+        : new Signer(p.name, p.agent ? 'agent' : 'person');
+      this.directory.add(p.name, signer.key, signer.kind);
       this.parties.set(p.name, {
-        ...p,
+        name: p.name,
+        role: p.role,
+        signer,
         store: storage(p.name, () => this.now),
         courier: this.hub.join(addressOf(p.name), (r) => void handed.push(r)),
       });
@@ -82,10 +105,26 @@ export class World {
     return [...this.parties.values()].filter((p) => !role || p.role === role).map((p) => p.name);
   }
 
-  /** Writes a shared record: to the author's own store, then to every other party. */
-  async publish(author: string, r: Rec): Promise<void> {
+  /** The record signed by its author's key. Refused for an agent on a reserved concept. */
+  sign<B>(author: string, r: Rec<B>): Signed<B> {
+    return this.party(author).signer.sign(r);
+  }
+
+  /** Why a record's signature does not hold, or `null` (plan 1.5). */
+  signatureRefusal(r: Rec): string | null {
+    return signatureRefusal(this.directory, r);
+  }
+
+  /** Why a record would be refused at any party, or `null`: the registry, then the signature. */
+  refusal(r: Rec): string | null {
+    return this.registry.refusal(r) ?? this.signatureRefusal(r);
+  }
+
+  /** Signs a shared record and writes it: to the author's own store, then to every other party. */
+  async publish(author: string, unsigned: Rec): Promise<void> {
     const p = this.party(author);
-    const reason = this.registry.refusal(r);
+    const r = this.sign(author, unsigned);
+    const reason = this.refusal(r);
     if (reason !== null) throw new Error(`refused: ${reason}`);
     const out = await p.store.append(r);
     if (typeof out === 'object') throw new Error(`refused: another record holds id ${r.id}`);
@@ -110,7 +149,7 @@ export class World {
 
   /** A record reaches a party: checked, then appended or set aside with the reason. */
   private async arrive(p: Party, r: Rec): Promise<void> {
-    const reason = this.registry.refusal(r);
+    const reason = this.refusal(r);
     if (reason !== null) return p.store.quarantine(r, reason);
     const out = await p.store.append(r);
     if (typeof out === 'object') await p.store.quarantine(r, `another record holds id ${r.id}`);
