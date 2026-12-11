@@ -5,12 +5,12 @@
  *
  * A party writes a shared record to its own store and sends it to every other party: by hand when
  * the other is online, into its mailbox when it is not. `settle` is the internal step: every party
- * takes what was handed to it and empties its mailbox. A party checks each record that arrives
- * against the shared registry (ADR-0002); one the registry refuses, or one that differs from a record
- * the party already holds under its id, is quarantined with the reason, kept and read by no view.
- * Every party holds its own Ed25519 key, and the world's directory lists each public key with its
- * kind, person or agent (plan 1.5). `publish` signs with the author's key; every arrival is checked
- * against the directory, so a forged, altered or agent-signed reserved record is quarantined.
+ * takes what was handed to it and empties its mailbox. Each record that arrives goes through the
+ * party's `Door` (plan 1.3, ADR-0002): validated against what the party holds (`src/validation.ts`),
+ * then appended, quarantined with the reason (kept and read by no view), or kept waiting for the
+ * election or record it names. Every party holds its own Ed25519 key, and the world's directory lists
+ * each public key with its kind, person or agent (plan 1.5). `publish` signs with the author's key
+ * and runs the same checks against the author's own store before anything is written or sent.
  * The pool is ephemeral: final votes wait in memory, never in a store (law B5), until pools form from
  * all of them at once.
  *
@@ -26,12 +26,14 @@ import { PenLog, type Rec } from '@cosys/meta';
 import { MemoryHub, type CourierBox } from './boxes/courier';
 import { memoryStorage, type StorageBox } from './boxes/storage';
 import { sharedRegistry } from './concepts';
+import { Door } from './door';
 import type { ElectionBody } from './election/election';
 import type { FinalBody } from './election/vote';
 import { Keyholder } from './election/keys';
 import { VoterDevice } from './election/vote';
 import { sha256 } from './records';
 import { Directory, Signer, signatureRefusal, type Signed } from './signing';
+import { validate, type Doorway } from './validation';
 
 export type Role = 'officer' | 'keyholder' | 'voter' | 'tsa';
 
@@ -47,6 +49,8 @@ export interface Party {
   readonly role: Role;
   readonly store: StorageBox;
   readonly courier: CourierBox;
+  /** Every record the party takes from the courier enters its store by this door. */
+  readonly door: Door;
   readonly signer: Signer;
 }
 
@@ -65,6 +69,8 @@ export class World {
   /** Each keyholder's own DKG state per election: never in a store. */
   private readonly keyholders = new Map<string, Keyholder>();
   private readonly registry = sharedRegistry();
+  /** What every party checks a record against: the shared concepts and the world's directory. */
+  private readonly doorway: Doorway;
   /** Every party's public key and kind, as the network's founding declares them. */
   readonly directory = new Directory();
   /** Final votes handed to the pool, by election. Ephemeral: never written to a store. */
@@ -78,6 +84,7 @@ export class World {
     /** Loads a party's secret key, where it is kept outside the world; a fresh key otherwise. */
     secretOf: (party: string) => Uint8Array | undefined = () => undefined,
   ) {
+    this.doorway = { concepts: this.registry, directory: this.directory };
     for (const p of parties) {
       if (this.parties.has(p.name)) throw new Error(`party ${p.name} named twice`);
       const handed: Rec[] = [];
@@ -87,12 +94,14 @@ export class World {
         ? new Signer(p.name, p.agent ? 'agent' : 'person', secret)
         : new Signer(p.name, p.agent ? 'agent' : 'person');
       this.directory.add(p.name, signer.key, signer.kind);
+      const store = storage(p.name, () => this.now);
       this.parties.set(p.name, {
         name: p.name,
         role: p.role,
         signer,
-        store: storage(p.name, () => this.now),
+        store,
         courier: this.hub.join(addressOf(p.name), (r) => void handed.push(r)),
+        door: new Door(store, this.doorway),
       });
     }
   }
@@ -123,12 +132,16 @@ export class World {
     return this.registry.refusal(r) ?? this.signatureRefusal(r);
   }
 
-  /** Signs a shared record and writes it: to the author's own store, then to every other party. */
+  /**
+   * Signs a shared record, checks it as every replica will against the author's own store, then
+   * writes it there and sends it to every other party. A record the author's store would not take,
+   * or would keep waiting, is refused before anything is written or sent.
+   */
   async publish(author: string, unsigned: Rec): Promise<void> {
     const p = this.party(author);
     const r = this.sign(author, unsigned);
-    const reason = this.refusal(r);
-    if (reason !== null) throw new Error(`refused: ${reason}`);
+    const v = validate(r, await this.log(author), this.doorway);
+    if (v !== 'valid') throw new Error(`refused: ${'refused' in v ? v.refused : v.pending}`);
     const out = await p.store.append(r);
     if (typeof out === 'object') throw new Error(`refused: another record holds id ${r.id}`);
     for (const other of this.parties.keys()) {
@@ -150,12 +163,9 @@ export class World {
     }
   }
 
-  /** A record reaches a party: checked, then appended or set aside with the reason. */
+  /** A record reaches a party, through its door: appended, set aside with the reason, or kept waiting. */
   private async arrive(p: Party, r: Rec): Promise<void> {
-    const reason = this.refusal(r);
-    if (reason !== null) return p.store.quarantine(r, reason);
-    const out = await p.store.append(r);
-    if (typeof out === 'object') await p.store.quarantine(r, `another record holds id ${r.id}`);
+    await p.door.arrive(r);
   }
 
   async log(name: string): Promise<PenLog> {

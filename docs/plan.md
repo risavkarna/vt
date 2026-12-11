@@ -71,8 +71,16 @@ so the meeting plans from results. The order after that follows the election's o
       and run past it the triggers abort it with nothing changed. A fence test holds SQL to the one
       box. T1 is kept by a seeded test that every step through every door keeps every log: a
       world's parties on either box, each role's daemon door, and a voter's devices.)*
-- [ ] **1.3 Validate on arrival.** Signature, device chain and validator on every record from any
+- [x] **1.3 Validate on arrival.** Signature, device chain and validator on every record from any
       source; quarantine. *C5, H4.*
+      *(2026-12-11: `src/validation.ts` holds a validator for each of the twelve concepts vt's
+      engines write, and `src/door.ts` is the one way a record from another party enters a store.
+      A record that names an election or a record the store lacks waits, in no view, and is checked
+      again each time the store takes one. Arrivals are taken one at a time. The writer runs the same
+      checks. A concept no engine validates yet is refused. The daemons hold the same door with no
+      directory, so they refuse every declared record until plan 2.1 puts them on a network. The
+      device chain comes with pairing in plan 2.1 (H6 stays on the list). ADR-0002's amendment of
+      2026-12-11 records the rules; H4 is off the not-yet list.)*
 - [ ] **1.4 Translation.** T from upstream rows to vt records for every concept the read verbs show,
       with naturality laws. *A2, G1, G3.*
       *(2026-12-11, first slice: `src/translation/` reads upstream's rows as records of their tables

@@ -1,7 +1,7 @@
 /**
  * A daemon's boxes (ADR-0010): it joins the courier as its peer id. A record of a concept its role
- * does not declare is quarantined with the reason (law H3); until records are validated on arrival
- * (plan 1.3) every other record that reaches it is quarantined as `unvalidated`, never logged.
+ * does not declare is quarantined with the reason (law H3); every other record goes through the
+ * validating door (plan 1.3), and a daemon on no network yet quarantines it, never logged.
  */
 
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -13,6 +13,7 @@ import { expect, test } from 'vitest';
 
 import { MemoryHub } from '../../src/boxes/courier';
 import { runDaemon } from '../../src/daemon/main';
+import { NO_NETWORK } from '../../src/validation';
 
 test('a record that reaches a daemon is quarantined, with its refusal if it has one, and no view reads it', async () => {
   const scratch = mkdtempSync(join(tmpdir(), 'vt-arrivals-'));
@@ -52,7 +53,7 @@ test('a record that reaches a daemon is quarantined, with its refusal if it has 
     const aside = await d.peer.storage.quarantined();
     expect(aside.map((q) => [q.record, q.reason])).toEqual([
       [r, 'undeclared concept vote@1'],
-      [declared, 'unvalidated'],
+      [declared, NO_NETWORK],
     ]);
 
     await d.stop('test');
@@ -102,7 +103,7 @@ test('what a daemon set aside is still there after it stops and boots again (pla
     expect(second.peer.info.bootN).toBe(2);
     expect(second.peer.info.peerId).toBe(first.peer.info.peerId);
     const aside = await second.peer.storage.quarantined();
-    expect(aside.map((q) => [q.record, q.reason])).toEqual([[r, 'unvalidated']]);
+    expect(aside.map((q) => [q.record, q.reason])).toEqual([[r, NO_NETWORK]]);
     await second.stop('test');
     await other.close();
   } finally {
