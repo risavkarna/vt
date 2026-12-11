@@ -184,6 +184,6 @@ It covers each verb as it is built, since the doors law draws from every verb vt
 
 Proved on the model, 2026-12-11 (plan P.1): T4 as `live_perm` and T5 as `live_stable_after_seal`,
 beside T8's `one_final`, in `docs/spec/lean/VoteTime.lean`. `npm run vt:lean` compiles the model
-with warnings as errors, so a `sorry` fails it, and `prepush` runs it after `macer:check`. Both
-laws stay on the list above: vt has no live version yet, and they come off it when track 5 adds
-one and a `keeps` test holds it to this model.
+with warnings as errors, so a `sorry` fails it, and `prepush` runs it after `macer:check`. A proof
+on the model does not move the ratchet, which counts only `keeps` tests: each law leaves the list
+above when a seeded test holds vt's code to it (T4 with the election core of PR #718).
