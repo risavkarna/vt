@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../../src/cli/cli';
-import { NET, NO_NET, PEERS, TOKEN, type Label, type Step } from './script';
+import { ELECTION, NET, NO_ELECTION, NO_NET, PEERS, TOKEN, type Label, type Step } from './script';
 
 export interface Raw {
   readonly exit: number;
@@ -128,11 +128,12 @@ async function until(test: () => boolean, ms: number, what: string): Promise<voi
 }
 
 /**
- * Each label's approval token file (0600, 32 random bytes as hex), and the network hash its latest
- * `found` answered, so a script can name them before either side has made them.
+ * Each label's approval token file (0600, 32 random bytes as hex), the network hash its latest
+ * `found` answered and the election id its latest `create-election` answered, so a script can name them before either side has made them.
  */
 class Made {
   private readonly nets = new Map<Label, string>();
+  private readonly elections = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
   }
@@ -144,15 +145,24 @@ class Made {
   }
   resolve(label: Label, flags: readonly string[]): string[] {
     return flags.map((f) =>
-      f === TOKEN ? this.token(label) : f === NET ? (this.nets.get(label) ?? NO_NET) : f,
+      f === TOKEN
+        ? this.token(label)
+        : f === NET
+          ? (this.nets.get(label) ?? NO_NET)
+          : f === ELECTION
+            ? (this.elections.get(label) ?? NO_ELECTION)
+            : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
-    if (step.verb !== 'found' || raw.exit !== 0) return;
+    if (raw.exit !== 0 || (step.verb !== 'found' && step.verb !== 'create-election')) return;
     try {
-      const hash = (JSON.parse(raw.out.split('\n')[0] ?? '') as { networkHash?: unknown })
-        .networkHash;
-      if (typeof hash === 'string') this.nets.set(step.label, hash);
+      const answer = JSON.parse(raw.out.split('\n')[0] ?? '') as {
+        networkHash?: unknown;
+        electionId?: unknown;
+      };
+      if (typeof answer.networkHash === 'string') this.nets.set(step.label, answer.networkHash);
+      if (typeof answer.electionId === 'string') this.elections.set(step.label, answer.electionId);
     } catch {
       // not an answer
     }

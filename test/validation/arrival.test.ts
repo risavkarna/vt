@@ -32,6 +32,7 @@ import { anchor, signResult } from '../../src/election/count';
 import { createElection, type ElectionBody } from '../../src/election/election';
 import { SHARE_INFO, type CommitmentBody, type ShareBody } from '../../src/election/keys';
 import { decide, requestRegistration, signRoll } from '../../src/election/registration';
+import { submitBallot } from '../../src/election/ballots';
 import { cliTimeline, defaultQuestions, proposeElection } from '../../src/election/setup';
 import { stamp } from '../../src/election/witness';
 import { found } from '../../src/governance/found';
@@ -117,6 +118,33 @@ async function election(): Promise<Signed[]> {
   );
   await publish('o1', electionProposal);
   for (const q of defaultQuestions('o1', electionProposal, 2)) await publish('o1', q);
+  await publish(
+    'o1',
+    submitBallot(
+      'o1',
+      electionProposal,
+      {
+        election: 'election-1000',
+        ballot: 'chair',
+        description: 'Chair',
+        districts: [],
+        questions: [
+          {
+            code: 'chair',
+            title: 'Chair',
+            instructions: '',
+            options: [
+              { code: 'asha', title: 'Asha' },
+              { code: 'bimal', title: 'Bimal' },
+            ],
+            sequence: 0,
+          },
+        ],
+        submitterSigned: false,
+      },
+      3,
+    ),
+  );
   const e = createElection('o1', 1, E);
   const id = e.id;
   await publish('o1', e);

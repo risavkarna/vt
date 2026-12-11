@@ -121,3 +121,10 @@ codes, order of checks and answer fields (`vote-cli` at a8b3835). The rules:
 Rejected: writing upstream's rows one for one as separate records. The election's details and its
 first revision are signed together and never apart, so two records would only add a state in which
 one is held without the other.
+
+Added the same day, `ballot-submit`: a submitted ballot is one `BALLOT_PROPOSAL` of its election's
+proposal, written on or before the ballot deadline by one of the authority's `ceb` officers. It says
+whether its submitter signed, which upstream does only above a `ceb` threshold of 1; at a threshold
+of 1 the ballot is locked, not confirmed, and the submitter's confirmation task is open, as upstream
+answers. The default ballot's needle goes only to a new 0600 file in the peer's `secrets/`, written
+after the token opens, and never into an answer. Confirmation comes with `task-sign`.

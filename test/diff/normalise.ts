@@ -4,9 +4,11 @@
  * - Random ids (peer ids, network, authority and user ids and their 8-character prefixes, network
  *   hashes, owner-set hashes) become `#1`, `#2`, ... in the order each side first shows them, so
  *   the same script must show them in the same order.
+ * - A ballot's id, and the path of a private file a verb wrote (`needleFile`), keep only their kind.
  * - An election's id and the instants it derives from the clock (`votingStartsAt`, `closedAt`,
  *   `date`) keep only their kind.
- * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`) and host measures
+ * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`,
+ *   `proposeMs`, `submitMs`) and host measures
  *   (`rssMb`, `heapUsedMb`) keep only their kind.
  * - `verbs` lists keep the built verbs only: a `todo` verb is compared once it is built.
  * - Deviation X8: `circuitAddrs` compares as "one or more" (upstream shows one address per relay
@@ -34,7 +36,15 @@ export class Ids {
 }
 
 const EMPTY_OWNER_SET = 'e3b0c442:0';
-const TIMES = new Set(['ms', 'uptimeMs', 'readyMs', 'relayReadyMs', 'createMs']);
+const TIMES = new Set([
+  'ms',
+  'uptimeMs',
+  'readyMs',
+  'relayReadyMs',
+  'createMs',
+  'proposeMs',
+  'submitMs',
+]);
 const MEASURES = new Set(['rssMb', 'heapUsedMb']);
 const IDS = new Set([
   'peerId8',
@@ -47,6 +57,7 @@ const IDS = new Set([
   'id',
   'hash',
   'electionId',
+  'ballotId',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set(['votingStartsAt', 'closedAt', 'date']);
@@ -64,6 +75,7 @@ export function normaliseValue(
     if (TIMES.has(k) && typeof x === 'number') out[k] = '<time>';
     else if (MEASURES.has(k) && typeof x === 'number') out[k] = '<measure>';
     else if (IDS.has(k) && typeof x === 'string') out[k] = ids.name(x);
+    else if (k === 'needleFile' && typeof x === 'string') out[k] = '<private file>';
     else if (INSTANTS.has(k) && (typeof x === 'string' || typeof x === 'number'))
       out[k] = '<instant>';
     else if (k === 'ownerSetTag' && typeof x === 'string' && x !== EMPTY_OWNER_SET) {

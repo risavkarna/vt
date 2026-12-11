@@ -5,7 +5,7 @@
  * (`test/diff/`).
  */
 
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,6 +15,7 @@ import { expect, test } from 'vitest';
 
 import { MemoryHub } from '../../src/boxes/courier';
 import {
+  BALLOT_PROPOSAL,
   ELECTION_PROPOSAL,
   REGISTRATION_FIELD,
   USER_KEY,
@@ -209,4 +210,52 @@ test("the CLI timeline is upstream's, and a replica refuses a proposal whose eve
   expect(proposalRefusal({ ...body, ballotDeadline: date + 1 })).toBe(
     'its ballot deadline is on or before its date',
   );
+});
+
+test('ballot-submit locks a default ballot whose needle goes only to a 0600 file, at a ceb threshold of 1', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    const submitted = await result(d, 'ballot-submit', {
+      network: net,
+      election: electionId,
+      tokenFile: token,
+    });
+    expect(submitted).toMatchObject({
+      electionId,
+      questions: 1,
+      options: 2,
+      locked: true,
+      confirmed: false,
+      ownTaskOpen: true,
+      signatures: 0,
+    });
+    const file = String(submitted.needleFile);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    const needle = readFileSync(file, 'utf8').trim();
+    expect(needle).toMatch(/^vt-needle-[a-z0-9]{10}$/);
+    // The needle is the first option's code in the ballot, and in no answer.
+    const ballot = PenLog.of(await d.peer.storage.log())
+      .records()
+      .find((r) => r.concept === key(BALLOT_PROPOSAL));
+    expect(JSON.stringify(ballot?.body)).toContain(needle);
+    expect(JSON.stringify(submitted)).not.toContain(needle);
+    // Upstream's refusals, in its order.
+    const ok = { network: net, election: electionId, tokenFile: token };
+    expect(await code(d, 'ballot-submit', { network: net, tokenFile: token })).toBe(
+      'election-required',
+    );
+    expect(await code(d, 'ballot-submit', { ...ok, ballotId: 'a b' })).toBe('ballot-id-invalid');
+    expect(await code(d, 'ballot-submit', { ...ok, ballotFile: 'b.json' })).toBe(
+      'ballot-file-invalid',
+    );
+    expect(await code(d, 'ballot-submit', { ...ok, election: 'election-1' })).toBe(
+      'election-unknown',
+    );
+    expect(await code(d, 'ballot-submit', { ...ok, ballotId: 'chair' })).toBe('answered');
+    expect(await code(d, 'ballot-submit', { ...ok, ballotId: 'chair' })).toBe('needle-file-exists');
+  } finally {
+    await d.stop('test');
+    done();
+  }
 });

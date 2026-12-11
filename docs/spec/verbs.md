@@ -21,7 +21,7 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `create-election` | Create the election | 2 elections | bisimilar |
 | officer | `keyholder-policy` | Set the keyholder policy | 4 keys | todo |
 | officer | `invite-keyholder` | Invite keyholders to their seats | 4 keys | todo |
-| officer | `ballot-submit` | Propose and submit the ballot | 2 elections | todo |
+| officer | `ballot-submit` | Propose and submit the ballot | 2 elections | bisimilar |
 | officer | `task-sign` | Sign or reject a signature task: the ballot's (`--election --ballot`) or any kind by `--task <key>` | 1 network and officers | todo |
 | officer | `tasks` | List every approval waiting on the officer: signature tasks (registrations included) with their `--task` key, and with `--authority` the device-change requests | 1 network and officers | todo |
 | officer | `invite-officer` | Invite an officer (share written to a 0600 `--share-file`) | 1 network and officers | todo |

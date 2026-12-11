@@ -21,7 +21,16 @@ import { startRelay } from '../../src/relay/server';
 import { builtVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
-import { FLAGS, NET, NO_NET, TOKEN, VERB_FLAGS, verbPool } from '../diff/script';
+import {
+  ELECTION,
+  FLAGS,
+  NET,
+  NO_ELECTION,
+  NO_NET,
+  TOKEN,
+  VERB_FLAGS,
+  verbPool,
+} from '../diff/script';
 
 const LABEL: Record<Role, string> = { officer: 'officer', keyholder: 'kh-a', voter: 'v1' };
 
@@ -111,15 +120,29 @@ const calls = (r: () => number): string[] => {
   return [role, verb, '--peer', dirOf(peer), ...flags];
 };
 
-/** A call's `$token` and `$net` as this run makes them: the officer's token file and latest network. */
-const made = (argv: readonly string[]): string[] =>
-  argv.map((f) =>
+/** The officer's latest election, as its store holds it. */
+async function latestElection(): Promise<string> {
+  const d = daemons.get('officer');
+  const all = d ? await d.peer.storage.log() : [];
+  const last = all
+    .filter((r) => r.concept === 'election_proposal@1')
+    .sort((a, b) => b.stamp - a.stamp)[0];
+  return last ? String((last.body as { election: unknown }).election) : NO_ELECTION;
+}
+
+/** A call's `$token`, `$net` and `$election` as this run makes them. */
+const made = async (argv: readonly string[]): Promise<string[]> => {
+  const election = await latestElection();
+  return argv.map((f) =>
     f === TOKEN
       ? tokenFile
       : f === NET
         ? (daemons.get('officer')?.peer.recentNetworks[0] ?? NO_NET)
-        : f,
+        : f === ELECTION
+          ? election
+          : f,
   );
+};
 
 /**
  * Each call runs twice, so a write's second run sees the first one's record: a count of what is
@@ -142,7 +165,7 @@ describe('doors', () => {
         'C3 doors agree',
         calls,
         async (drawn) => {
-          const argv = made(drawn);
+          const argv = await made(drawn);
           const cli = await through(argv);
           if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(argv[1] as string);
           return jsonEquals(written(cli), written(await through(argv, inProcess)));

@@ -24,6 +24,7 @@ import {
   ADMIN,
   ANCHOR,
   AUTHORITY,
+  BALLOT_PROPOSAL,
   CERTIFICATION,
   CERTIFICATION_PROPOSAL,
   DKG_COMMITMENT,
@@ -48,6 +49,7 @@ import {
 } from './concepts';
 import { STATEMENT_MAX, type CosignBody, type ProposalBody } from './election/certify';
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
+import { ballotEntity, ballotRefusal, type BallotProposalBody } from './election/ballots';
 import { electionIn, electionRefusal, type ElectionBody } from './election/election';
 import {
   FIELD_NAME,
@@ -643,6 +645,49 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           }),
       );
     }),
+
+  // A submitted ballot (plan 2.2): by one of the authority's `ceb` officers, of its election's
+  // proposal, on or before the ballot deadline, saying truly whether its submitter signed.
+  [key(BALLOT_PROPOSAL)]: (r, held) =>
+    shaped(
+      r,
+      ['election', 'ballot', 'description', 'districts', 'questions', 'submitterSigned'],
+      () => {
+        const b = r.body as BallotProposalBody;
+        let bad: string | null;
+        try {
+          bad = ballotRefusal(b);
+        } catch {
+          bad = 'its body is not a ballot';
+        }
+        return all(
+          () => ok(bad === null, bad ?? ''),
+          () => ok(r.refs.length === 1, 'it names only its election'),
+          () =>
+            named(r, 'of', held, (p) => {
+              if (p.concept !== key(ELECTION_PROPOSAL))
+                return refused('it is of an election proposal');
+              const e = p.body as ElectionProposalBody;
+              return all(
+                () => ok(b.election === e.election, "it names its proposal's election"),
+                () => ok(r.entity === ballotEntity(p.entity, b.ballot), "a ballot's entity"),
+                () => ok(r.stamp <= e.ballotDeadline, 'it is written by the ballot deadline'),
+                () => {
+                  const m = managersOf(held, e.authority, r.stamp, 'ceb');
+                  if (!m || !m.officers.includes(r.author))
+                    return {
+                      pending: `${r.author} is not held as a ceb officer of ${e.authority}`,
+                    };
+                  return ok(
+                    b.submitterSigned === m.threshold > 1,
+                    'its submitter signs exactly when the ceb threshold is above 1',
+                  );
+                },
+              );
+            }),
+        );
+      },
+    ),
 
   // An election proposal (plan 2.2): by an officer of its authority who holds `mel`, of the
   // authority it names, with upstream's election rules. Co-signatures come with `task-sign`.

@@ -270,14 +270,15 @@ export function electionsOf(
 type Body = Readonly<Record<string, unknown>>;
 
 /**
- * Who manages an authority's elections at `at`: the officers of its administration in effect then
- * who hold the `mel` scope, and how many of them must sign (its `mel` threshold, 1 when the
- * administration sets none). Null when the log holds no administration of the authority yet.
+ * Who manages an authority's elections at `at` (the `mel` scope), or its ballots (`ceb`): the
+ * officers of its administration in effect then who hold the scope, and how many of them must sign
+ * (the scope's threshold, 1 when the administration sets none). Null when the log holds no administration of the authority yet.
  */
 export function managersOf(
   log: PenLog,
   authority: string,
   at: number,
+  scope: 'mel' | 'ceb' = 'mel',
 ): { readonly threshold: number; readonly officers: readonly string[] } | null {
   const admins = log
     .records()
@@ -292,7 +293,7 @@ export function managersOf(
   if (!admin) return null;
   const b = admin.body as Body;
   const policies = Array.isArray(b.thresholds) ? (b.thresholds as Body[]) : [];
-  const mel = policies.find((p) => p.policy === 'mel');
+  const mel = policies.find((p) => p.policy === scope);
   const officers = log
     .records()
     .filter((r) => {
@@ -302,7 +303,7 @@ export function managersOf(
         o.authority === authority &&
         o.admin === b.effectiveAt &&
         Array.isArray(o.scopes) &&
-        (o.scopes as unknown[]).includes('mel')
+        (o.scopes as unknown[]).includes(scope)
       );
     })
     .map((r) => String((r.body as Body).user));
