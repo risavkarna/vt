@@ -63,14 +63,14 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `remove-attestation-policy` | Revert to the default attestation requirement | 3 registration | bisimilar |
 | officer | `certifications` | Every authority's certification of an election, certified or waiting for co-signers | 6 results | bisimilar |
 | officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | todo |
-| officer | `registrants` | List the registrant roster | 3 registration | todo |
-| officer | `registrant` | Read one registrant and its lifecycle actions (sealed tiers to a 0600 `--out-file`) | 3 registration | todo |
+| officer | `registrants` | List the registrant roster | 3 registration | bisimilar |
+| officer | `registrant` | Read one registrant and its lifecycle actions (sealed tiers to a 0600 `--out-file`) | 3 registration | bisimilar |
 | officer | `access-history` | Read a registrant's access history | 1 network and officers | todo |
-| officer | `set-registrant-status` | Renew, reinstate, suspend or revoke a registrant | 3 registration | todo |
-| officer | `associations` | List a registrant's device associations | 3 registration | todo |
+| officer | `set-registrant-status` | Renew, reinstate, suspend or revoke a registrant | 3 registration | bisimilar |
+| officer | `associations` | List a registrant's device associations | 3 registration | bisimilar |
 | officer | `remove-association` | Remove a device association | 3 registration | todo |
-| officer | `attestation-challenges` | List attestation challenges | 3 registration | todo |
-| officer | `remove-attestation-challenge` | Remove an attestation challenge | 3 registration | todo |
+| officer | `attestation-challenges` | List attestation challenges | 3 registration | bisimilar |
+| officer | `remove-attestation-challenge` | Remove an attestation challenge | 3 registration | bisimilar |
 | officer | `reassociations` | List pending re-association requests | 3 registration | todo |
 | officer | `reassociation-review` | Review one re-association request | 3 registration | todo |
 | officer | `approve-reassociation` | Approve a re-association request | 3 registration | todo |

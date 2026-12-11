@@ -14,7 +14,7 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
 | X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
@@ -93,6 +93,28 @@ attestation at the next sync (`token-attestation-refused`).
 | `read-decision`: `status` | `pending` once any officer notice on this voter's requests has arrived, `notRegistered` before. U's voter reads the officer's import on the strand, so between an officer's sync and its first decision U shows `pending` where C shows `notRegistered`; the scripts read `status` outside that window | equal |
 | `registrations`: `hasPriorRejections` | another request of the same voter was refused | equal |
 
-*Open.* `approve` writes the decision; the registrant records it publishes upstream
-(`Registrant`, its tiers) come with `registrants`. Accepting a token attestation (a test posture
-daemon) comes with associations.
+**The registrant roster** (written 2026-12-11, track 3). U's approval writes a `Registrant` row,
+its public, private and selective tier rows and their cids, and each lifecycle action updates the
+`Registrant` row under a signed mutation. C's approval signs a `registrant` record (status and
+expiration, enacting the decision) and a `registrant_public` record beside the decision; the
+private and selective tiers stay in the request's sealed envelope, which the officer opens with
+its intake key when `registrant --tier private|selective` writes them to the 0600 file. A
+lifecycle action is a new `registrant` record that supersedes the head of its chain, and removing
+a challenge is a retraction of it. U records the private field names an officer opened as an
+access event signed by the officer; a C signature needs the token, which a read does not take, so
+C appends the event, field names only, to the officer peer's own `access.log`. Arguments, the
+order of checks, refusal codes and paging are U's: 25 rows a page, ordered by registrant id, the
+cursor the last id, and `total` only on a page without a cursor.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `registrant`: `public.cid` | the id of the `registrant_public` record (U: the row's content id) | ids, by first appearance |
+| `expiration` | the approval's instant plus 365 days (U's default validity with no policy), or the renewal's date | instants, by first appearance |
+| `nonce`, `remove-attestation-challenge`: `removed` | the challenge's nonce, 32 bytes of hex (U: a UUID) | ids, by first appearance |
+| `registrant`: `outFile` | the 0600 file written | kind only |
+| `associations`: `associations` | associations an accepted attestation enacted; in production posture none is accepted, on either side | equal |
+| every other field | the same as U's | equal; `ms` kind only |
+
+*Open.* Accepting a token attestation (a test-posture daemon) comes with the association verbs
+(`remove-association`, re-association); until then `remove-association` can only refuse and stays
+`todo`. The access trail is not read yet (`access-history`, track 1).

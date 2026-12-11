@@ -46,6 +46,7 @@ import { submitBallot } from '../../src/election/ballots';
 import { publishEncryptionKey, reviseIntakePolicy } from '../../src/election/intake';
 import { addDisclosure, retract, setAttestation } from '../../src/election/policy';
 import { cliTimeline, defaultQuestions, proposeElection } from '../../src/election/setup';
+import { enactRegistrant, lifecycle, registrantPublic } from '../../src/election/registrant';
 import { stamp } from '../../src/election/witness';
 import {
   RAD,
@@ -251,15 +252,28 @@ async function election(): Promise<Signed[]> {
   );
   await publish(CEREMONY_VOTER, device);
   // The officer approves, challenges the device, the device answers, and the officer refuses it.
+  const approval = decideRequest(
+    'o1',
+    ceremonyRequest,
+    { outcome: 'a', checklist: ['id'], reasonDigest: '' },
+    3,
+  );
+  await publish('o1', approval);
+  // The approval enacts the registrant and its public tier; a lifecycle action supersedes it.
+  const registered = enactRegistrant('o1', ceremonyRequest, approval, 3);
+  await publish('o1', registered);
+  await publish('o1', registrantPublic('o1', registered, { firstName: 'Asha', lastName: 'Rai' }, 3));
   await publish(
     'o1',
-    decideRequest('o1', ceremonyRequest, { outcome: 'a', checklist: ['id'], reasonDigest: '' }, 3),
+    lifecycle('o1', registered, { status: 's', expiration: registered.body.expiration }, 4),
   );
   const step = decideAssociation('o1', device, { status: 'c', refusal: '' }, 3);
   await publish('o1', step);
   const posed = challenge('o1', step, '9a'.repeat(32), 3);
   await publish('o1', posed);
   await publish(CEREMONY_VOTER, answer(CEREMONY_VOTER, posed, 3));
+  // An officer removes the challenge.
+  await publish('o1', retract('o1', posed, 4));
   await publish(
     'o1',
     decideAssociation('o1', device, { status: 'r', refusal: 'token-attestation-refused' }, 4),

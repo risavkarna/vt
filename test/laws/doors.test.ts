@@ -26,11 +26,16 @@ import { forAllAsync, keeps } from '../support/law';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
 import { isCeremonyRequest } from '../../src/election/ceremony';
 import { statusOf } from '../../src/verbs/intake-ceremony';
+import { challengesOf } from '../../src/verbs/registrants';
+import { registrantsOf } from '../../src/election/registrant';
 import { networkByHash } from '../../src/verbs/officer';
 import {
   AUTHORITY,
   ELECTION,
   FIXED,
+  TOUR_SEED,
+  makeScript,
+  type Step,
   FLAGS,
   ME8,
   NET,
@@ -43,6 +48,10 @@ import {
   PRIVATE_FILE_PREFIX,
   REQUEST,
   NO_REQUEST,
+  REGISTRANT,
+  NO_REGISTRANT,
+  NONCE,
+  NO_NONCE,
   writePrivateFile,
   TOKEN,
   VERB_FLAGS,
@@ -245,6 +254,18 @@ async function firstRequest(twin: Twin, authority8: string): Promise<string> {
   return first ? first.body.registrant : NO_REQUEST;
 }
 
+/** The first registrant, by id, and the first open challenge, by nonce, a twin's officer holds. */
+async function firstRoster(twin: Twin): Promise<{ registrant: string; nonce: string }> {
+  const d = daemonOf('officer', twin);
+  if (!d) return { registrant: NO_REGISTRANT, nonce: NO_NONCE };
+  const all = PenLog.of(await d.peer.storage.log());
+  const ids = [...registrantsOf(all).keys()].sort();
+  return {
+    registrant: ids[0] ?? NO_REGISTRANT,
+    nonce: challengesOf(all)[0]?.r.body.nonce ?? NO_NONCE,
+  };
+}
+
 /**
  * A call as one twin gets it: its peer's directory, and `$token`, `$net`, `$me8`, `$election` and
  * `$authority` as that twin makes them: the officer's token file, its latest network, its officer's
@@ -255,6 +276,7 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
   const authority = await lastAuthority(twin);
   const ballot = await latestBallot(twin);
   const request = await firstRequest(twin, authority);
+  const roster = await firstRoster(twin);
   return [
     role,
     verb,
@@ -277,14 +299,18 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                     ? revisionFile
                     : f === REQUEST
                       ? request
-                      : f.startsWith(SECRET_PREFIX)
-                        ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                        : f.startsWith(PRIVATE_FILE_PREFIX)
-                          ? writePrivateFile(
-                              secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
-                              f.slice(PRIVATE_FILE_PREFIX.length),
-                            )
-                          : f,
+                      : f === REGISTRANT
+                        ? roster.registrant
+                        : f === NONCE
+                          ? roster.nonce
+                          : f.startsWith(SECRET_PREFIX)
+                            ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                            : f.startsWith(PRIVATE_FILE_PREFIX)
+                              ? writePrivateFile(
+                                  secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
+                                  f.slice(PRIVATE_FILE_PREFIX.length),
+                                )
+                              : f,
     ),
   ];
 };
@@ -326,8 +352,15 @@ describe('doors', () => {
         { seed: 1, runs: 600 },
       );
       expect(runs).toBe(600);
-      // The runner's written-out scripts, call by call, reach answers the draws seldom do.
-      for (const [name, script] of Object.entries(FIXED)) {
+      // Scripts, call by call, reach answers the draws seldom do.
+      // The written-out scripts, and the happy path and administration tour the runner writes.
+      const built = [...new Set(ROLES.flatMap((r) => builtVerbs(r)))];
+      const scripts: [string, readonly Step[]][] = [
+        ['flow', makeScript(0, built)],
+        ['tour', makeScript(TOUR_SEED, built)],
+        ...Object.entries(FIXED),
+      ];
+      for (const [name, script] of scripts) {
         await rebootAll();
         for (const step of script) {
           if (step.kind !== 'call' || step.verb === 'stop') continue;

@@ -283,3 +283,21 @@ cadre's member record), and the voter takes its mailbox through its door before 
 the voter deposits again. Once replication between daemons is built, the voter can read the
 officer's import itself, as upstream's voter reads the strand (deviation X8, `read-decision`).
 
+## Amendment, 2026-12-11: the registrant roster
+
+*Context.* Upstream's approval writes the registrant and its three tiers as rows, and its
+lifecycle actions update the registrant row. vt is pen only.
+
+*Decision.* An approval signs, with the decision, a `registrant` record (status and expiration)
+that enacts it and a `registrant_public` record of the public tier. The private and selective
+tiers are not copied out of the request's envelope: the officer opens it with its intake key when
+a person asks for a tier, and writes it only to a 0600 file. A lifecycle action is a new
+`registrant` record that supersedes the head of its chain; the roster reads the heads. Removing an
+attestation challenge is a retraction of the challenge. An officer's read of a private tier is
+appended, field names only, to its peer's own `access.log`, because a read takes no token and an
+agent does not sign.
+
+*Rejected.* Copying the private tier into a record sealed again to the officers: the envelope
+already is that record, and a second copy is a second thing to keep secret. Signing the access
+event with a standing peer key: an officer signature is reserved to the person (AGENTS rule 5).
+

@@ -48,7 +48,9 @@ import {
   type CeremonyDecisionBody,
   type CeremonyRequestBody,
   type ChecklistItem,
+  type Tiers,
 } from '../election/ceremony';
+import { enactRegistrant, registrantPublic } from '../election/registrant';
 import { policyOf } from '../election/policy';
 import type { ElectionProposalBody } from '../election/setup';
 import { userIdOf } from '../governance/found';
@@ -92,7 +94,7 @@ function proposalsOf(all: PenLog, authority: string): Map<string, Rec<ElectionPr
 }
 
 /** The ceremony's registration requests to an authority's elections, oldest first. */
-function requestsOf(all: PenLog, authority: string): Rec<CeremonyRequestBody>[] {
+export function requestsOf(all: PenLog, authority: string): Rec<CeremonyRequestBody>[] {
   const proposals = proposalsOf(all, authority);
   return all
     .records()
@@ -331,6 +333,25 @@ function accessOf(keys: IntakeKeys, r: Rec<CeremonyRequestBody>): string {
   }
 }
 
+/** The tiers a request's envelope holds, if this peer's intake key opens it. */
+export function tiersOf(keys: IntakeKeys, r: Rec<CeremonyRequestBody>): Tiers | null {
+  const secret = keys.secretFor(r.body.sealedTo);
+  if (secret === null) return null;
+  try {
+    const opened = openEnvelope(secret, r.body.envelope);
+    if (opened === null) return null;
+    try {
+      return JSON.parse(new TextDecoder().decode(opened)) as Tiers;
+    } catch {
+      return null;
+    } finally {
+      opened.fill(0);
+    }
+  } finally {
+    secret.fill(0);
+  }
+}
+
 async function registrations(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   const a = pickIntake(args, ['authority', 'network', 'status', 'pageSize', 'max', 'detail']);
@@ -513,7 +534,16 @@ async function decideVerb(peer: Peer, args: Answer, outcome: 'a' | 'r'): Promise
       },
       Date.now(),
     );
-    const signed = await write(peer, all, me, secret, [decision]);
+    const at = Date.now();
+    // An approval enacts the registrant and its public tier with the decision (upstream's
+    // `finalizeRegistrantApproval`).
+    const tiers = outcome === 'a' ? tiersOf(new IntakeKeys(peer.vault.dir), req) : null;
+    const enacted =
+      outcome === 'a' && tiers !== null ? enactRegistrant(me, req, decision, at) : null;
+    const signed = await write(peer, all, me, secret, [
+      decision,
+      ...(enacted && tiers ? [enacted, registrantPublic(me, enacted, tiers.public, at)] : []),
+    ]);
     const decideMs = ms(d0);
     const p0 = performance.now();
     await notify(peer, network, req.author, signed);

@@ -84,6 +84,15 @@ export const SECRET_PREFIX = '$secret/';
 /** The id of the first request the label's latest `registrations` read listed. */
 export const REQUEST = '$request';
 export const NO_REQUEST = '00000000-0000-4000-8000-000000000000';
+/** The id of the first registrant the label's latest `registrants` read listed. */
+export const REGISTRANT = '$registrant';
+export const NO_REGISTRANT = '00000000-0000-4000-8000-00000000000r';
+/** The device tail (`deviceKey8`) of the first device the label's latest `associations` read listed. */
+export const DEVICE = '$device';
+export const NO_DEVICE = 'nodevice';
+/** The nonce of the first challenge the label's latest `attestation-challenges` read listed. */
+export const NONCE = '$nonce';
+export const NO_NONCE = 'no-such-nonce';
 export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
 /**
  * A flag value each side makes: the path of a 0600 file in that side's `secrets` directory, written
@@ -511,6 +520,96 @@ const CEREMONY: Step[] = (() => {
 })();
 
 /**
+ * The registrant roster: an approved registrant listed and read, its tiers read into private
+ * files, its device's challenge removed, and each lifecycle action taken on it.
+ */
+const ROSTER: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('roster-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rg = ['--registrant', REGISTRANT];
+  const full = ['--registrant-file', privateFile('registrant-full.json'), '--election', ELECTION];
+  const status = (...flags: string[]): Step => o('set-registrant-status', ...at, ...rg, ...flags);
+  return [
+    { kind: 'start', label: 'officer' },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('ros-fp')),
+    o('registrants', ...at),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('register', ...n, ...full, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('registrants', ...at),
+    o('registrants', ...at, '--status', 'a'),
+    o('registrants', ...at, '--status', 's'),
+    o('registrants', ...at, '--status', 'x'),
+    o('registrants', ...at, '--cursor', 'zzzz'),
+    o('registrants', ...at, '--cursor', 'bad cursor'),
+    o('registrant', ...at, ...rg),
+    o('registrant', ...at),
+    o('registrant', ...at, '--registrant', 'nope-nope-1'),
+    o('registrant', ...at, ...rg, '--tier', 'public'),
+    o('registrant', ...at, ...rg, '--tier', 'secret'),
+    o('registrant', ...at, ...rg, '--tier', 'private'),
+    o('registrant', ...at, ...rg, '--tier', 'private', '--out-file', secret('ros-private.json')),
+    o('registrant', ...at, ...rg, '--tier', 'selective', '--out-file', secret('ros-sel.json')),
+    o('registrant', ...at, ...rg, '--tier', 'public', '--out-file', secret('ros-x.json')),
+    o('associations', ...at, ...rg),
+    o('associations', ...at),
+    o('attestation-challenges', ...at),
+    o('peer-sync', ...at, ...t),
+    o('associations', ...at, ...rg),
+    o('attestation-challenges', ...at),
+    o('attestation-challenges', ...at, ...rg),
+    o('attestation-challenges', ...at, '--registrant', 'nope-nope-1'),
+    o('remove-attestation-challenge', ...at, '--nonce', NONCE),
+    o('remove-attestation-challenge', ...at, '--nonce', 'x', ...t),
+    o('remove-attestation-challenge', ...at, '--nonce', 'zzzzzzzzzz', ...t),
+    o('remove-attestation-challenge', ...at, '--nonce', NONCE, ...t),
+    o('attestation-challenges', ...at),
+    status('--action', 'reinstate', ...t),
+    status('--action', 'pause', ...t),
+    status('--action', 'suspend'),
+    status('--action', 'suspend', ...t),
+    o('registrants', ...at, '--status', 's'),
+    o('registrant', ...at, ...rg),
+    status('--action', 'renew', ...t),
+    status('--action', 'renew', '--expiration', 'soon', ...t),
+    status('--action', 'renew', '--expiration', '2031-01-01', ...t),
+    status('--action', 'reinstate', '--expiration', '2031-01-01', ...t),
+    status('--action', 'reinstate', ...t),
+    status('--action', 'revoke', ...t),
+    o('set-registrant-status', ...at, '--registrant', 'nope-nope-1', '--action', 'revoke', ...t),
+    o('registrant', ...at, ...rg),
+    o('registrants', ...at),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
  * The ceremony's second half: the officer approves one voter's request, challenges its device and
  * refuses the token attestation; a second attempt is refused, and each side reads what it sees.
  */
@@ -859,6 +958,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
   })(),
   ceremony: CEREMONY,
   decisions: DECISIONS,
+  roster: ROSTER,
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */

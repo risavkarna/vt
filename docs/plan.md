@@ -197,6 +197,14 @@ signature tasks, elections and election.
       `association_decision`, `attestation_challenge` and `attestation_answer`. All three are
       `bisimilar` (script `decisions`). Open: the registrant records an approval publishes, and
       accepting a token attestation in test posture, with associations.)*
+      *(Same day, seventh slice: the registrant roster, officer `registrants`, `registrant`,
+      `set-registrant-status`, `associations`, `attestation-challenges` and
+      `remove-attestation-challenge`. An approval enacts a signed `registrant` and
+      `registrant_public`; lifecycle actions supersede the registrant; a removed challenge is
+      retracted. Validators for `registrant`, `registrant_public` and the retraction of a
+      challenge. All six are `bisimilar` (script `roster`), under deviation X8 and ADR-0010's
+      amendment on the roster. The doors law now also runs the happy path and the administration
+      tour.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

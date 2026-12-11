@@ -6,7 +6,15 @@
  * refused.
  */
 
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -281,6 +289,41 @@ test('a voter registers through the officer, sealed, and the officer decides it'
     expect(await code(voter, 'stage-association', { network, tokenFile: voterToken })).toBe(
       'no-attempt',
     );
+    // The approval enacted one registrant; a lifecycle action supersedes it.
+    const roster = await result(officer, 'registrants', at);
+    expect(roster).toMatchObject({
+      rows: [{ registrantId: reg.registrantId, status: 'a', firstName: 'Asha', lastName: 'Rai' }],
+      total: 1,
+    });
+    const registrant = { ...at, registrant: reg.registrantId };
+    expect(await result(officer, 'registrant', { ...registrant, tier: 'public' })).toMatchObject({
+      actions: ['renew', 'suspend', 'revoke'],
+      public: { firstName: 'Asha', extraFields: {} },
+    });
+    expect(
+      await result(officer, 'set-registrant-status', {
+        ...registrant,
+        action: 'suspend',
+        tokenFile: token,
+      }),
+    ).toMatchObject({ status: 's' });
+    expect(
+      await code(officer, 'set-registrant-status', {
+        ...registrant,
+        action: 'suspend',
+        tokenFile: token,
+      }),
+    ).toBe('no-op-transition');
+    expect((await result(officer, 'registrants', { ...at, status: 's' })).rows).toHaveLength(1);
+    // The private tier goes only to a 0600 file, and the store still holds no answer.
+    const outFile = join(officer.peer.secretsDir, 'private.json');
+    mkdirSync(officer.peer.secretsDir, { recursive: true, mode: 0o700 });
+    expect(
+      await result(officer, 'registrant', { ...registrant, tier: 'private', outFile }),
+    ).toMatchObject({ present: true, fieldsRecorded: 4 });
+    expect(statSync(outFile).mode & 0o777).toBe(0o600);
+    expect(readFileSync(outFile, 'utf8')).toContain('asha@example.org');
+    expect(JSON.stringify(await officer.peer.storage.log())).not.toContain('asha@example.org');
   } finally {
     await voter.stop('test');
     await officer.stop('test');

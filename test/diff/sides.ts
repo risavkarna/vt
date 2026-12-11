@@ -26,6 +26,12 @@ import {
   writePrivateFile,
   REQUEST,
   NO_REQUEST,
+  REGISTRANT,
+  NO_REGISTRANT,
+  DEVICE,
+  NO_DEVICE,
+  NONCE,
+  NO_NONCE,
   ELECTION,
   ME8,
   NET,
@@ -161,6 +167,9 @@ class Made {
   private readonly authorities = new Map<Label, string>();
   private readonly ballots = new Map<Label, string>();
   private readonly requests = new Map<Label, string>();
+  private readonly registrants = new Map<Label, string>();
+  private readonly devices = new Map<Label, string>();
+  private readonly nonces = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
   }
@@ -203,11 +212,17 @@ class Made {
                     ? this.revisionFile()
                     : f === REQUEST
                       ? (this.requests.get(label) ?? NO_REQUEST)
-                      : f.startsWith(SECRET_PREFIX)
-                        ? this.secret(f.slice(SECRET_PREFIX.length))
-                        : f.startsWith(PRIVATE_FILE_PREFIX)
-                          ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
-                          : f,
+                      : f === REGISTRANT
+                        ? (this.registrants.get(label) ?? NO_REGISTRANT)
+                        : f === DEVICE
+                          ? (this.devices.get(label) ?? NO_DEVICE)
+                          : f === NONCE
+                            ? (this.nonces.get(label) ?? NO_NONCE)
+                            : f.startsWith(SECRET_PREFIX)
+                              ? this.secret(f.slice(SECRET_PREFIX.length))
+                              : f.startsWith(PRIVATE_FILE_PREFIX)
+                                ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
+                                : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -220,6 +235,8 @@ class Made {
       id?: unknown;
       ballotId?: unknown;
       rows?: unknown;
+      associations?: unknown;
+      challenges?: unknown;
     };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
@@ -237,6 +254,17 @@ class Made {
     const first = Array.isArray(answer.rows) ? (answer.rows[0] as { requestId?: unknown }) : null;
     if (step.verb === 'registrations' && typeof first?.requestId === 'string')
       this.requests.set(step.label, first.requestId);
+    const firstOf = (list: unknown, key: string): unknown =>
+      Array.isArray(list) ? (list[0] as Record<string, unknown> | undefined)?.[key] : undefined;
+    const registrant = firstOf(answer.rows, 'registrantId');
+    if (step.verb === 'registrants' && typeof registrant === 'string')
+      this.registrants.set(step.label, registrant);
+    const device = firstOf(answer.associations, 'deviceKey8');
+    if (step.verb === 'associations' && typeof device === 'string')
+      this.devices.set(step.label, device);
+    const nonce = firstOf(answer.challenges, 'nonce');
+    if (step.verb === 'attestation-challenges' && typeof nonce === 'string')
+      this.nonces.set(step.label, nonce);
     // A voter learns an election's id from its card.
     if (step.role === 'voter' && step.verb === 'election' && typeof answer.id === 'string')
       this.elections.set(step.label, answer.id);

@@ -46,6 +46,8 @@ import {
   NETWORK,
   OFFICER,
   REGISTRATION_DECISION,
+  REGISTRANT,
+  REGISTRANT_PUBLIC,
   REGISTRATION_FIELD,
   REGISTRATION_REQUEST,
   ASSOCIATION_DECISION,
@@ -112,6 +114,7 @@ import {
   challengeEntity,
   checklistGateMet,
   decisionEntity,
+  isCeremonyRequest,
   requestEntity,
   type AnswerBody,
   type AssociationDecisionBody,
@@ -121,6 +124,13 @@ import {
   type ChallengeBody,
   type Envelope,
 } from './election/ceremony';
+import {
+  REGISTRANT_STATUSES,
+  publicEntity,
+  registrantEntity,
+  type RegistrantBody,
+  type RegistrantPublicBody,
+} from './election/registrant';
 import type { StampBody } from './election/witness';
 import {
   ADMIN_CHANGE_DELAY_MS,
@@ -1094,6 +1104,16 @@ const byVrg = (r: Rec, req: Rec, held: PenLog): Verdict =>
   });
 
 /** An officer's decision on a ceremony request: a confirmed checklist, a reason only to refuse. */
+/** An officer removes an attestation challenge: a vrg officer of the request's authority. */
+const challengeRetraction = (r: Rec, c: Rec, held: PenLog): Verdict =>
+  all(
+    () => ok(r.entity === retractionEntity(c), "a retraction's entity"),
+    () =>
+      named(c, 'of', held, (step) =>
+        named(step, 'decides', held, (q) => named(q, 'of', held, (req) => byVrg(r, req, held))),
+      ),
+  );
+
 const ceremonyDecision = (r: Rec, held: PenLog): Verdict => {
   const b = r.body as CeremonyDecisionBody;
   const items = Array.isArray(b.checklist) ? b.checklist : [];
@@ -1281,6 +1301,97 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           }),
       );
     }),
+
+  // A registrant an approval enacts, or a lifecycle action on one, by a vrg officer (track 3).
+  [key(REGISTRANT)]: (r, held) =>
+    shaped(r, ['registrant', 'status', 'expiration'], () => {
+      const b = r.body as RegistrantBody;
+      const prior = targets(r, 'supersedes');
+      return all(
+        () => ok(REGISTRANT_STATUSES.includes(b.status), 'its status is a, s or r'),
+        () =>
+          ok(
+            typeof b.expiration === 'string' &&
+              !Number.isNaN(Date.parse(b.expiration)) &&
+              new Date(b.expiration).toISOString() === b.expiration,
+            'its expiration is an ISO instant in UTC',
+          ),
+        () =>
+          ok(
+            r.refs.length === 1 + prior.length && prior.length <= 1,
+            'it names its decision and at most the registrant it supersedes',
+          ),
+        () =>
+          named(r, 'enacts', held, (d) => {
+            if (
+              d.concept !== key(REGISTRATION_DECISION) ||
+              (d.body as CeremonyDecisionBody).outcome !== 'a'
+            )
+              return refused('it enacts an approval');
+            return named(d, 'decides', held, (req) =>
+              all(
+                () =>
+                  ok(
+                    isCeremonyRequest(req) && req.body.registrant === b.registrant,
+                    'it is the registrant of the request approved',
+                  ),
+                () => ok(r.entity === registrantEntity(req.entity), "a registrant's entity"),
+                () => byVrg(r, req, held),
+              ),
+            );
+          }),
+        () =>
+          prior.length === 0
+            ? ok(b.status === 'a', 'an approval enacts an active registrant')
+            : named(r, 'supersedes', held, (p) =>
+                ok(
+                  p.concept === key(REGISTRANT) &&
+                    p.entity === r.entity &&
+                    json(targets(p, 'enacts')) === json(targets(r, 'enacts')),
+                  'it supersedes the same registrant',
+                ),
+              ),
+      );
+    }),
+
+  // A registrant's public tier, by the officer who enacted it.
+  [key(REGISTRANT_PUBLIC)]: (r, held) => {
+    const b = r.body as RegistrantPublicBody;
+    const keys = obj(b) ? Object.keys(b) : [];
+    return all(
+      () =>
+        ok(
+          keys.includes('registrant') &&
+            keys.includes('extraFields') &&
+            keys.every((k) =>
+              ['registrant', 'lastName', 'firstName', 'district', 'extraFields'].includes(k),
+            ),
+          'its body is a registrant, its public names and its extra fields',
+        ),
+      () =>
+        ok(
+          ['lastName', 'firstName', 'district'].every(
+            (k) =>
+              !keys.includes(k) || typeof (b as unknown as Record<string, unknown>)[k] === 'string',
+          ) && obj(b.extraFields),
+          'its names are text and its extra fields an object',
+        ),
+      () => ok(r.refs.length === 1, 'it names only its registrant'),
+      () =>
+        named(r, 'of', held, (g) =>
+          all(
+            () =>
+              ok(
+                g.concept === key(REGISTRANT) &&
+                  (g.body as RegistrantBody).registrant === b.registrant,
+                'it is of its registrant',
+              ),
+            () => ok(g.author === r.author, 'by the officer who enacted it'),
+            () => ok(r.entity === publicEntity(g.entity), "a public tier's entity"),
+          ),
+        ),
+    );
+  },
 
   [key(ROLL_FINAL)]: (r, held) =>
     shaped(r, ['election', 'voters'], () => {
@@ -1679,16 +1790,18 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         () => ok(r.refs.length === 1, 'it names only what it retracts'),
         () =>
           named(r, 'retracts', held, (t) =>
-            all(
-              () => ok(RETRACTABLE.includes(t.concept), `no engine retracts ${t.concept} yet`),
-              () => ok(r.entity === retractionEntity(t), "a retraction's entity"),
-              () =>
-                ok(
-                  (t.body as { election?: unknown }).election !== undefined,
-                  'it retracts a policy of an election',
+            t.concept === key(ATTESTATION_CHALLENGE)
+              ? challengeRetraction(r, t, held)
+              : all(
+                  () => ok(RETRACTABLE.includes(t.concept), `no engine retracts ${t.concept} yet`),
+                  () => ok(r.entity === retractionEntity(t), "a retraction's entity"),
+                  () =>
+                    ok(
+                      (t.body as { election?: unknown }).election !== undefined,
+                      'it retracts a policy of an election',
+                    ),
+                  () => ofProposal(t, held, () => manages(r, held, t)),
                 ),
-              () => ofProposal(t, held, () => manages(r, held, t)),
-            ),
           ),
       ),
     ),
