@@ -6,7 +6,7 @@
  *   the same script must show them in the same order.
  * - An election's timeline keeps its events, each instant as its kind.
  * - A ballot's id, and the path of a private file a verb wrote (`needleFile`, `codeFile`,
- *   `fingerprintFile`), keep only their kind.
+ *   `fingerprintFile`, `shareFile`), keep only their kind; so does a seat's `expiresAt`.
  * - An election's id, also inside an engine's message, and the instants it derives from the clock (`votingStartsAt`, `closedAt`,
  *   `date`) keep only their kind.
  * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`,
@@ -48,7 +48,7 @@ export class Ids {
   }
 }
 
-const PRIVATE_FILES = new Set(['needleFile', 'codeFile', 'fingerprintFile']);
+const PRIVATE_FILES = new Set(['needleFile', 'codeFile', 'fingerprintFile', 'shareFile']);
 const EMPTY_OWNER_SET = 'e3b0c442:0';
 const TIMES = new Set([
   'ms',
@@ -77,11 +77,12 @@ const IDS = new Set([
   'hash',
   'electionId',
   'ballotId',
+  'inviteKey8',
   'key',
   'task',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
-const INSTANTS = new Set(['votingStartsAt', 'closedAt', 'date']);
+const INSTANTS = new Set(['votingStartsAt', 'closedAt', 'date', 'expiresAt']);
 
 export function normaliseValue(
   v: unknown,

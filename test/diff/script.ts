@@ -299,6 +299,16 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--token-file', TOKEN],
     [...AT_AUTHORITY],
   ],
+  'invite-keyholder': [
+    [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'],
+    [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-b', '--expiry-hours', '168'],
+    [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-c', '--expiry-hours', '5'],
+    [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh c', '--share-name', 'Bad'],
+    [...IN_ELECTION, '--token-file', TOKEN, '--name', '-kh'],
+    [...IN_ELECTION, '--token-file', TOKEN],
+    ['--network', NET, '--election', 'election-1', '--token-file', TOKEN, '--name', 'kh-d'],
+    [...IN_ELECTION, '--name', 'kh-e'],
+  ],
   'keyholder-policy': [
     ['--network', NET, '--election', ELECTION],
     [
@@ -659,6 +669,8 @@ export const FLOW: readonly string[] = [
   'tasks',
   'task-sign',
   'election',
+  'invite-keyholder',
+  'keyholder-policy',
 ];
 
 function flowScript(built: readonly string[]): Step[] {

@@ -17,11 +17,12 @@ import { isAbsolute } from 'node:path';
 
 import type { Rec } from '@cosys/meta';
 
-import { BALLOT_PROPOSAL, INVITATION, key } from '../concepts';
+import { BALLOT_PROPOSAL, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import { ballotConfirmation, type BallotProposalBody, type Seen } from '../election/ballots';
 import { seenOf } from '../election/confirm';
+import { invitedSeats } from '../election/keyholders';
 import {
   revisionDraft,
   revisionDraftOf,
@@ -60,22 +61,6 @@ function checkKeyholders(
   const bad = keyholderRefusal(clean, t);
   if (bad) throw verbRefusal(bad);
   return { keyholders: clean, threshold: Math.max(0, t) };
-}
-
-/** Seats invited so far: the election's keyholder invitations. */
-async function invitedSeats(peer: Peer, election: string): Promise<number> {
-  const seats = new Set(
-    (await held(peer))
-      .records()
-      .filter(
-        (r) =>
-          r.concept === key(INVITATION) &&
-          (r.body as Json).type === 'k' &&
-          (r.body as Json).election === election,
-      )
-      .map((r) => r.entity),
-  );
-  return seats.size;
 }
 
 /**
@@ -152,7 +137,7 @@ async function keyholderPolicy(peer: Peer, args: Answer): Promise<Answer> {
       revision: 0,
       threshold: b.threshold,
       seats: b.keyholders.length,
-      invitedSeats: await invitedSeats(peer, b.election),
+      invitedSeats: invitedSeats((await held(peer)).records(), b.election),
       ms: ms(),
     };
   const keyholders = a.keyholders === undefined ? [...b.keyholders] : names(a.keyholders);

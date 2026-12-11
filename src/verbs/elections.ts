@@ -310,7 +310,7 @@ function readBallotFile(path: unknown): { questions: Question[]; districts: stri
 }
 
 /** Writes a new 0600 file, never over one; false when it is there already (upstream's `createPrivateFileOnce`). */
-function privateFileOnce(path: string, data: string): boolean {
+export function privateFileOnce(path: string, data: string): boolean {
   const tmp = `${path}.${base36(8)}.tmp`;
   try {
     writeFileSync(tmp, data, { mode: 0o600, flag: 'wx' });

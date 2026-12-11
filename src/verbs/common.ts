@@ -18,6 +18,7 @@ import { CERTIFY_VERBS } from './certify';
 import { ELECTION_VERBS } from './elections';
 import { MINT_VERBS, VOTER_JOIN_VERBS } from './join';
 import { INTAKE_VERBS } from './intake';
+import { KEYHOLDER_VERBS } from './keyholders';
 import { REVISION_VERBS } from './revisions';
 import { TASK_VERBS } from './tasks';
 import { OFFICER_VERBS } from './officer';
@@ -81,6 +82,7 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...REVISION_VERBS,
     ...MINT_VERBS,
     ...TASK_VERBS,
+    ...KEYHOLDER_VERBS,
   },
   keyholder: { ...COMMON },
   voter: { ...COMMON, ...VOTER_JOIN_VERBS },
