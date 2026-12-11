@@ -1,7 +1,8 @@
 /**
  * The courier box conformance suite (ADR-0010 §4): every courier passes it before it is wired in.
- * Today that is the in-process hub and the loopback relay; the iroh courier with CouchDB mailboxes
- * and the bridge courier (track 7) join `NETWORKS` when they land.
+ * Today that is the in-process hub, the loopback relay, and the loopback relay with CouchDB
+ * mailboxes (against a CouchDB double, and a real server when `VT_COUCHDB_URL` is set). The iroh
+ * courier and the bridge courier (track 7) join `NETWORKS` when they land.
  *
  * Its last test drives seeded scripts of sends, deposits and collections while parties go offline
  * and come back, and checks each party ends holding what a reference model says it should. Every
@@ -21,8 +22,10 @@ import {
   type Arrival,
   type CourierBox,
 } from '../../src/boxes/courier';
+import { CouchMailboxes, PREFIX, withMailboxes } from '../../src/boxes/couch-mailbox';
 import { dialRelay } from '../../src/relay/client';
 import { startRelay } from '../../src/relay/server';
+import { startCouchDouble } from '../support/couch-double';
 import { forAllAsync } from '../support/law';
 
 type Body = { readonly n: number; readonly pad?: string };
@@ -50,7 +53,55 @@ const NETWORKS: readonly (readonly [string, () => Promise<Network>])[] = [
       };
     },
   ],
+  [
+    'loopback relay with CouchDB mailboxes',
+    async () => {
+      const relay = await startRelay('suiterelay00000001', 0);
+      const couch = await startCouchDouble();
+      const store = new CouchMailboxes(couch.url);
+      return {
+        join: async (party, on) =>
+          withMailboxes(await dialRelay<Body>(relay.address, party, on, 5000), store),
+        stop: async () => {
+          await relay.stop();
+          await couch.stop();
+        },
+      };
+    },
+  ],
+  ...(process.env['VT_COUCHDB_URL']
+    ? [
+        [
+          'loopback relay with a real CouchDB',
+          async (): Promise<Network> => {
+            const url = process.env['VT_COUCHDB_URL'] as string;
+            await emptyCouch(url);
+            const relay = await startRelay('suiterelay00000002', 0);
+            const store = new CouchMailboxes(url);
+            return {
+              join: async (party, on) =>
+                withMailboxes(await dialRelay<Body>(relay.address, party, on, 5000), store),
+              stop: relay.stop,
+            };
+          },
+        ] as const,
+      ]
+    : []),
 ];
+
+/** Drops every mailbox database on a real server, so each test starts empty. */
+async function emptyCouch(url: string): Promise<void> {
+  const u = new URL(url);
+  const auth = `Basic ${Buffer.from(`${decodeURIComponent(u.username)}:${decodeURIComponent(u.password)}`).toString('base64')}`;
+  u.username = '';
+  u.password = '';
+  const base = u.toString().replace(/\/$/, '');
+  const all = (await (
+    await fetch(`${base}/_all_dbs`, { headers: { authorization: auth } })
+  ).json()) as string[];
+  for (const db of all.filter((n) => n.startsWith(PREFIX)))
+    await fetch(`${base}/${db}`, { method: 'DELETE', headers: { authorization: auth } });
+}
 
 const PARTIES = ['partyAAAA0001', 'partyBBBB0002', 'partyCCCC0003'] as const;
 const [A, B] = PARTIES;
@@ -344,7 +395,7 @@ for (const [name, start] of NETWORKS) {
             await net.stop();
           }
         },
-        { seed: 11, runs: name === 'loopback relay' ? 25 : 150 },
+        { seed: 11, runs: name === 'in-process hub' ? 150 : 25 },
       );
     });
   });
