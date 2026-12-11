@@ -8,7 +8,7 @@
  * in-process door to the other, each on the same state.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,15 +16,29 @@ import { gen, jsonEquals } from '@cosys/meta';
 import { afterAll, beforeAll, describe, expect } from 'vitest';
 
 import { runCli, type Caller } from '../../src/cli/cli';
+import { NETWORK, key } from '../../src/concepts';
 import { EXIT, ROLES, type Role } from '../../src/ctl/protocol';
 import { handle } from '../../src/daemon/peer';
 import { runDaemon, type Daemon } from '../../src/daemon/main';
 import { userIdOf } from '../../src/governance/found';
 import { startRelay } from '../../src/relay/server';
+import { h16 } from '../../src/translation/network';
 import { builtVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
-import { FLAGS, ME8, NET, NO_ME8, NO_NET, TOKEN, VERB_FLAGS, verbPool } from '../diff/script';
+import {
+  AUTH8,
+  FLAGS,
+  ME8,
+  NET,
+  NEW_SHARE,
+  NO_ME8,
+  NO_NET,
+  SHARE,
+  TOKEN,
+  VERB_FLAGS,
+  verbPool,
+} from '../diff/script';
 
 const LABEL: Record<Role, string> = { officer: 'officer', keyholder: 'kh-a', voter: 'v1' };
 
@@ -41,6 +55,7 @@ beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'vt-doors-'));
   const { address, stop } = await startRelay('doorsrelay0000000000', 0);
   closeRelay = () => void stop();
+  for (const twin of TWINS) mkdirSync(secretsOf(twin), { recursive: true, mode: 0o700 });
   tokenFile = join(scratch, 'officer.token');
   writeFileSync(tokenFile, `${'ab'.repeat(32)}\n`, { mode: 0o600 });
   const relayEnv = join(scratch, 'relay.env');
@@ -136,25 +151,50 @@ const me8 = (twin: Twin): string => {
   return pub ? userIdOf(pub).slice(0, 8) : NO_ME8;
 };
 
+/** The authority id prefix of a twin's latest network, once it has one. */
+async function auth8(twin: Twin): Promise<string> {
+  const d = daemonOf('officer', twin);
+  const hash = d?.peer.recentNetworks[0];
+  if (!d || hash === undefined) return NO_ME8;
+  const net = (await d.peer.storage.log()).find(
+    (r) => r.concept === key(NETWORK) && h16(String((r.body as { id: unknown }).id)) === hash,
+  );
+  return net ? String((net.body as { authority: unknown }).authority).slice(0, 8) : NO_ME8;
+}
+
+/** Each twin's share files: a private directory, and the paths its calls named. */
+const shares = new Map<Twin, string[]>();
+const secretsOf = (twin: Twin): string => join(scratch, twin, 'secrets');
+function newShare(twin: Twin): string {
+  const named = shares.get(twin) ?? [];
+  const path = join(secretsOf(twin), `${named.length + 1}.share`);
+  shares.set(twin, [...named, path]);
+  return path;
+}
+
+/** The share file a twin wrote last, of those its calls named. */
+const lastShare = (twin: Twin): string =>
+  [...(shares.get(twin) ?? [])].reverse().find((p) => existsSync(p)) ??
+  join(secretsOf(twin), 'none.share');
+
 /**
- * A call as one twin gets it: its peer's directory, and `$token`, `$net` and `$me8` as that twin
- * makes them: the officer's token file, its latest network and its officer's id prefix.
+ * A call as one twin gets it: its peer's directory, and each placeholder as that twin makes it:
+ * the officer's token file, its latest network, its officer's and authority's id prefixes, and a
+ * new share file in its own private directory, or the one it wrote last.
  */
-const made = ({ peer, role, verb, flags }: Drawn, twin: Twin): string[] => [
-  role,
-  verb,
-  '--peer',
-  dirOf(peer, twin),
-  ...flags.map((f) =>
-    f === TOKEN
-      ? tokenFile
-      : f === NET
-        ? (daemonOf('officer', twin)?.peer.recentNetworks[0] ?? NO_NET)
-        : f === ME8
-          ? me8(twin)
-          : f,
-  ),
-];
+const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<string[]> => {
+  const args: string[] = [];
+  for (const f of flags) {
+    if (f === TOKEN) args.push(tokenFile);
+    else if (f === NET) args.push(daemonOf('officer', twin)?.peer.recentNetworks[0] ?? NO_NET);
+    else if (f === ME8) args.push(me8(twin));
+    else if (f === AUTH8) args.push(await auth8(twin));
+    else if (f === NEW_SHARE) args.push(newShare(twin));
+    else if (f === SHARE) args.push(lastShare(twin));
+    else args.push(f);
+  }
+  return [role, verb, '--peer', dirOf(peer, twin), ...args];
+};
 
 describe('doors', () => {
   keeps(
@@ -166,13 +206,13 @@ describe('doors', () => {
         'C3 doors agree',
         calls,
         async (drawn) => {
-          const cli = await through(made(drawn, 'cli'));
+          const cli = await through(await made(drawn, 'cli'));
           if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(drawn.verb);
-          return jsonEquals(cli, await through(made(drawn, 'door'), inProcess));
+          return jsonEquals(cli, await through(await made(drawn, 'door'), inProcess));
         },
-        { seed: 1, runs: 300 },
+        { seed: 1, runs: 600 },
       );
-      expect(runs).toBe(300);
+      expect(runs).toBe(600);
       // The law has teeth only if the draws reached every verb's answer, not just its refusals.
       expect([...answered].sort()).toEqual(
         [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort(),

@@ -184,3 +184,41 @@ admitted only while the pairing stands (law D1). The records follow upstream's e
    Upstream's `resend-invite` and `cancel-invite` take no approval token, and vt signs every
    officer record with a key the token unseals, so those two verbs wait for a decision on how a
    daemon signs without one (plan 2.1).
+
+## Amendment, 2026-12-11: the invitation verbs (plan 2.1, third slice, part 2)
+
+The officer daemon serves `invite-officer`, `accept-invite`, `invites` and `tasks` over the
+records of the amendment above, with upstream's arguments, refusals and answers in the order
+upstream checks them.
+
+1. **A share file carries the invitation key.** `invite-officer` writes the key's secret half to a
+   share file as upstream does: a file made once, mode 0600, in a directory only its owner enters,
+   outside any repository, named by an absolute path, all checked before the invitation is written
+   (`src/verbs/secrets.ts`). The share's fields and their order are upstream's: the secret, the
+   key, a signature binding the offered name, title, scopes, type and expiry to the key, then the
+   expiry, type, name and title. Upstream's invitation key is secp256k1 and vt's is Ed25519, as
+   every vt key is (plan 1.5), so a share opens only on the implementation that made it. The
+   runner never crosses one: each side accepts its own shares. `accept-invite` reads a share in
+   upstream's two forms, its JSON or the bare secret, with upstream's private-file checks and its
+   five fixed share errors.
+2. **`invites` lists the invitations that stand now.** One row per officer invitation whose
+   pairing stands: its slot, the offered name, an empty title and `answered: false`, as upstream
+   shows them. Upstream orders the rows by content id, which neither side chooses, so the runner
+   compares the list as a set and a slot as `<slot>`. Authority invitations come with
+   `invite-authority`; until then that list is empty.
+3. **A task is read, not stored.** An officer has an admin task for each `rad` session on a change
+   that needs more than one signature, in the administration the session opened under, when they
+   hold `rad` there and have neither opened nor cosigned it. Upstream fans out one task row per
+   other holder when the change is proposed and keeps a reached task open; the read gives the same
+   list. A task's key is `admin-` and 16 hex of a hash of the session and the officer: vt's own,
+   since upstream hashes its task row, which vt does not have. Each only has to name the same
+   decision across calls on one peer. A session that can no longer reach its threshold is hidden
+   and counted. `tasks --authority` checks upstream's intake binding and lists no device requests
+   until registration comes (track 3).
+4. **`propose-admin --add` takes an accepted invitee.** Someone whose acceptance counts and who is
+   not on the roster is appended to it, under their own user record's name, as upstream's
+   `addAcceptedOfficerToRoster` appends them. `admin` lists the same people as `invitees`, under
+   the name the invitation offered.
+5. **What waits.** `task-sign`, `join`, `mint` and `invite-authority` need a second officer peer
+   in the runner, so they come with the next slice. `resend-invite` and `cancel-invite` wait for
+   the decision in item 5 of the amendment above.

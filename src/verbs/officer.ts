@@ -23,6 +23,9 @@ import {
   ADMIN_PROPOSAL,
   AUTHORITY,
   COSIGN,
+  INVITATION,
+  INVITATION_ANSWER,
+  INVITATION_CANCELLATION,
   NETWORK,
   OFFICER,
   SIGNING_SESSION,
@@ -36,11 +39,13 @@ import {
   RAD,
   currentAdmin,
   holdersOf,
+  officersOf,
   pendingChange,
   thresholdsOf,
   type RosterEntry,
 } from '../governance/admin';
 import { found as founding, userIdOf } from '../governance/found';
+import { acceptedInvitees, inviteeOf, type Invitee } from '../governance/invite';
 import { Directory, Signer } from '../signing';
 import { canonicalOf, h16 } from '../translation/network';
 import { validate } from '../validation';
@@ -107,8 +112,14 @@ export function directoryOf(log: PenLog, officer?: { id: string; key: string }):
     }
   };
   if (officer) add(officer.id, officer.key);
-  for (const r of log.records())
+  for (const r of log.records()) {
     if (r.concept === key(USER_KEY)) add(String(bodyOf(r).user), String(bodyOf(r).key));
+    // Whoever holds an invitation's key may answer it.
+    if (r.concept === key(INVITATION)) {
+      const k = String(bodyOf(r).inviteKey);
+      add(inviteeOf(k), k);
+    }
+  }
   return dir;
 }
 
@@ -143,6 +154,9 @@ function networkLog(log: PenLog, net: Rec): PenLog {
         case key(ADMIN_PROPOSAL):
         case key(SIGNING_SESSION):
         case key(ADMIN_CANCELLATION):
+        case key(INVITATION):
+        case key(INVITATION_ANSWER):
+        case key(INVITATION_CANCELLATION):
           return b.authority === authority;
         case key(COSIGN):
           return targets(r, 'cosigns').some((s) => sessions.has(s));
@@ -316,6 +330,18 @@ function pendingView(proposal: Rec): Answer {
   };
 }
 
+/**
+ * Who accepted an officer invitation and is no officer of the current administration: those
+ * `admin` lists and `propose-admin --add` may name.
+ */
+export function invitees(log: PenLog, authority: string, now: number): Invitee[] {
+  const current = currentAdmin(log.records(), authority, now);
+  const officers = new Set(
+    current ? officersOf(log.records(), current).map((o) => String(bodyOf(o).user)) : [],
+  );
+  return acceptedInvitees(log.records(), authority, now).filter((i) => !officers.has(i.user));
+}
+
 async function admin(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   const { log, net, me } = await openOfficerNetwork(peer, args);
@@ -343,7 +369,7 @@ async function admin(peer: Peer, args: Answer): Promise<Answer> {
     })),
     thresholds: view.thresholds,
     pending: pending ? pendingView(pending.proposal) : null,
-    invitees: [],
+    invitees: invitees(log, authority, now).map((i) => ({ id8: i.user.slice(0, 8), name: i.name })),
     canCancel: pending !== undefined && mayCancel,
     ms: Math.round(performance.now() - began),
   };

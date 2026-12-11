@@ -14,7 +14,9 @@ import { sha256Hex } from '@cosys/crypto';
 import { noArgs, type Answer, type Role } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import { ADMIN_CHANGE_VERBS } from './admin-change';
+import { INVITE_VERBS } from './invite';
 import { OFFICER_VERBS } from './officer';
+import { TASK_VERBS } from './tasks';
 
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 
@@ -63,7 +65,7 @@ export const COMMON: Registry = { readback, stop };
 
 /** What each role serves today. The ratchet keeps this equal to the built rows of `verbs.md`. */
 export const REGISTRIES: Readonly<Record<Role, Registry>> = {
-  officer: { ...COMMON, ...OFFICER_VERBS, ...ADMIN_CHANGE_VERBS },
+  officer: { ...COMMON, ...OFFICER_VERBS, ...ADMIN_CHANGE_VERBS, ...INVITE_VERBS, ...TASK_VERBS },
   keyholder: { ...COMMON },
   voter: { ...COMMON },
 };

@@ -64,6 +64,15 @@ export const NO_NET = '0'.repeat(32);
 export const ME8 = '$me8';
 /** The id prefix a call names before its peer has answered one. */
 export const NO_ME8 = '0'.repeat(8);
+/** A flag value each side makes: the 8-character authority id its peer's `admin` answered last. */
+export const AUTH8 = '$auth8';
+/** A flag value each side makes: a new share file path in its `secrets` directory. */
+export const NEW_SHARE = '$share+';
+/** A flag value each side makes: the share file its peer wrote last, of those its calls named. */
+export const SHARE = '$share';
+
+/** An officer invitation's network, name and title. */
+const invitee = (name: string): string[] => ['--network', NET, '--name', name, '--title', 'Clerk'];
 
 /** Each verb's own well-formed flags, drawn three times in five. */
 export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>> = {
@@ -141,6 +150,40 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--token-file', TOKEN],
     ['--network', NET],
   ],
+  'invite-officer': [
+    [...invitee('Asha Rai'), '--share-file', NEW_SHARE, '--token-file', TOKEN],
+    [...invitee('Ben Ode'), '--scopes', 'rn,rad', '--share-file', NEW_SHARE, '--token-file', TOKEN],
+    [...invitee('Asha Rai'), '--share-file', SHARE, '--token-file', TOKEN],
+    [...invitee('Asha Rai'), '--share-file', 'rel.share', '--token-file', TOKEN],
+    [...invitee('Asha Rai'), '--share-file', NEW_SHARE],
+    [
+      ...invitee('Asha Rai'),
+      '--scopes',
+      'rad,zz',
+      '--share-file',
+      NEW_SHARE,
+      '--token-file',
+      TOKEN,
+    ],
+  ],
+  'accept-invite': [
+    ['--network', NET, '--kind', 'officer', '--share-file', SHARE],
+    ['--network', NET, '--kind', 'officer', '--share-file', SHARE, '--decline'],
+    ['--network', NET, '--kind', 'authority', '--share-file', SHARE],
+    ['--network', NET, '--kind', 'officer', '--share-file', 'rel'],
+    ['--network', NET, '--kind', 'officer', '--share-file', SHARE, '--token-file', TOKEN],
+  ],
+  invites: [
+    ['--network', NET],
+    ['--network', NET],
+    ['--network', 'abc'],
+  ],
+  tasks: [
+    ['--network', NET],
+    ['--network', NET, '--authority', AUTH8],
+    ['--network', NET, '--authority', NO_ME8],
+    ['--network', NET, '--authority', 'x'],
+  ],
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */
@@ -191,6 +234,46 @@ function tour(built: readonly string[]): Step[] {
     ['propose-admin', [...net, '--threshold', 'rad=1,rn=1', '--delay-ms', '0', ...token]],
     ['propose-admin', [...net, '--remove', ME8, ...token]],
     ['admin', net],
+    ['tasks', net],
+    ['tasks', [...net, '--authority', AUTH8]],
+    ['tasks', [...net, '--authority', NO_ME8]],
+    ['tasks', [...net, '--authority', 'x']],
+    ['tasks', [...net, '--authority']],
+    ['invites', net],
+    ['invite-officer', [...invitee('Asha Rai'), '--share-file', NEW_SHARE, ...token]],
+    ['invites', net],
+    ['invite-officer', [...invitee('Asha Rai'), '--share-file', SHARE, ...token]],
+    ['invite-officer', [...invitee('Asha Rai'), '--share-file', '/tmp/x.share', ...token]],
+    [
+      'invite-officer',
+      [...invitee('Asha Rai'), '--scopes', '', '--share-file', NEW_SHARE, ...token],
+    ],
+    ['invite-officer', [...net, '--name', '!bad', '--title', 'Clerk', ...token]],
+    ['invite-officer', [...net, '--name', 'Asha Rai', '--share-file', NEW_SHARE, ...token]],
+    ['invite-officer', [...invitee('Asha Rai'), ...token]],
+    ['invite-officer', [...invitee('Asha Rai'), '--share-file', NEW_SHARE, '--x', '1', ...token]],
+    [
+      'invite-officer',
+      [...invitee('Ben Ode'), '--scopes', 'rn,rad,rn', '--share-file', NEW_SHARE, ...token],
+    ],
+    ['invites', net],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE]],
+    ['invites', net],
+    ['admin', net],
+    ['propose-admin', [...net, '--add', ME8, '--title', 'Clerk', ...token]],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE]],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE, '--decline']],
+    ['accept-invite', [...net, '--kind', 'x', '--share-file', SHARE]],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', '/tmp/none.share']],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE, '--no-decline']],
+    [
+      'accept-invite',
+      [...net, '--kind', 'officer', '--share-file', SHARE, '--lookup-timeout-ms', 'x'],
+    ],
+    ['invite-officer', [...invitee('Cy Lim'), '--share-file', NEW_SHARE, ...token]],
+    ['accept-invite', [...net, '--kind', 'authority', '--share-file', SHARE]],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE, '--decline']],
+    ['invites', net],
     ['readback', []],
   ];
   return [

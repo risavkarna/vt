@@ -18,7 +18,19 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../../src/cli/cli';
-import { ME8, NET, NO_ME8, NO_NET, PEERS, TOKEN, type Label, type Step } from './script';
+import {
+  AUTH8,
+  ME8,
+  NET,
+  NEW_SHARE,
+  NO_ME8,
+  NO_NET,
+  PEERS,
+  SHARE,
+  TOKEN,
+  type Label,
+  type Step,
+} from './script';
 
 export interface Raw {
   readonly exit: number;
@@ -135,8 +147,19 @@ async function until(test: () => boolean, ms: number, what: string): Promise<voi
 class Made {
   private readonly nets = new Map<Label, string>();
   private readonly me8s = new Map<Label, string>();
+  private readonly auth8s = new Map<Label, string>();
+  /** Each peer's share paths, in the order its calls named them. */
+  private readonly shares = new Map<Label, string[]>();
+  private made = 0;
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
+    mkdirSync(join(scratch, 'secrets'), { recursive: true, mode: 0o700 });
+  }
+  /** A path in the side's `secrets` directory (0700, outside any repository) that no file has yet. */
+  private newShare(label: Label): string {
+    const path = join(this.scratch, 'secrets', `${label}-${++this.made}.share`);
+    this.shares.set(label, [...(this.shares.get(label) ?? []), path]);
+    return path;
   }
   token(label: Label): string {
     const path = join(this.scratch, 'tokens', `${label}.token`);
@@ -145,19 +168,35 @@ class Made {
     return path;
   }
   resolve(label: Label, flags: readonly string[]): string[] {
-    return flags.map((f) =>
-      f === TOKEN
-        ? this.token(label)
-        : f === NET
-          ? (this.nets.get(label) ?? NO_NET)
-          : f === ME8
-            ? (this.me8s.get(label) ?? NO_ME8)
-            : f,
-    );
+    return flags.map((f) => {
+      switch (f) {
+        case TOKEN:
+          return this.token(label);
+        case NET:
+          return this.nets.get(label) ?? NO_NET;
+        case ME8:
+          return this.me8s.get(label) ?? NO_ME8;
+        case AUTH8:
+          return this.auth8s.get(label) ?? NO_ME8;
+        case NEW_SHARE:
+          return this.newShare(label);
+        case SHARE:
+          return (
+            [...(this.shares.get(label) ?? [])].reverse().find((p) => existsSync(p)) ??
+            join(this.scratch, 'secrets', 'none.share')
+          );
+        default:
+          return f;
+      }
+    });
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
     if (raw.exit !== 0) return;
-    let answer: { networkHash?: unknown; me8?: unknown };
+    let answer: {
+      networkHash?: unknown;
+      me8?: unknown;
+      authorityId8?: unknown;
+    };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
     } catch {
@@ -167,6 +206,8 @@ class Made {
       this.nets.set(step.label, answer.networkHash);
     if (step.verb === 'admin' && typeof answer.me8 === 'string')
       this.me8s.set(step.label, answer.me8);
+    if (step.verb === 'admin' && typeof answer.authorityId8 === 'string')
+      this.auth8s.set(step.label, answer.authorityId8);
   }
 }
 

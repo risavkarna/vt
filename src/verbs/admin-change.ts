@@ -43,13 +43,13 @@ import { Signer } from '../signing';
 import { canonicalOf } from '../translation/network';
 import { validate, type Doorway } from '../validation';
 import { TokenRefused } from '../vault';
-import { assertTestParty, directoryOf, held, openNetwork, pickArgs } from './officer';
+import { assertTestParty, directoryOf, held, invitees, openNetwork, pickArgs } from './officer';
 import { Refusal, approvalRefusal, verbRefusal } from './refusals';
 
 type Body = Readonly<Record<string, unknown>>;
 const bodyOf = (r: Rec): Body => r.body as Body;
 
-const APPROVAL_ARGS = ['tokenFile', 'approvalToken'] as const;
+export const APPROVAL_ARGS = ['tokenFile', 'approvalToken'] as const;
 const PROPOSE_ARGS = [
   'network',
   'add',
@@ -64,14 +64,14 @@ const PROPOSE_ARGS = [
 const CANCEL_ARGS = ['network', ...APPROVAL_ARGS];
 
 /** Upstream's `PERSON_TEXT_RE`, for a title. */
-const PERSON_TEXT = /^[\p{L}\p{N} .,'()&-]{1,80}$/u;
+export const PERSON_TEXT = /^[\p{L}\p{N} .,'()&-]{1,80}$/u;
 const THRESHOLD = /^([a-z]{2,3})=(\d{1,3})$/;
 const DELAY = /^\d{1,9}$/;
 const ID8 = /^[0-9a-f]{8}$/;
 const SCOPES: readonly string[] = ALL_SCOPES;
 
 /** A comma list or a repeated flag, as upstream's `listArg` reads one. */
-function listArg(v: unknown): string[] {
+export function listArg(v: unknown): string[] {
   if (v === undefined) return [];
   const parts = (Array.isArray(v) ? v : [v]).flatMap((x) =>
     typeof x === 'string' ? x.split(',') : [String(x)],
@@ -94,7 +94,7 @@ function parseThresholds(v: unknown): Record<string, number> | undefined {
 }
 
 /** A scope list; absent is all nine, as a founding officer holds. */
-function parseScopes(v: unknown): string[] {
+export function parseScopes(v: unknown): string[] {
   if (v === undefined) return [...ALL_SCOPES];
   const list = listArg(v);
   if (list.length === 0 || list.some((s) => !SCOPES.includes(s)))
@@ -103,7 +103,7 @@ function parseScopes(v: unknown): string[] {
 }
 
 /** The one id among `ids` an 8-character prefix names. */
-function matchId8(ids: readonly string[], prefix: unknown, what: string): string {
+export function matchId8(ids: readonly string[], prefix: unknown, what: string): string {
   if (typeof prefix !== 'string' || !ID8.test(prefix)) throw verbRefusal(`${what}-required`);
   const hits = [...new Set(ids.filter((id) => id.slice(0, 8) === prefix))];
   if (hits.length === 0) throw verbRefusal(`${what}-unknown`);
@@ -120,7 +120,7 @@ const APPROVAL_TOKEN = /^[A-Za-z0-9_-]{43,86}$/;
  * `token-file-not-absolute`, and a carried token that is not base64url of 32 to 64 bytes
  * `token-refused`.
  */
-function approvalOf(args: Answer): string | Uint8Array {
+export function approvalOf(args: Answer): string | Uint8Array {
   const hasFile = Object.hasOwn(args, 'tokenFile');
   const hasToken = Object.hasOwn(args, 'approvalToken');
   if (!hasFile && !hasToken) throw approvalRefusal('token-absent');
@@ -144,7 +144,7 @@ function approvalOf(args: Answer): string | Uint8Array {
  * whether the token opens the key or not, as upstream's vault counts one. The caller zeroes the
  * key once the call is done with it, written or refused, as `found` does.
  */
-function officerKey(peer: Peer, token: string | Uint8Array): Uint8Array {
+export function officerKey(peer: Peer, token: string | Uint8Array): Uint8Array {
   peer.authPrompts++;
   try {
     return peer.vault.key(token).secret;
@@ -160,7 +160,7 @@ function officerKey(peer: Peer, token: string | Uint8Array): Uint8Array {
  * Signs each record, which is one more prompt, validates each as a replica would, then writes them
  * all, or none.
  */
-async function write(peer: Peer, records: readonly Rec[], signer: Signer): Promise<void> {
+export async function write(peer: Peer, records: readonly Rec[], signer: Signer): Promise<void> {
   peer.authPrompts++;
   let log: PenLog = await held(peer);
   const at: Doorway = {
@@ -322,8 +322,11 @@ async function propose(
     const id = matchId8(ids, args['edit'], 'officer');
     built = built.map((o) => (o.user === id ? { ...o, title: String(title), scopes } : o));
   } else if (mode === 'add') {
-    // Accepted officer invitations come with the invitation verbs; until then none is eligible.
-    matchId8([], args['add'], 'invitee');
+    // Upstream's `addAcceptedOfficerToRoster`: someone who accepted an officer invitation, read
+    // now, and not on the roster already. They join under their own user record's name.
+    const eligible = invitees(log, authorityId, Date.now()).map((i) => i.user);
+    const id = matchId8(eligible, args['add'], 'invitee');
+    built = [...built, { user: id, title: String(title), scopes }];
   }
   const names = namesOf(log);
   const roster: RosterEntry[] = built.map((o) => ({

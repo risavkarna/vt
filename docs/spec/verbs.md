@@ -13,6 +13,24 @@ compared as a row of `deviations.md` says). vt serves exactly the rows that are 
 and that no row goes back from `bisimilar`. The built-in `verbs` listing is not a row: every
 daemon serves it, and the runner compares it from the first build.
 
+## Tally
+
+How far vt is, by track. *Implemented* is any status but `todo`: `bisimilar`, `deviation` or
+`built`. `test/ratchet.test.ts` checks that this table counts the rows below, so a slice that
+moves a row updates it too.
+
+| Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 network and officers | 51 | 12 | 12 | 0 | 0 | 39 |
+| 2 elections | 12 | 0 | 0 | 0 | 0 | 12 |
+| 3 registration | 48 | 2 | 2 | 0 | 0 | 46 |
+| 4 keys | 11 | 2 | 2 | 0 | 0 | 9 |
+| 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
+| 6 results | 6 | 0 | 0 | 0 | 0 | 6 |
+| All | 132 | 16 | 16 | 0 | 0 | 116 |
+
+## Verbs
+
 | Role | Verb | Upstream meaning | Track | Status |
 | --- | --- | --- | --- | --- |
 | officer | `found` | Found the network | 1 network and officers | bisimilar |
@@ -23,11 +41,11 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `invite-keyholder` | Invite keyholders to their seats | 4 keys | todo |
 | officer | `ballot-submit` | Propose and submit the ballot | 2 elections | todo |
 | officer | `task-sign` | Sign or reject a signature task: the ballot's (`--election --ballot`) or any kind by `--task <key>` | 1 network and officers | todo |
-| officer | `tasks` | List every approval waiting on the officer: signature tasks (registrations included) with their `--task` key, and with `--authority` the device-change requests | 1 network and officers | todo |
-| officer | `invite-officer` | Invite an officer (share written to a 0600 `--share-file`) | 1 network and officers | todo |
+| officer | `tasks` | List every approval waiting on the officer: signature tasks (registrations included) with their `--task` key, and with `--authority` the device-change requests | 1 network and officers | bisimilar |
+| officer | `invite-officer` | Invite an officer (share written to a 0600 `--share-file`) | 1 network and officers | bisimilar |
 | officer | `invite-authority` | Invite another authority (share written to a 0600 `--share-file`) | 1 network and officers | todo |
-| officer | `accept-invite` | Accept or `--decline` an officer or authority invitation from a share file | 1 network and officers | todo |
-| officer | `invites` | List the live officer invitations and the authority invitations | 1 network and officers | todo |
+| officer | `accept-invite` | Accept or `--decline` an officer or authority invitation from a share file | 1 network and officers | bisimilar |
+| officer | `invites` | List the live officer invitations and the authority invitations | 1 network and officers | bisimilar |
 | officer | `resend-invite` | Resend a live officer invitation | 1 network and officers | todo |
 | officer | `cancel-invite` | Withdraw a live officer invitation | 1 network and officers | todo |
 | officer | `admin` | Read the administration: officers, thresholds, pending change, accepted invitees | 1 network and officers | bisimilar |
