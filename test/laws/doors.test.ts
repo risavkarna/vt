@@ -241,12 +241,18 @@ describe('doors', () => {
     async () => {
       const answered = new Set<string>();
       // The happy path first, so the verbs that need an election answer through both doors too.
-      for (const verb of FLOW) {
+      // Then a change that stays pending, so cancelling it answers too.
+      const path: (readonly [string, number])[] = [
+        ...FLOW.map((v) => [v, 0] as const),
+        ['propose-admin', 3],
+        ['cancel-admin-change', 0],
+      ];
+      for (const [verb, n] of path) {
         const drawn: Drawn = {
           peer: 'officer',
           role: 'officer',
           verb,
-          flags: VERB_FLAGS[verb]?.[0] ?? [],
+          flags: VERB_FLAGS[verb]?.[n] ?? [],
         };
         const cli = await through(await made(drawn, 'cli'));
         if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(verb);
