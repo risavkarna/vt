@@ -168,15 +168,15 @@ PR whose task closes it. A new law, such as one that fixes a flaw found while fo
 catalogue and this list together (ADR-0000, amendment of 2026-12-10).
 
 ```ratchet
-not yet: A2 A4 A5
+not yet: A2 A5
 not yet: B1 B2 B4 B5
 not yet: C1 C2 C4
 not yet: D1 D2 D3 D4
 not yet: E1 E3 E4 E5 E6 E7 E8
 not yet: F1 F2 F4 F5 F9
 not yet: G1 G2 G3 G4
-not yet: H2 H3 H4 H5 H6
-not yet: T1 T2 T3 T5 T6 T7 T8 T9
+not yet: H2 H4 H5 H6
+not yet: T2 T3 T5 T6 T7 T8 T9
 not yet: K1 K2
 ```
 
@@ -200,3 +200,15 @@ draft is the latest unstruck one on every device, every vote block holds as many
 and the tally ignores the order records arrive in and any that arrive twice. The script runner
 (`src/script/`) drives that core; vt's daemons do not serve its verbs yet, so plan tasks 3.7, 5.1,
 5.3 and 6.2 stay open until they do, and they carry these tests with them.
+
+H3 is kept at every door a record enters a store by (plan 1.1, 2026-12-11): `World.publish` refuses
+a record of an undeclared concept or with an undeclared role, and the world's arrival step and each
+role's daemon courier door quarantine it with the registry's reason. The seeded test in
+`test/concepts/closed-world.test.ts` checks each door against the declared lists, read without the
+registry.
+
+A4 and T1 are kept on the pen-only store (plan 1.2, 2026-12-11), by seeded tests in
+`test/store/pen-only.test.ts`. A4: every forbidden write, in every spelling the test draws, is
+refused by `penGuard` and, run past it, by the SQLite box's triggers, with nothing changed; and SQL
+reaches a database only through that box. T1: every step through every door keeps every log, so a
+record held before a step is held after it, unchanged.

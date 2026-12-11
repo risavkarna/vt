@@ -2,11 +2,14 @@
  * A role daemon: one peer, its storage and courier boxes (ADR-0010), and its control endpoint.
  *
  * Boot order: take the directory's lock, read or make the peer key, add this boot's record, open
- * the storage box, join the courier (the loopback relay, unless the caller gives another), write the
+ * the storage box (SQLite in `store.sqlite`, append only, plan 1.2), join the courier (the loopback relay, unless the caller gives another), write the
  * control token, serve, and write `ctl.port` last, so a port file means the daemon is ready.
  *
- * Until records are validated on arrival (plan 1.3), every record the courier hands this peer is
- * quarantined with the reason `unvalidated`: kept, and read by no view. Stopping removes the port file first, then the token and the lock. Those three
+ * A record the courier hands this peer whose concept its role does not declare is quarantined with
+ * the reason (law H3, `arrival.ts`); until records are validated on arrival (plan 1.3), every other
+ * record is quarantined as `unvalidated`. Either way it is kept, and read by no view.
+ *
+ * Stopping removes the port file first, then the token and the lock. Those three
  * files are local working state (ADR-0001 §4); the peer key and the boot records are never
  * rewritten or removed.
  *
@@ -27,12 +30,13 @@ import {
 } from '@cosys/crypto';
 
 import type { Arrival, CourierBox } from '../boxes/courier';
-import { memoryStorage } from '../boxes/storage';
+import { openSqliteStorage, type SqliteStorage } from '../boxes/sqlite';
 import { dialRelay } from '../relay/client';
 import { readRelayEnv } from '../relay/wire';
-import { LOCK_FILE, PORT_FILE, TOKEN_FILE, type ExitCode } from '../ctl/protocol';
+import { LOCK_FILE, PORT_FILE, STORE_FILE, TOKEN_FILE, type ExitCode } from '../ctl/protocol';
 import { serveCtl } from '../ctl/server';
 import { REGISTRIES } from '../verbs/common';
+import { CONCEPTS_FOR, arrivalDoor } from './arrival';
 import { handle, type Peer, type Registry } from './peer';
 import type { StartOptions } from './start-args';
 
@@ -112,9 +116,20 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     `${JSON.stringify({ bootN, role, label, at: new Date(began).toISOString() })}\n`,
   );
 
-  // In memory until the durable store (plan 1.2).
-  const storage = memoryStorage();
-  const onArrival: Arrival = (record) => storage.quarantine(record, 'unvalidated');
+  let store: SqliteStorage;
+  try {
+    store = openSqliteStorage(join(peerDir, STORE_FILE));
+  } catch {
+    unlock();
+    return fail('store');
+  }
+  const storage = store.box;
+  const onArrival: Arrival = arrivalDoor(storage, CONCEPTS_FOR[role]());
+  /** A boot that fails after the store is open closes it and gives the lock back. */
+  const release = (): void => {
+    store.close();
+    unlock();
+  };
 
   let courier: CourierBox;
   const relayBegan = Date.now();
@@ -122,19 +137,19 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     try {
       courier = await deps.courier(peerId, onArrival);
     } catch {
-      unlock();
+      release();
       return fail('relay');
     }
   } else {
     const address = readRelayEnv(opts.relayEnv);
     if ('refused' in address) {
-      unlock();
+      release();
       return fail('relay-env');
     }
     try {
       courier = await dialRelay(address, peerId, onArrival, opts.relayReadyMs);
     } catch {
-      unlock();
+      release();
       return fail('relay');
     }
   }
@@ -157,6 +172,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     }
     await close();
     await courier.close();
+    store.close();
     deps.out(`VT-DAEMON-STOPPED role=${role} peer=${label} reason=${reason}`);
     resolveStopped(reason);
     deps.exit(0);
