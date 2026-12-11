@@ -75,6 +75,12 @@ so the meeting plans from results. The order after that follows the election's o
       source; quarantine. *C5, H4.*
 - [ ] **1.4 Translation.** T from upstream rows to vt records for every concept the read verbs show,
       with naturality laws. *A2, G1, G3.*
+      *(2026-12-11, first slice: `src/translation/` reads upstream's rows as records of their tables
+      and translates `Authority`, `Network`, `Admin`, `Officer`, `AdminCancellation`,
+      `ProposedNetwork` and `RevisionCancellation` to vt's records, with a back-map. Seeded tests hold A2, G1 and G3 for these tables, G3 for the
+      `network` and `admin` reads in `src/views/governance.ts` against upstream's reads written from
+      its engines' selects. The other tables come with the read verbs that show them; the three
+      laws stay on the ratchet until then. ADR-0007's amendment of 2026-12-11.)*
 - [x] **1.5 Signing.** Domain-separated signatures over deterministic CBOR; reserved operations refused
       for agent keys. *A1, A3, H1.* Propose the law for intent I4 here: no verb, line or record
       carries a private key (ADR-0000, amendment of 2026-12-10).

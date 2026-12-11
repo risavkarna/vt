@@ -55,8 +55,11 @@ const crypto = (name: string, archetype: Archetype, roles: readonly string[] = [
 
 // ── The network and its governance (organisational) ──────────────────────────────────────────
 
-/** The network's settings: the founding record, then each applied revision superseding it. */
-export const NETWORK = org('network', 'categorical', ['supersedes', 'enacts']);
+/**
+ * The network's settings: the founding record, then each applied revision superseding it. It is
+ * `of` its primary authority.
+ */
+export const NETWORK = org('network', 'categorical', ['of', 'supersedes', 'enacts']);
 /** A proposed revision of the network's settings, awaiting signatures. */
 export const NETWORK_PROPOSAL = org('network_proposal', 'categorical', ['revises', 'supersedes']);
 /** A proposed network revision closed: withdrawn, resent, or applied. */
