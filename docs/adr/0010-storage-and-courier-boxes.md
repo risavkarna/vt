@@ -122,3 +122,42 @@ own code.
 Rejected that day: vt's verbs calling `@votetorrent/vote-engine` directly (pen only would not hold,
 Quereus would be used outside the bridge, and it reverses ADR-0000 decision 1); and the bridge storage
 box wrapping `vote-engine` rather than Quereus and Optimystic (the bridge stays at the box level, §3).
+
+## Amendment, 2026-12-11: the bridge's versions
+
+From Risav, that day: "Also use the latest versions of sereus, quereus, optimystic if not already."
+No vt code imports any of them yet; the bridge package starts with plan tasks 7.3 and 7.4. It pins
+these exact versions, the latest on npm that day. Sereus publishes under the `@serfab` scope.
+
+| Stack | Packages | Bridge pins | Upstream `vt` at `a8b3835` |
+| --- | --- | --- | --- |
+| Quereus | `@quereus/quereus`, `@quereus/store`, `@quereus/isolation` | 6.1.1 | 5.10.0, `@quereus/quereus` patched |
+| Optimystic | `@optimystic/db-core`, `@optimystic/db-p2p`, `@optimystic/quereus-plugin-optimystic`, `@optimystic/quereus-plugin-crypto` | 1.32.0 | 1.31.0 |
+| Sereus | `@serfab/cadre-core`, `@serfab/quereus-plugin-sereus` | 2.3.0 | 2.1.0, `@serfab/cadre-core` patched |
+| Sereus | `@serfab/strand-proto` | 0.11.0 | 0.11.0 |
+| FRET | `p2p-fret`, through `@optimystic/db-p2p` | 1.3.0 | 1.3.0 |
+
+Each package in a row moves together, as the latest releases depend on each other at those versions
+(`@optimystic/quereus-plugin-optimystic` 1.32.0 asks for Quereus 6.1, and `@serfab/cadre-core` 2.3.0
+for Optimystic 1.32.0). Moving a row is one commit that updates this table and runs K1 to K3 again.
+Upstream `vt`, the reference the differential runner checks against, stays as built at `a8b3835`.
+
+Upstream patches two of these packages in its own build, and neither latest release carries the
+patch:
+
+- **Quereus.** Upstream treats a context variable as nullable even when it is declared `not null`,
+  so `context.now is not null` is not folded to true when `now` is bound to a JavaScript null (its
+  `UserKey.ExpirationFuture` check relies on this), and it has the storage layer coerce a written
+  row's values as 4.3.1 did. Quereus 6.1.1 does neither.
+- **Sereus.** Upstream's `cadre-core` answers strand-address queries for a node's allow-listed public
+  strands without authentication, takes a hook that refuses a control cohort, and dials control
+  siblings four at a time. `cadre-core` 2.3.0 has none of these.
+
+Upstream's third patch, to `@libp2p/websockets` 10.1.25 (close the socket an aborted dial opened,
+and never send close code 1006), is in the published 10.1.29, which the latest releases resolve to.
+
+The bridge applies no patch: a patched package is upstream source changed in place, and the bridge
+copies none (§3). Before the bridge relies on one of the patched behaviours, its conformance suite
+shows whether the unpatched release changes a verdict, and any difference that remains is
+registered in `docs/spec/deviations.md`, with its ADR, before code depends on it. Whether to raise
+the missing patches with their projects is Risav's call; nothing goes to GotChoices from vt's work.

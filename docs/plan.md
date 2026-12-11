@@ -105,8 +105,9 @@ signature tasks, elections and election.
       Passes the storage conformance suite. *A4, K3.*
 - [ ] **7.2 CoSys courier box.** iroh direct; CouchDB on k3s for mailboxes (deposit, collect, deleted
       on collection). Passes the courier conformance suite. *K2.*
-- [ ] **7.3 Bridge storage box.** Quereus and Optimystic in a Sereus strand, behind vt's write fence.
-      *K1, K3.*
+- [ ] **7.3 Bridge storage box.** Quereus and Optimystic in a Sereus strand, behind vt's write fence,
+      at the versions ADR-0010's 2026-12-11 amendment pins (Quereus 6.1.1, Optimystic 1.32.0,
+      Sereus 2.3.0). *K1, K3.*
 - [ ] **7.4 Bridge courier box.** Sereus networking with FRET over libp2p. *K2.*
 - [ ] **7.5 The stacks bisimilar.** The differential runner over vt-on-CoSys, vt-on-bridge and upstream
       `vt`, the same seeded scripts. *K1, K2, G2, G4.*
