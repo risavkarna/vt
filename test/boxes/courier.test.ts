@@ -1,8 +1,9 @@
 /**
  * The courier box conformance suite (ADR-0010 §4): every courier passes it before it is wired in.
  * Today that is the in-process hub, the loopback relay, and the loopback relay with CouchDB
- * mailboxes (against a CouchDB double, and a real server when `VT_COUCHDB_URL` is set). The iroh
- * courier and the bridge courier (track 7) join `NETWORKS` when they land.
+ * mailboxes (against a CouchDB double, and a real server when `VT_COUCHDB_URL` is set), and iroh
+ * with CouchDB mailboxes when tda's piroh-node addon is built. The bridge courier (track 7) joins
+ * `NETWORKS` when it lands.
  *
  * Its last test drives seeded scripts of sends, deposits and collections while parties go offline
  * and come back, and checks each party ends holding what a reference model says it should. Every
@@ -23,6 +24,7 @@ import {
   type CourierBox,
 } from '../../src/boxes/courier';
 import { CouchMailboxes, PREFIX, withMailboxes } from '../../src/boxes/couch-mailbox';
+import { MemoryDirectory, joinIroh, loadIroh } from '../../src/boxes/iroh-courier';
 import { dialRelay } from '../../src/relay/client';
 import { startRelay } from '../../src/relay/server';
 import { startCouchDouble } from '../support/couch-double';
@@ -34,6 +36,9 @@ interface Network {
   join(party: string, onArrival: Arrival<Body>): Promise<CourierBox<Body>>;
   stop(): Promise<void>;
 }
+
+/** tda's piroh-node addon, when it is built (`npm run iroh:addon`) or `VT_IROH_ADDON` names one. */
+const IROH = loadIroh(process.env);
 
 const NETWORKS: readonly (readonly [string, () => Promise<Network>])[] = [
   [
@@ -69,6 +74,23 @@ const NETWORKS: readonly (readonly [string, () => Promise<Network>])[] = [
       };
     },
   ],
+  ...(IROH
+    ? [
+        [
+          'iroh with CouchDB mailboxes',
+          async (): Promise<Network> => {
+            const directory = new MemoryDirectory();
+            const couch = await startCouchDouble();
+            const store = new CouchMailboxes(couch.url);
+            return {
+              join: async (party, on) =>
+                withMailboxes(await joinIroh<Body>(IROH, directory, party, on), store),
+              stop: couch.stop,
+            };
+          },
+        ] as const,
+      ]
+    : []),
   ...(process.env['VT_COUCHDB_URL']
     ? [
         [

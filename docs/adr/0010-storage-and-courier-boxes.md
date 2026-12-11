@@ -186,3 +186,10 @@ courier calls the same addon through the same `invoke`, loaded the way
 `apps/clinic/src/cli/iroh-addon.ts` loads it, and without the addon vt says it has no iroh. The
 npm package `@number0/iroh` was not taken: tda ADR-01's 2026-11-24 amendment keeps platform
 primitives inlined, and the addon already is.
+
+`src/boxes/iroh-courier.ts` is that courier. Each party binds one endpoint with no relay, its iroh
+key fresh per join and separate from its signing key, and announces its dial target in a
+`PeerDirectory`; a send is one stream answered `ok` once the receiver's `onArrival` returns. The
+first slice rides piroh's `tapp/sync/1`, the only protocol a plain endpoint accepts; vt's own ALPN
+is a change to `piroh` and is left open in the plan. With CouchDB mailboxes it passes the courier
+conformance suite whenever the addon is built.

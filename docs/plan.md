@@ -157,11 +157,17 @@ signature tasks, elections and election.
       it held; the full election scenario answers the same over SQLite boxes as over in-process ones;
       `npm run script -w vt -- <script> --store <dir>` keeps one file per party. DataFusion views are
       open.)*
-- [ ] **7.2 CoSys courier box.** iroh direct; CouchDB on k3s for mailboxes (deposit, collect, deleted
+- [x] **7.2 CoSys courier box.** iroh direct; CouchDB on k3s for mailboxes (deposit, collect, deleted
       on collection). Passes the courier conformance suite. *K2.* *2026-12-11, first half:* CouchDB
       mailboxes (`src/boxes/couch-mailbox.ts`, `withMailboxes`) pass the suite behind the loopback
       relay against a CouchDB double, and against a real server when `VT_COUCHDB_URL` is set. iroh
       direct goes through tda's own `piroh-node` addon (ADR-0010, amendment of the same day).
+      *Second half, same day:* `src/boxes/iroh-courier.ts` (`joinIroh`, `PeerDirectory`) with
+      CouchDB mailboxes passes the whole suite, the delivery property included, when the addon is
+      built (`npm run iroh:addon`, or `VT_IROH_ADDON`); without it that network is left out. Still
+      open: vt's own ALPN in `piroh` (the first slice rides `tapp/sync/1`), the directory as the
+      parties' signed records, a run against CouchDB on k3s, and the daemons on iroh, whose readback
+      then reports direct addresses (a row under X8).
 - [ ] **7.3 Bridge storage box.** Quereus and Optimystic in a Sereus strand, behind vt's write fence,
       at the versions ADR-0010's 2026-12-11 amendment pins (Quereus 6.1.1, Optimystic 1.32.0,
       Sereus 2.3.0). *K1, K3.*
