@@ -2,6 +2,11 @@
 
 **Status:** Proposed, 2026-12-10. From the MACER reading, changes 6 to 8.
 
+*Amended 2026-12-11:* decisions 1 and 2 are now MACER's, by the founder's call that day (add both
+to MACER, not to vt alone). The platform's ADR-43 (`docs/adr/ADR-43-electoral-and-cryptographic-metatypes.md`)
+states their rules and adds them to the Lean spec, `@cosys/macer` and `@cosys/meta`. Decision 3,
+the bytes, stays here and stays last.
+
 ## Decision
 
 1. **Electoral metatype.** Its invariants: one counted vote per registrant per ballot; no link
