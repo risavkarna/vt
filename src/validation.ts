@@ -25,6 +25,7 @@ import {
   ANCHOR,
   AUTHORITY,
   DKG_COMMITMENT,
+  DKG_COMPLAINT,
   DKG_SHARE,
   ELECTION,
   ELECTION_KEY,
@@ -43,7 +44,13 @@ import {
 } from './concepts';
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
 import { electionIn, electionRefusal, type ElectionBody } from './election/election';
-import type { CommitmentBody, ReleaseBody, ShareBody } from './election/keys';
+import {
+  DKG_MAX_ATTEMPTS,
+  type CommitmentBody,
+  type ComplaintBody,
+  type ReleaseBody,
+  type ShareBody,
+} from './election/keys';
 import type { DecisionBody, RequestBody, RollBody } from './election/registration';
 import type { StampBody } from './election/witness';
 import { ALL_SCOPES, MEMBER_KEY } from './governance/found';
@@ -129,6 +136,16 @@ const ELECTION_FIELDS = [
   'castingOpens',
   'castingCloses',
 ];
+
+/** The DKG attempt a key-ceremony record belongs to, as its entity names it. */
+const attemptOf = (r: Rec): string => String((r.body as { attempt?: unknown } | null)?.attempt);
+const attemptValid = (r: Rec): Verdict => {
+  const n = (r.body as { attempt?: unknown }).attempt;
+  return ok(
+    Number.isSafeInteger(n) && (n as number) >= 1 && (n as number) <= DKG_MAX_ATTEMPTS,
+    `its attempt is 1 to ${DKG_MAX_ATTEMPTS}`,
+  );
+};
 
 /** A record of the key ceremony: by a keyholder of its election, with this entity and no relation. */
 const ceremony = (
@@ -393,11 +410,12 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
     ceremony(
       r,
       held,
-      ['election', 'commitment', 'transportKey'],
-      (id) => `${id}/dkg/${r.author}`,
+      ['election', 'attempt', 'commitment', 'transportKey'],
+      (id) => `${id}/dkg/${attemptOf(r)}/${r.author}`,
       () => {
         const b = r.body as CommitmentBody;
         return all(
+          () => attemptValid(r),
           () => ok(r.refs.length === 0, 'a commitment names no record'),
           () => ok(text(b.transportKey), 'it names a transport key'),
           () =>
@@ -417,11 +435,12 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
     return ceremony(
       r,
       held,
-      ['election', 'to', 'box'],
-      (id) => `${id}/dkg/${r.author}/${String(to)}`,
+      ['election', 'attempt', 'to', 'box'],
+      (id) => `${id}/dkg/${attemptOf(r)}/${r.author}/${String(to)}`,
       (e) => {
         const b = r.body as ShareBody;
         return all(
+          () => attemptValid(r),
           () => ok(r.refs.length === 0, 'a share names no record'),
           () =>
             ok(
@@ -441,15 +460,41 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
     );
   },
 
+  [key(DKG_COMPLAINT)]: (r, held) => {
+    const against = (r.body as Partial<ComplaintBody> | null)?.against;
+    return ceremony(
+      r,
+      held,
+      ['election', 'attempt', 'against', 'transportSecret'],
+      (id) => `${id}/dkg/${attemptOf(r)}/complaint/${r.author}/${String(against)}`,
+      (e) =>
+        all(
+          () => attemptValid(r),
+          () => ok(r.refs.length === 0, 'a complaint names no record'),
+          () =>
+            ok(
+              typeof against === 'string' && against !== r.author && e.keyholders.includes(against),
+              'it names another keyholder of its election',
+            ),
+          () =>
+            ok(
+              text((r.body as ComplaintBody).transportSecret),
+              'it reveals the transport secret it was sealed to',
+            ),
+        ),
+    );
+  },
+
   [key(ELECTION_KEY)]: (r, held) =>
     ceremony(
       r,
       held,
-      ['election', 'groupKey', 'verifyingShares'],
-      (id) => `${id}/key/${r.author}`,
+      ['election', 'attempt', 'groupKey', 'verifyingShares'],
+      (id) => `${id}/key/${attemptOf(r)}/${r.author}`,
       () => {
         const b = r.body as { election: string; groupKey: unknown; verifyingShares: unknown };
         return all(
+          () => attemptValid(r),
           () => ok(only(r, 'cosigns', b.election), 'it co-signs its election'),
           () => ok(text(b.groupKey), 'it names the group key'),
           () =>
