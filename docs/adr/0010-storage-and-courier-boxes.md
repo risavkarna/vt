@@ -193,3 +193,14 @@ key fresh per join and separate from its signing key, and announces its dial tar
 first slice rides piroh's `tapp/sync/1`, the only protocol a plain endpoint accepts; vt's own ALPN
 is a change to `piroh` and is left open in the plan. With CouchDB mailboxes it passes the courier
 conformance suite whenever the addon is built.
+
+## Amendment, 2026-12-11: DataFusion reads the views
+
+`native/views` is DataFusion 55.2.0, the version and features tda's SOMA plans pin (tda ADR-01, as
+amended the same day), built as a Node addon (`npm run vt:views-addon`). vt projects the records a
+view reads into flat tables (`src/views/views.ts`) and the addon runs the view's SQL over them:
+queries only, no DDL, DML or `SET`, no file and no network. Values reach the SQL as rows of a
+`params` table, never spliced into its text. Each view has a fold in `src/election/` as its
+reference, and the view law checks they agree on every seeded log; the folds stay, since the laws
+are stated over them. The log itself stays in the storage box: the addon holds nothing between
+calls.

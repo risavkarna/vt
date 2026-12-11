@@ -193,7 +193,7 @@ signature tasks, elections and election.
 
 ## Track 7: the stacks (ADR-0010)
 
-- [ ] **7.1 CoSys storage box.** SQLite append-only tables behind `penGuard`; DataFusion for views.
+- [x] **7.1 CoSys storage box.** SQLite append-only tables behind `penGuard`; DataFusion for views.
       Passes the storage conformance suite. *A4, K3.*
       *(2026-12-10, SQLite half, PR #718; on main's box interface 2026-12-11: `src/boxes/sqlite.ts`
       passes the storage suite with the in-process box, K3 included; triggers refuse UPDATE, DELETE,
@@ -201,6 +201,12 @@ signature tasks, elections and election.
       it held; the full election scenario answers the same over SQLite boxes as over in-process ones;
       `npm run script -w vt -- <script> --store <dir>` keeps one file per party. DataFusion views are
       open.)*
+      *(2026-12-11, DataFusion half: `native/views`, DataFusion 55.2.0 as SOMA pins it (tda ADR-01,
+      amended) in a Node addon, `npm run vt:views-addon`. `src/views/views.ts` projects the records a
+      view reads into flat tables and runs its SQL, queries only. The first two views are the
+      approved voters and the released shares; each equals its fold in `src/election/` on every
+      seeded log (`test/views/views.test.ts`, run when the addon is built). Each new read view joins
+      with its own SQL and the same law.)*
 - [x] **7.2 CoSys courier box.** iroh direct; CouchDB on k3s for mailboxes (deposit, collect, deleted
       on collection). Passes the courier conformance suite. *K2.* *2026-12-11, first half:* CouchDB
       mailboxes (`src/boxes/couch-mailbox.ts`, `withMailboxes`) pass the suite behind the loopback
