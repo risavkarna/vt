@@ -1,0 +1,212 @@
+/**
+ * Plan 2.2's first slice on one officer daemon: `create-election` writes one election proposal that
+ * a replica of the network validates, refuses in upstream's order, and `elections` reads it back as
+ * current. The answers themselves are compared with upstream's by the differential runner
+ * (`test/diff/`).
+ */
+
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { bytesToHex } from '@cosys/crypto';
+import { PenLog } from '@cosys/meta';
+import { expect, test } from 'vitest';
+
+import { MemoryHub } from '../../src/boxes/courier';
+import {
+  ELECTION_PROPOSAL,
+  REGISTRATION_FIELD,
+  USER_KEY,
+  authorityRegistry,
+  key,
+} from '../../src/concepts';
+import type { Answer, Reply } from '../../src/ctl/protocol';
+import { runDaemon, type Daemon } from '../../src/daemon/main';
+import { handle } from '../../src/daemon/peer';
+import {
+  DEFAULT_QUESTIONS,
+  cliTimeline,
+  proposalRefusal,
+  type ElectionProposalBody,
+} from '../../src/election/setup';
+import { Directory } from '../../src/signing';
+import { validate } from '../../src/validation';
+
+async function officer(dir: string): Promise<Daemon> {
+  const hub = new MemoryHub();
+  const d = await runDaemon(
+    {
+      role: 'officer',
+      label: 'officer',
+      party: 'cosys-officer',
+      peerDir: dir,
+      relayEnv: join(dir, 'relay.env'),
+      posture: 'production',
+      acceptTokenAttestations: false,
+      relayReadyMs: 5000,
+    },
+    {
+      out: () => {},
+      exit: () => {},
+      courier: (party, on) => hub.join(party, on),
+      relays: ['/ip4/127.0.0.1/tcp/1/p2p/relaytest'],
+    },
+  );
+  if (!d) throw new Error('the officer did not boot');
+  return d;
+}
+
+const call = (d: Daemon, verb: string, args: Answer = {}): Promise<Reply> =>
+  handle(d.peer, d.registry, 'officer', verb, args);
+const result = async (d: Daemon, verb: string, args: Answer = {}): Promise<Answer> => {
+  const reply = await call(d, verb, args);
+  if (!reply.body.ok) throw new Error(`${verb}: ${JSON.stringify(reply.body.error)}`);
+  return reply.body.result;
+};
+const code = async (d: Daemon, verb: string, args: Answer): Promise<unknown> => {
+  const reply = await call(d, verb, args);
+  return reply.body.ok ? 'answered' : (reply.body.error as { code?: unknown }).code;
+};
+
+async function founded(): Promise<{ d: Daemon; token: string; net: string; done: () => void }> {
+  const root = mkdtempSync(join(tmpdir(), 'vt-elections-'));
+  const token = join(root, 'a.token');
+  writeFileSync(token, `${bytesToHex(new Uint8Array(32).fill(7))}\n`, { mode: 0o600 });
+  chmodSync(token, 0o600);
+  const d = await officer(join(root, 'run', 'cosys-officer', 'officer'));
+  const net = String(
+    (await result(d, 'found', { name: 'River Town', tokenFile: token })).networkHash,
+  );
+  return { d, token, net, done: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+test('create-election writes one proposal a replica validates, and elections reads it as current', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const before = Date.now();
+    const created = await result(d, 'create-election', {
+      network: net,
+      tokenFile: token,
+      title: 'Board 2027',
+      keyholders: 'kh-a,kh-b,kh-c',
+      threshold: '2',
+      leadMs: '90000',
+      windowMs: '60000',
+    });
+    expect(created).toMatchObject({
+      defaultQuestions: 'written',
+      title: 'Board 2027',
+      threshold: 2,
+      seats: 3,
+      leadMs: 90000,
+      windowMs: 60000,
+      belowProvenDefaults: true,
+      electionCount: 1,
+      signatures: 1,
+    });
+    // Voting starts the lead after now rounded up to a second; it closes six minutes after the window.
+    const starts = Date.parse(String(created.votingStartsAt));
+    expect(starts % 1000).toBe(0);
+    expect(starts - before).toBeGreaterThanOrEqual(90_000);
+    expect(Date.parse(String(created.closedAt)) - starts).toBe(60_000 + 6 * 60_000);
+
+    const records = PenLog.of(await d.peer.storage.log()).records();
+    const proposals = records.filter((r) => r.concept === key(ELECTION_PROPOSAL));
+    expect(proposals).toHaveLength(1);
+    // Upstream's eight default registration questions, each of the proposal.
+    const questions = records.filter((r) => r.concept === key(REGISTRATION_FIELD));
+    expect(questions.map((q) => (q.body as { fieldName: string }).fieldName).sort()).toEqual(
+      DEFAULT_QUESTIONS.map((q) => q.fieldName).sort(),
+    );
+    expect(questions.every((q) => q.refs[0]?.target === proposals[0]?.id)).toBe(true);
+    // A replica that holds the founding takes the proposal, knowing the officer only from its key.
+    const k = records.find((r) => r.concept === key(USER_KEY));
+    const dir = new Directory();
+    dir.add(k?.author ?? '', String((k?.body as { key?: unknown }).key), 'person');
+    const founding = PenLog.of(records.filter((r) => r.concept !== key(ELECTION_PROPOSAL)));
+    expect(
+      validate(proposals[0]!, founding, { concepts: authorityRegistry(), directory: dir }),
+    ).toBe('valid');
+
+    const read = await result(d, 'elections', { network: net });
+    expect(read).toMatchObject({
+      current: [
+        { id: created.electionId, title: 'Board 2027', date: Date.parse(String(created.closedAt)) },
+      ],
+      proposed: [],
+      history: [],
+    });
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
+
+test("create-election refuses in upstream's order, and a refusal writes nothing", async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const before = (await d.peer.storage.log()).length;
+    const ok = { network: net, tokenFile: token };
+    expect(await code(d, 'create-election', { ...ok, x: '1' })).toBe('bad-arg');
+    expect(await code(d, 'create-election', { tokenFile: token })).toBe('network-required');
+    expect(await code(d, 'create-election', { ...ok, title: 'é' })).toBe('title-invalid');
+    expect(await code(d, 'create-election', { ...ok, threshold: 'two' })).toBe('threshold-invalid');
+    expect(await code(d, 'create-election', { ...ok, type: 'secret' })).toBe('type-invalid');
+    expect(await code(d, 'create-election', { ...ok, leadMs: '1000' })).toBe('lead-too-short');
+    expect(await code(d, 'create-election', { ...ok, windowMs: 'x' })).toBe('window-invalid');
+    expect(await code(d, 'create-election', { network: net })).toBe('token-absent');
+    expect(await code(d, 'create-election', { ...ok, approvalToken: 'a' })).toBe('token-ambiguous');
+    expect(await code(d, 'create-election', { network: net, tokenFile: 'a.token' })).toBe(
+      'token-file-not-absolute',
+    );
+    expect(await code(d, 'create-election', { ...ok, network: 'f'.repeat(32) })).toBe(
+      'network-unknown',
+    );
+    expect(await code(d, 'create-election', { ...ok, keyholders: 'kh-a,KH-A ' })).toBe(
+      'duplicate-keyholder-name',
+    );
+    expect(await code(d, 'create-election', { ...ok, keyholders: 'kh-a' })).toBe(
+      'too-few-keyholders',
+    );
+    expect(await code(d, 'create-election', { ...ok, threshold: '1' })).toBe('threshold-too-low');
+    expect(await code(d, 'create-election', { ...ok, threshold: '3' })).toBe(
+      'threshold-above-count',
+    );
+    expect(await code(d, 'create-election', { ...ok, keyholders: ' , ' })).toBe('no-keyholders');
+    expect((await d.peer.storage.log()).length).toBe(before);
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
+
+test("the CLI timeline is upstream's, and a replica refuses a proposal whose events run out of order", () => {
+  const { timeline, votingStarts, date } = cliTimeline(1_234, 90_000, 60_000);
+  expect(timeline.registrationEnds).toBe(2_000 + 90_000 - 60_000);
+  expect(timeline.ballotsFinal).toBe(timeline.registrationEnds);
+  expect(votingStarts).toBe(92_000);
+  expect(timeline.accruingVotes).toBe(152_000);
+  expect(date).toBe(152_000 + 6 * 60_000);
+  const body: ElectionProposalBody = {
+    authority: 'a',
+    election: 'election-1234',
+    title: 'Board',
+    type: 'o',
+    date,
+    revisionDeadline: votingStarts,
+    ballotDeadline: votingStarts,
+    keyholders: ['kh-a', 'kh-b'],
+    threshold: 2,
+    tags: [],
+    instructions: '',
+    timeline,
+  };
+  expect(proposalRefusal(body)).toBeNull();
+  expect(
+    proposalRefusal({ ...body, timeline: { ...timeline, hashingVotes: timeline.closed + 1 } }),
+  ).toBe('its events run in order');
+  expect(proposalRefusal({ ...body, ballotDeadline: date + 1 })).toBe(
+    'its ballot deadline is on or before its date',
+  );
+});

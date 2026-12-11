@@ -90,3 +90,34 @@ with upstream's arguments, refusals and answers. The rules:
    gives it the founder's key from an invitation, in a later slice of plan 2.1.
 6. **The recent order is upstream's,** a fold of local events (ADR-0001's amendment below): a
    founding adds and opens its network, a read opens it, and a boot reopens each in turn.
+
+## Amendment, 2026-12-11: creating an election on an officer's daemon (plan 2.2, first slice)
+
+The officer daemon serves `create-election` and `elections` with upstream's arguments, refusal
+codes, order of checks and answer fields (`vote-cli` at a8b3835). The rules:
+
+1. **One proposal record per election.** Upstream writes an election's fixed details and its first
+   revision as rows signed under the authority's `mel` scope, and its ballots later. vt writes both
+   parts as one `ELECTION_PROPOSAL` (`src/election/setup.ts`) of the authority record it names. The
+   proposer's signature counts; the proposal is current once the `mel` threshold of the
+   administration's `mel` officers has signed, which at a founded network's threshold of 1 is at
+   once. Co-signatures come with `task-sign`.
+2. **The election core's record comes later.** `ELECTION` (`election.ts`) also names the ballots,
+   the officers' seal quorum and the TSAs, so it is written from a current proposal once its
+   ballots are final, in a later slice. Nothing in the proposal is changed then: a revision is a new
+   record that names the one it revises.
+3. **The CLI timeline is upstream's rule,** computed by vt: every instant derives from now rounded up
+   to a whole second, with the lead, the window and one-minute steps. A replica checks the events'
+   order and that the date and the two deadlines agree with it.
+4. **A replica validates a proposal** with upstream's keyholder policy and election rules; a
+   proposal whose author is not held as one of the authority's `mel` officers waits, since the
+   officer's record may arrive after it.
+5. **The default registration questions are written with it,** as upstream's `create-election`
+   writes them: one `REGISTRATION_FIELD` per question, each of the proposal, all signed under one
+   approval, which is what `signatures` counts. All are validated before any is written.
+6. **Open against upstream:** an approval token given by value (only `tokenFile` opens the vault),
+   and co-signatures at a `mel` threshold above 1.
+
+Rejected: writing upstream's rows one for one as separate records. The election's details and its
+first revision are signed together and never apart, so two records would only add a state in which
+one is held without the other.

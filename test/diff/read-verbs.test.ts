@@ -22,7 +22,8 @@ import { Ids, lines, normaliseLine, type Outcome } from './normalise';
 import { makeScript, type Step } from './script';
 import { cosys, readTranscript, runScript, upstream, type Raw } from './sides';
 
-export const SEEDS = [1, 2, 3, 4, 5, 6];
+/** Seed 19 is the first whose officer founds a network and then creates an election in it. */
+export const SEEDS = [1, 2, 3, 4, 5, 6, 19];
 const LIVE = process.env.VT_DIFF_LIVE === '1';
 const RECORD = process.env.VT_DIFF_RECORD === '1';
 const PATH = fileURLToPath(new URL('../upstream/read-verbs.json', import.meta.url));

@@ -100,10 +100,13 @@ const verbs = verbPool([...new Set(ROLES.flatMap((r) => builtVerbs(r)))]).filter
   (v) => v !== 'stop',
 );
 const calls = (r: () => number): string[] => {
-  const peer = gen.pick(ROLES)(r);
-  const role = r() < 0.8 ? peer : gen.pick(ROLES)(r);
+  let peer = gen.pick(ROLES)(r);
+  let role = r() < 0.8 ? peer : gen.pick(ROLES)(r);
   const verb = gen.pick(verbs)(r);
   const own = VERB_FLAGS[verb];
+  // A verb with its own flags goes to the officer three times in four, as in the runner's scripts,
+  // so its answers come up and not only its refusals. Only the officer has such verbs yet.
+  if (own && r() < 0.75) peer = role = 'officer';
   const flags = own && r() < 0.6 ? gen.pick(own)(r) : gen.pick(FLAGS)(r);
   return [role, verb, '--peer', dirOf(peer), ...flags];
 };
@@ -116,6 +119,17 @@ const made = (argv: readonly string[]): string[] =>
       : f === NET
         ? (daemons.get('officer')?.peer.recentNetworks[0] ?? NO_NET)
         : f,
+  );
+
+/**
+ * Each call runs twice, so a write's second run sees the first one's record: a count of what is
+ * written (`create-election`'s `electionCount`) is one more the second time, by the law's own
+ * construction and not by the door. It is left out of the comparison; the differential runner
+ * compares it with upstream's.
+ */
+const written = (outcome: unknown): unknown =>
+  JSON.parse(JSON.stringify(outcome), (k: string, v: unknown) =>
+    k === 'electionCount' ? undefined : v,
   );
 
 describe('doors', () => {
@@ -131,7 +145,7 @@ describe('doors', () => {
           const argv = made(drawn);
           const cli = await through(argv);
           if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(argv[1] as string);
-          return jsonEquals(cli, await through(argv, inProcess));
+          return jsonEquals(written(cli), written(await through(argv, inProcess)));
         },
         { seed: 1, runs: 300 },
       );

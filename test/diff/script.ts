@@ -103,6 +103,34 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--json'],
     ['--network', 'abc'],
   ],
+  'create-election': [
+    ['--network', NET, '--token-file', TOKEN, '--lead-ms', '90000', '--window-ms', '60000'],
+    [
+      '--network',
+      NET,
+      '--token-file',
+      TOKEN,
+      '--title',
+      'Board 2027',
+      '--keyholders',
+      'kh-a,kh-b,kh-c',
+      '--threshold',
+      '3',
+      '--type',
+      'adhoc',
+      '--tags',
+      'board,annual',
+    ],
+    ['--network', NET, '--token-file', TOKEN, '--threshold', '1'],
+    ['--network', NET, '--token-file', TOKEN, '--keyholders', 'kh-a,KH-A'],
+    ['--network', NET, '--token-file', TOKEN, '--lead-ms', '1000'],
+    ['--network', NET, '--title', 'No token'],
+  ],
+  elections: [
+    ['--network', NET],
+    ['--network', NET, '--json'],
+    ['--network', NET, '--x', '1'],
+  ],
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */

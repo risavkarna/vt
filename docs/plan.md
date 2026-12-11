@@ -120,6 +120,11 @@ signature tasks, elections and election.
       `bisimilar`. ADR-0007's amendment records the rules. The laws of this task come with `join`,
       invitations and administration changes.)*
 - [ ] **2.2 Elections.** Create, revise and confirm, with the revision cut-off as a witness seal. *E4.*
+      *(2026-12-11, first slice: the officer daemon serves `create-election` and `elections`. An
+      election is one `ELECTION_PROPOSAL` of its authority with upstream's default registration
+      questions, current at the `mel` threshold, checked on arrival with upstream's keyholder policy and timeline rules; ADR-0007's amendment of that day
+      records the rules and what stays open. Revise, ballots and confirmation, and the core's
+      `ELECTION` record, come next.)*
 
 ## Track 3: registration (verbs track 3)
 

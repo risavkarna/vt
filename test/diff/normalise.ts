@@ -4,6 +4,8 @@
  * - Random ids (peer ids, network, authority and user ids and their 8-character prefixes, network
  *   hashes, owner-set hashes) become `#1`, `#2`, ... in the order each side first shows them, so
  *   the same script must show them in the same order.
+ * - An election's id and the instants it derives from the clock (`votingStartsAt`, `closedAt`,
+ *   `date`) keep only their kind.
  * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`) and host measures
  *   (`rssMb`, `heapUsedMb`) keep only their kind.
  * - `verbs` lists keep the built verbs only: a `todo` verb is compared once it is built.
@@ -44,7 +46,10 @@ const IDS = new Set([
   'id8',
   'id',
   'hash',
+  'electionId',
 ]);
+/** Instants an election derives from the clock: compared as their kind. */
+const INSTANTS = new Set(['votingStartsAt', 'closedAt', 'date']);
 
 export function normaliseValue(
   v: unknown,
@@ -59,6 +64,8 @@ export function normaliseValue(
     if (TIMES.has(k) && typeof x === 'number') out[k] = '<time>';
     else if (MEASURES.has(k) && typeof x === 'number') out[k] = '<measure>';
     else if (IDS.has(k) && typeof x === 'string') out[k] = ids.name(x);
+    else if (INSTANTS.has(k) && (typeof x === 'string' || typeof x === 'number'))
+      out[k] = '<instant>';
     else if (k === 'ownerSetTag' && typeof x === 'string' && x !== EMPTY_OWNER_SET) {
       const [hash, count] = x.split(':');
       out[k] = `${ids.name(hash ?? '')}:${count ?? ''}`;

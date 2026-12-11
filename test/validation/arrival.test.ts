@@ -32,6 +32,7 @@ import { anchor, signResult } from '../../src/election/count';
 import { createElection, type ElectionBody } from '../../src/election/election';
 import { SHARE_INFO, type CommitmentBody, type ShareBody } from '../../src/election/keys';
 import { decide, requestRegistration, signRoll } from '../../src/election/registration';
+import { cliTimeline, defaultQuestions, proposeElection } from '../../src/election/setup';
 import { stamp } from '../../src/election/witness';
 import { found } from '../../src/governance/found';
 import { idOf, record, sha256 } from '../../src/records';
@@ -93,6 +94,29 @@ async function election(): Promise<Signed[]> {
     at: 1,
   });
   for (const r of founding.records) await publish('o1', r);
+  const authority = founding.records.find((r) => r.concept === key(AUTHORITY)) as Rec;
+  const { timeline, votingStarts, date } = cliTimeline(1000, 90_000, 60_000);
+  const electionProposal = proposeElection(
+    'o1',
+    authority.id,
+    {
+      authority: (authority.body as { id: string }).id,
+      election: 'election-1000',
+      title: 'Arrivals 2027',
+      type: 'o',
+      date,
+      revisionDeadline: votingStarts,
+      ballotDeadline: votingStarts,
+      keyholders: ['kh-a', 'kh-b'],
+      threshold: 2,
+      tags: [],
+      instructions: '# Arrivals 2027',
+      timeline,
+    },
+    2,
+  );
+  await publish('o1', electionProposal);
+  for (const q of defaultQuestions('o1', electionProposal, 2)) await publish('o1', q);
   const e = createElection('o1', 1, E);
   const id = e.id;
   await publish('o1', e);

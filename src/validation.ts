@@ -31,10 +31,12 @@ import {
   DKG_SHARE,
   ELECTION,
   ELECTION_KEY,
+  ELECTION_PROPOSAL,
   KEY_RELEASE,
   NETWORK,
   OFFICER,
   REGISTRATION_DECISION,
+  REGISTRATION_FIELD,
   REGISTRATION_REQUEST,
   RESULT_SEAL,
   ROLL_FINAL,
@@ -47,6 +49,17 @@ import {
 import { STATEMENT_MAX, type CosignBody, type ProposalBody } from './election/certify';
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
 import { electionIn, electionRefusal, type ElectionBody } from './election/election';
+import {
+  FIELD_NAME,
+  REQUIREMENTS,
+  TIERS,
+  fieldEntity,
+  managersOf,
+  proposalEntity,
+  proposalRefusal,
+  type ElectionProposalBody,
+  type FieldBody,
+} from './election/setup';
 import {
   DKG_MAX_ATTEMPTS,
   type CommitmentBody,
@@ -124,6 +137,21 @@ const keyholder = (e: ElectionBody, r: Rec): Verdict =>
 /** A body with exactly these fields, checked before anything reads it. */
 const shaped = (r: Rec, names: readonly string[], then: () => Verdict): Verdict =>
   fields(r.body, names) ? then() : refused(`its body has exactly: ${names.join(', ')}`);
+
+const PROPOSAL_FIELDS = [
+  'authority',
+  'election',
+  'title',
+  'type',
+  'date',
+  'revisionDeadline',
+  'ballotDeadline',
+  'keyholders',
+  'threshold',
+  'tags',
+  'instructions',
+  'timeline',
+];
 
 const ELECTION_FIELDS = [
   'title',
@@ -582,6 +610,66 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           () => ok(r.entity === `${id}/anchor`, "an anchor's entity is <election>/anchor"),
           () => ok(only(r, 'subject', id), 'it names its election'),
         ),
+      );
+    }),
+
+  // A registration question of a proposed election (plan 2.2; upstream's default questions), by
+  // one of the officers who may write its proposal.
+  [key(REGISTRATION_FIELD)]: (r, held) =>
+    shaped(r, ['election', 'fieldName', 'tier', 'requirement'], () => {
+      const b = r.body as FieldBody;
+      return all(
+        () => ok(typeof b.fieldName === 'string' && FIELD_NAME.test(b.fieldName), 'its name'),
+        () => ok(TIERS.includes(b.tier), 'its tier is public, selective or private'),
+        () => ok(REQUIREMENTS.includes(b.requirement), 'it is required or optional'),
+        () => ok(r.refs.length === 1, 'it names only its election'),
+        () =>
+          named(r, 'of', held, (p) => {
+            if (p.concept !== key(ELECTION_PROPOSAL))
+              return refused('it is of an election proposal');
+            const e = p.body as ElectionProposalBody;
+            return all(
+              () => ok(b.election === e.election, "it names its proposal's election"),
+              () => ok(r.entity === fieldEntity(p.entity, b.fieldName), "a question's entity"),
+              () => {
+                const m = managersOf(held, e.authority, r.stamp);
+                return m && m.officers.includes(r.author)
+                  ? 'valid'
+                  : {
+                      pending: `${r.author} is not held as a manager of ${e.authority}'s elections`,
+                    };
+              },
+            );
+          }),
+      );
+    }),
+
+  // An election proposal (plan 2.2): by an officer of its authority who holds `mel`, of the
+  // authority it names, with upstream's election rules. Co-signatures come with `task-sign`.
+  [key(ELECTION_PROPOSAL)]: (r, held) =>
+    shaped(r, PROPOSAL_FIELDS, () => {
+      const b = r.body as ElectionProposalBody;
+      let bad: string | null;
+      try {
+        bad = proposalRefusal(b);
+      } catch {
+        bad = 'its body is not an election proposal';
+      }
+      return all(
+        () => ok(bad === null, bad ?? ''),
+        () => ok(text(b.authority), 'it names its authority'),
+        () => ok(r.entity === proposalEntity(b.authority, b.election), "a proposal's entity"),
+        () => ok(r.refs.length === 1, 'it names only its authority'),
+        () =>
+          namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => {
+            const m = managersOf(held, b.authority, r.stamp);
+            // An officer's record may arrive after the proposal it signs, so its absence waits.
+            if (!m || !m.officers.includes(r.author))
+              return {
+                pending: `${r.author} is not held as a manager of ${b.authority}'s elections`,
+              };
+            return 'valid';
+          }),
       );
     }),
   // Whether a proposal's root is the sealed result's is read where it is counted (`certify.ts`):
