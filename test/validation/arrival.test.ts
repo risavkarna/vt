@@ -35,6 +35,7 @@ import { createElection, type ElectionBody } from '../../src/election/election';
 import { SHARE_INFO, type CommitmentBody, type ShareBody } from '../../src/election/keys';
 import { decide, requestRegistration, signRoll } from '../../src/election/registration';
 import { submitBallot } from '../../src/election/ballots';
+import { publishEncryptionKey, reviseIntakePolicy } from '../../src/election/intake';
 import { addDisclosure, retract, setAttestation } from '../../src/election/policy';
 import { cliTimeline, defaultQuestions, proposeElection } from '../../src/election/setup';
 import { stamp } from '../../src/election/witness';
@@ -140,6 +141,24 @@ async function election(): Promise<Signed[]> {
   });
   for (const r of founding.records) await publish('o1', r);
   const authority = founding.records.find((r) => r.concept === key(AUTHORITY)) as Rec;
+  // Its intake: a bridge URL in two revisions, and the officer's encryption key.
+  const authorityId = (authority.body as { id: string }).id;
+  let intakeLog = PenLog.of(founding.records);
+  for (const url of ['https://bridge.example/api', 'https://b2.example/x']) {
+    const p = reviseIntakePolicy(
+      'o1',
+      intakeLog,
+      authorityId,
+      { restBridgeUrl: url, reassociationMode: 'manual' },
+      2,
+    );
+    await publish('o1', p);
+    intakeLog = intakeLog.append(p);
+  }
+  const userRecord = founding.records.find(
+    (r) => r.concept === key(USER) && (r.body as { id?: unknown }).id === 'o1',
+  ) as Rec;
+  await publish('o1', publishEncryptionKey(intakeLog, 'o1', userRecord, 'ab'.repeat(32), 2));
   const { timeline, votingStarts, date } = cliTimeline(1000, 90_000, 60_000);
   const electionProposal = proposeElection(
     'o1',

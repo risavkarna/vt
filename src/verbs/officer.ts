@@ -114,7 +114,7 @@ export function directoryOf(log: PenLog, officer?: { id: string; key: string }):
 }
 
 /** The latest record of a network, by its hash. */
-function networkByHash(log: PenLog, hash: string): Rec | undefined {
+export function networkByHash(log: PenLog, hash: string): Rec | undefined {
   return log
     .records()
     .filter((r) => r.concept === key(NETWORK) && h16(String(bodyOf(r).id)) === hash)
@@ -122,7 +122,7 @@ function networkByHash(log: PenLog, hash: string): Rec | undefined {
 }
 
 /** The records of one network: its own, its primary authority's, its users' and its elections'. */
-function networkLog(log: PenLog, net: Rec): PenLog {
+export function networkLog(log: PenLog, net: Rec): PenLog {
   const n = bodyOf(net);
   const authority = n.authority;
   const sessions = new Set(

@@ -12,7 +12,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { gen, jsonEquals } from '@cosys/meta';
+import { gen, jsonEquals, PenLog } from '@cosys/meta';
 import { afterAll, beforeAll, describe, expect } from 'vitest';
 
 import { runCli, type Caller } from '../../src/cli/cli';
@@ -24,12 +24,15 @@ import { startRelay } from '../../src/relay/server';
 import { builtVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
+import { networkByHash } from '../../src/verbs/officer';
 import {
+  AUTHORITY,
   ELECTION,
   FIXED,
   FLAGS,
   ME8,
   NET,
+  NO_AUTHORITY,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
@@ -167,6 +170,16 @@ async function latestElection(twin: Twin): Promise<string> {
   return last ? String((last.body as { election: unknown }).election) : NO_ELECTION;
 }
 
+/** The primary authority of the network an officer twin opened last, as `authority-id` names it. */
+async function lastAuthority(twin: Twin): Promise<string> {
+  const d = daemonOf('officer', twin);
+  const hash = d?.peer.recentNetworks[0];
+  if (!d || hash === undefined) return NO_AUTHORITY;
+  const net = networkByHash(PenLog.of(await d.peer.storage.log()), hash);
+  const authority = (net?.body as { authority?: unknown } | undefined)?.authority;
+  return typeof authority === 'string' ? authority.slice(0, 8) : NO_AUTHORITY;
+}
+
 /** A twin's officer's latest ballot, as its store holds it. */
 async function latestBallot(twin: Twin): Promise<string> {
   const d = daemonOf('officer', twin);
@@ -178,12 +191,13 @@ async function latestBallot(twin: Twin): Promise<string> {
 }
 
 /**
- * A call as one twin gets it: its peer's directory, and `$token`, `$net`, `$me8` and `$election` as
- * that twin makes them: the officer's token file, its latest network, its officer's id prefix and
- * its latest election.
+ * A call as one twin gets it: its peer's directory, and `$token`, `$net`, `$me8`, `$election` and
+ * `$authority` as that twin makes them: the officer's token file, its latest network, its officer's
+ * id prefix, its latest election and that network's authority.
  */
 const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<string[]> => {
   const election = await latestElection(twin);
+  const authority = await lastAuthority(twin);
   const ballot = await latestBallot(twin);
   return [
     role,
@@ -199,11 +213,13 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
             ? me8(twin)
             : f === ELECTION
               ? election
-              : f === BALLOT
-                ? ballot
-                : f === REVISION
-                  ? revisionFile
-                  : f,
+              : f === AUTHORITY
+                ? authority
+                : f === BALLOT
+                  ? ballot
+                  : f === REVISION
+                    ? revisionFile
+                    : f,
     ),
   ];
 };

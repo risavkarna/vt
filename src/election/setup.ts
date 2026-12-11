@@ -278,7 +278,7 @@ export function managersOf(
   log: PenLog,
   authority: string,
   at: number,
-  scope: 'mel' | 'ceb' = 'mel',
+  scope: 'mel' | 'ceb' | 'vrg' = 'mel',
 ): { readonly threshold: number; readonly officers: readonly string[] } | null {
   const admins = log
     .records()

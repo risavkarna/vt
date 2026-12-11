@@ -72,6 +72,10 @@ export const REVISION = '$revision-file';
 export const REVISION_FILE = `${JSON.stringify({ tags: ['revised'], instructions: '# revised' })}\n`;
 /** The election id a call names before its peer has created one. */
 export const NO_ELECTION = 'election-0';
+/** A flag value each side makes: the 8-character id `authority-id` answered last. */
+export const AUTHORITY = '$authority';
+/** The authority a call names before its peer has read one: well formed, and no authority's. */
+export const NO_AUTHORITY = '0'.repeat(8);
 /** The network hash a call names before its peer has founded one. */
 export const NO_NET = '0'.repeat(32);
 /** A flag value each side makes: the 8-character id prefix its peer's officer answered last. */
@@ -81,6 +85,8 @@ export const NO_ME8 = '0'.repeat(8);
 /** An officer's election, and a policy write on it with its token and confirmation. */
 const IN_ELECTION = ['--network', NET, '--election', ELECTION];
 const WRITE = [...IN_ELECTION, '--token-file', TOKEN, '--confirm'];
+/** An officer's network and its primary authority, as the intake verbs name them. */
+const AT_AUTHORITY = ['--network', NET, '--authority', AUTHORITY];
 
 /** Each verb's own well-formed flags, drawn three times in five. */
 export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>> = {
@@ -242,6 +248,36 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     [...WRITE, '--required', 'yes'],
   ],
   'remove-attestation-policy': [[...WRITE], [...WRITE, '--confirm', 'yes']],
+  'bridge-config': [
+    [...AT_AUTHORITY],
+    [...AT_AUTHORITY, '--json'],
+    ['--network', NET],
+    ['--network', NET, '--authority', 'abcdef12'],
+  ],
+  'set-bridge-url': [
+    [...AT_AUTHORITY, '--url', 'https://bridge.example/api', '--token-file', TOKEN],
+    [...AT_AUTHORITY, '--url', ' https://b2.example/x ', '--token-file', TOKEN],
+    [...AT_AUTHORITY, '--url', 'http://x.example', '--token-file', TOKEN],
+    [
+      ...AT_AUTHORITY,
+      '--url',
+      'https://b3.example',
+      '--expected-revision',
+      '7',
+      '--token-file',
+      TOKEN,
+    ],
+  ],
+  'enable-intake': [
+    [...AT_AUTHORITY, '--token-file', TOKEN],
+    [...AT_AUTHORITY],
+    ['--network', NET, '--token-file', TOKEN],
+  ],
+  'renew-intake-key': [
+    [...AT_AUTHORITY, '--token-file', TOKEN],
+    ['--network', NET, '--token-file', TOKEN],
+    [...AT_AUTHORITY],
+  ],
   'keyholder-policy': [
     ['--network', NET, '--election', ELECTION],
     [
@@ -322,6 +358,8 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       o('network', '--network', NET),
       o('authority-id', '--network-hash', NET),
       o('elections', '--network', NET),
+      o('ballot-submit', ...IN_ELECTION, '--token-file', TOKEN),
+      o('election', ...IN_ELECTION),
       o('registration-policy', ...IN_ELECTION),
       o(
         'set-registration-field',
@@ -370,6 +408,68 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       o('registration-policy', ...IN_ELECTION),
       o('use-default-registration-fields', ...WRITE),
       o('registration-policy', ...IN_ELECTION),
+      { kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] },
+    ];
+  })(),
+  intake: ((): Step[] => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const T = ['--token-file', TOKEN];
+    return [
+      { kind: 'start', label: 'officer' },
+      o('bridge-config', ...AT_AUTHORITY),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', 'https://bridge.example/api', ...T),
+      o('enable-intake', ...AT_AUTHORITY, ...T),
+      o('renew-intake-key', ...T),
+      o('found', '--name', 'River Town', ...T),
+      o('renew-intake-key', ...T),
+      o('renew-intake-key', '--network', NET, ...T),
+      o('bridge-config', ...AT_AUTHORITY),
+      o('authority-id', '--network-hash', NET),
+      o('bridge-config', ...AT_AUTHORITY),
+      o('bridge-config', '--network', NET, '--authority', 'abcdef12'),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', 'https://bridge.example/api'),
+      o(
+        'set-bridge-url',
+        ...AT_AUTHORITY,
+        '--url',
+        'https://bridge.example/api',
+        ...T,
+        '--expected-revision',
+        '5',
+      ),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', 'https://bridge.example/api', ...T),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', 'https://bridge.example/api', ...T),
+      o(
+        'set-bridge-url',
+        ...AT_AUTHORITY,
+        '--url',
+        '  https://b2.example/x  ',
+        ...T,
+        '--expected-revision',
+        '1',
+      ),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', 'https://10.0.0.1/x', ...T),
+      o(
+        'set-bridge-url',
+        ...AT_AUTHORITY,
+        '--url',
+        'https://b3.example',
+        '--token-file',
+        '/nonexistent',
+      ),
+      o('bridge-config', ...AT_AUTHORITY, '--json'),
+      o('renew-intake-key', ...AT_AUTHORITY, ...T),
+      o('enable-intake', ...AT_AUTHORITY, '--token-file', '/nonexistent'),
+      o('enable-intake', ...AT_AUTHORITY, ...T),
+      o('enable-intake', ...AT_AUTHORITY, ...T),
+      o('renew-intake-key', ...AT_AUTHORITY, ...T),
+      o('renew-intake-key', ...AT_AUTHORITY, '--token-file', '/nonexistent'),
       { kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] },
     ];
   })(),

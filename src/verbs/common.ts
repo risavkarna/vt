@@ -16,6 +16,7 @@ import type { Peer, Registry } from '../daemon/peer';
 import { ADMIN_CHANGE_VERBS } from './admin-change';
 import { CERTIFY_VERBS } from './certify';
 import { ELECTION_VERBS } from './elections';
+import { INTAKE_VERBS } from './intake';
 import { REVISION_VERBS } from './revisions';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
@@ -73,6 +74,7 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...ADMIN_CHANGE_VERBS,
     ...ELECTION_VERBS,
     ...REGISTRATION_POLICY_VERBS,
+    ...INTAKE_VERBS,
     ...CERTIFY_VERBS,
     ...REVISION_VERBS,
   },
