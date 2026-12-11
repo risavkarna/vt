@@ -190,13 +190,14 @@ class Made {
       me8?: unknown;
       electionId?: unknown;
       authorityId8?: unknown;
+      id?: unknown;
     };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
     } catch {
       return; // not an answer
     }
-    if (step.verb === 'found' && typeof answer.networkHash === 'string')
+    if ((step.verb === 'found' || step.verb === 'join') && typeof answer.networkHash === 'string')
       this.nets.set(step.label, answer.networkHash);
     if (step.verb === 'admin' && typeof answer.me8 === 'string')
       this.me8s.set(step.label, answer.me8);
@@ -204,6 +205,9 @@ class Made {
       this.elections.set(step.label, answer.electionId);
     if (step.verb === 'authority-id' && typeof answer.authorityId8 === 'string')
       this.authorities.set(step.label, answer.authorityId8);
+    // A voter learns an election's id from its card.
+    if (step.role === 'voter' && step.verb === 'election' && typeof answer.id === 'string')
+      this.elections.set(step.label, answer.id);
   }
 }
 
