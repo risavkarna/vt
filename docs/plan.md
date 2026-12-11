@@ -28,6 +28,12 @@ so the meeting plans from results. The order after that follows the election's o
       *(2026-12-10: four seeded scripts pass live against upstream and replay from
       `test/upstream/read-verbs.json` in every test run; the doors law passes 300 runs on seed 1.
       `readback` and `stop` are `bisimilar` for all three roles; C3 is off the not-yet list.)*
+      *(2026-12-11, from PR #718: a script runner, `src/script/`, runs a script of verb calls by
+      named parties at given times over an in-process world (`src/world.ts`), with settling and pool
+      forming as silent internal steps; `npm run script -w vt -- <script.json>` prints one JSON answer
+      per step, and `scenarios/full-election.json` runs a whole election as a test. It is not the
+      differential runner: its verbs run on the election core, which vt's daemons do not serve yet.
+      #718's first pass against upstream (`src/diff/`) gave way to this task's runner.)*
 - [x] **0.4 The ratchet test.** Fails if a law marked kept has no passing test, if the "not yet" list
       grows, or if a verb marked `bisimilar` stops passing. *(2026-12-10: `test/ratchet.test.ts`,
       against the list in `docs/spec/laws.md` and the statuses in `docs/spec/verbs.md`.)*
@@ -47,6 +53,10 @@ so the meeting plans from results. The order after that follows the election's o
 
 - [ ] **1.1 Concepts.** Read upstream's schema (tda `upstream/gotchoices/votetorrent/`) and declare vt's concepts with metatype and archetype in a `Registry`; closed
       admits at every door. *H3.*
+      *(2026-12-10, first slice: `src/schema/upstream-tables.ts` names all 80 upstream tables with what
+      each declares about updates and deletes, and a test fails if upstream's schema gains one;
+      `src/concepts.ts` declares the election, registration, seal, vote and anchor concepts, and the
+      shared registry refuses drafts and final votes. Mapping the other upstream tables is open.)*
 - [ ] **1.2 Pen-only store.** `PenLog` over a store that offers no overwrite or delete; `penGuard` on
       any SQL. *A4, T1.*
 - [ ] **1.3 Validate on arrival.** Signature, device chain and validator on every record from any
@@ -75,6 +85,9 @@ signature tasks, elections and election.
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*
+      *(2026-12-10, PR #718: `finalRoll` in `src/election/registration.ts` is the first roll a quorum
+      signs identically; E2 is kept by a seeded test. Open until the registration engine serves it
+      through the daemons.)*
 
 ## Track 4: keys (verbs track 4)
 
@@ -88,21 +101,40 @@ signature tasks, elections and election.
 *Engines:* the voter's side of elections, association and results.
 
 - [ ] **5.1 Private drafts with strike-outs.** *T2, T9.*
+      *(2026-12-10, PR #718: `VoterDevice` in `src/election/vote.ts` holds a voter's drafts, each
+      striking the last, and syncs them only between that voter's devices; T4 is kept by a seeded
+      test. Open until the voter's engine serves it through the daemons.)*
 - [ ] **5.2 The witnessed close.** *T3, T5, T6.*
+      *(2026-12-10, PR #718: the device fixes its cut once enough declared TSAs stamp the close;
+      T3, T5 and T6 have example tests, not yet seeded ones.)*
 - [ ] **5.3 The final vote and the common casting period; pools form only then.** *T8, E3, B5, H6.*
+      *(2026-12-10, PR #718: `formBlocks` in `src/election/count.ts` forms pools of 3 to 16 from all
+      final votes at once, inside the casting period only; F3 is kept by a seeded test.)*
 - [ ] **5.4 The anchor.** *T8.*
+      *(2026-12-10: `anchor` and `anchorsMatch` record and check the hash; publishing it to a store behind an interface is open.)*
 
 ## Track 6: results (verbs track 6)
 
 *Engines:* key release, results and tally publication.
 
 - [ ] **6.1 Polls closed seal; key release waits for it.** *E4, F6, F8.*
+      *(2026-12-10, PR #718: the polls-closed witness seal is built and the tally waits for it. Key
+      release waits for track 4.)*
 - [ ] **6.2 Tally, result seal, certification, validation records.** *E5, F5, F9, E8.*
+      *(2026-12-10, PR #718: `tally`, a fold in canonical order that is null until polls closed are
+      witnessed, and `result`, sealed at an officer quorum on one tally root, are built; B3 is kept by
+      a seeded test, and E4, E5 and F5 have example tests. Certification is open.)*
 
 ## Track 7: the stacks (ADR-0010)
 
 - [ ] **7.1 CoSys storage box.** SQLite append-only tables behind `penGuard`; DataFusion for views.
       Passes the storage conformance suite. *A4, K3.*
+      *(2026-12-10, SQLite half, PR #718; on main's box interface 2026-12-11: `src/boxes/sqlite.ts`
+      passes the storage suite with the in-process box, K3 included; triggers refuse UPDATE, DELETE,
+      INSERT OR REPLACE and upserts in the database itself; a box reopened from its file holds what
+      it held; the full election scenario answers the same over SQLite boxes as over in-process ones;
+      `npm run script -w vt -- <script> --store <dir>` keeps one file per party. DataFusion views are
+      open.)*
 - [ ] **7.2 CoSys courier box.** iroh direct; CouchDB on k3s for mailboxes (deposit, collect, deleted
       on collection). Passes the courier conformance suite. *K2.*
 - [ ] **7.3 Bridge storage box.** Quereus and Optimystic in a Sereus strand, behind vt's write fence,

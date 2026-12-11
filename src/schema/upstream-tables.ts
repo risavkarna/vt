@@ -1,0 +1,100 @@
+/**
+ * Every table of upstream VoteTorrent's schema (tda `upstream/gotchoices/votetorrent/`, commit a8b3835),
+ * and what vt does with it (plan task 1.1). `pen` is what the upstream table declares: `both` refuses
+ * every update and delete (`check on update (false)` and `check on delete (false)`), `update` or
+ * `delete` only one of them, `guarded` allows updates that pass a check (a status transition), `none`
+ * declares neither (ADR-0001 lists the engines
+ * that still write those in place). A table with no `concept` yet is still to be mapped; the test
+ * fails if upstream's schema gains a table this list does not name.
+ *
+ * @module
+ */
+
+export interface UpstreamTable {
+  readonly pen: 'both' | 'update' | 'delete' | 'guarded' | 'none';
+  /** vt's concept for it, once mapped. */
+  readonly concept?: string;
+}
+
+export const UPSTREAM_TABLES: Readonly<Record<string, UpstreamTable>> = {
+  TidHighWater: { pen: 'none' },
+  Network: { pen: 'delete' },
+  Authority: { pen: 'delete' },
+  Admin: { pen: 'guarded' },
+  AdminCancellation: { pen: 'both' },
+  Officer: { pen: 'both' },
+  AdminSigning: { pen: 'both' },
+  OfficerSignature: { pen: 'both' },
+  AdminSignature: { pen: 'both' },
+  ProposedNetwork: { pen: 'none' },
+  RevisionCancellation: { pen: 'both' },
+  ProposedAuthority: { pen: 'guarded' },
+  ProposedAdmin: { pen: 'guarded' },
+  ProposedOfficer: { pen: 'delete' },
+  ProposedOfficerUser: { pen: 'delete' },
+  InviteSlot: { pen: 'both' },
+  InviteResult: { pen: 'both' },
+  InviteCancellation: { pen: 'both' },
+  User: { pen: 'delete' },
+  UserKey: { pen: 'update' },
+  UserEncryptionKey: { pen: 'both' },
+  UserEvent: { pen: 'both' },
+  Election: { pen: 'both', concept: 'election@1' },
+  ProposedElection: { pen: 'none' },
+  ElectionRevision: { pen: 'delete', concept: 'election_revision@1' },
+  ProposedElectionRevision: { pen: 'none' },
+  Ballot: { pen: 'guarded' },
+  ProposedBallot: { pen: 'guarded' },
+  Question: { pen: 'guarded' },
+  ProposedQuestion: { pen: 'guarded' },
+  Option: { pen: 'guarded' },
+  ProposedOption: { pen: 'guarded' },
+  Keyholder: { pen: 'none' },
+  KeyholderDkgBinding: { pen: 'both' },
+  KeyholderDkgMessage: { pen: 'both' },
+  ElectionKey: { pen: 'both' },
+  KeyholderShareRelease: { pen: 'both' },
+  Task: { pen: 'guarded' },
+  ReleaseKeyTaskExtension: { pen: 'none' },
+  NetworkSignatureTaskExtension: { pen: 'guarded' },
+  AuthoritySignatureTaskExtension: { pen: 'guarded' },
+  AdminSignatureTaskExtension: { pen: 'guarded' },
+  ElectionSignatureTaskExtension: { pen: 'guarded' },
+  ElectionRevisionSignatureTaskExtension: { pen: 'guarded' },
+  BallotSignatureTaskExtension: { pen: 'guarded' },
+  RegistrantSignatureTaskExtension: { pen: 'guarded' },
+  AssociationSignatureTaskExtension: { pen: 'guarded' },
+  OnboardingTaskExtension: { pen: 'none' },
+  Onboarding: { pen: 'both' },
+  RegistrationBridgeKey: { pen: 'delete' },
+  AuthorityIntakePolicy: { pen: 'both' },
+  RegistrationRequest: { pen: 'delete', concept: 'registration_request@1' },
+  RegistrationRequestStaging: { pen: 'both' },
+  RegistrationDecision: { pen: 'both', concept: 'registration_decision@1' },
+  AssociationRequest: { pen: 'delete' },
+  AssociationRequestStaging: { pen: 'both' },
+  AssociationAttestationStaging: { pen: 'both' },
+  AssociationDecision: { pen: 'both' },
+  Registrant: { pen: 'delete', concept: 'registrant@1' },
+  RegistrantPublic: { pen: 'both' },
+  RegistrantPrivate: { pen: 'both' },
+  RegistrantSelective: { pen: 'both' },
+  ElectionRegistrant: { pen: 'update' },
+  AttestationChallenge: { pen: 'update' },
+  Association: { pen: 'update' },
+  AssociationPrivate: { pen: 'both' },
+  AuthorityPeer: { pen: 'update' },
+  PollingDevice: { pen: 'update' },
+  RegistrantAccessEvent: { pen: 'both' },
+  AttestationVerdict: { pen: 'both' },
+  ElectionRegistrationField: { pen: 'guarded' },
+  ElectionDisclosurePolicy: { pen: 'guarded' },
+  ElectionAttestationPolicy: { pen: 'guarded' },
+  ElectionRecordValidityPolicy: { pen: 'guarded' },
+  VoteBlock: { pen: 'both', concept: 'vote_block@1' },
+  VoteBlockVoter: { pen: 'both', concept: 'vote_block_voter@1' },
+  ElectionCertificationProposal: { pen: 'both' },
+  ElectionCertification: { pen: 'both' },
+  ElectionTally: { pen: 'both' },
+  DashboardPairingRevocation: { pen: 'both' },
+};

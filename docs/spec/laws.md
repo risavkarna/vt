@@ -168,14 +168,14 @@ catalogue and this list together (ADR-0000, amendment of 2026-12-10).
 
 ```ratchet
 not yet: A1 A2 A3 A4 A5
-not yet: B1 B2 B3 B4 B5
+not yet: B1 B2 B4 B5
 not yet: C1 C2 C4 C5
 not yet: D1 D2 D3 D4
-not yet: E1 E2 E3 E4 E5 E6 E7 E8
-not yet: F1 F2 F3 F4 F5 F6 F7 F8 F9
+not yet: E1 E3 E4 E5 E6 E7 E8
+not yet: F1 F2 F4 F5 F6 F7 F8 F9
 not yet: G1 G2 G3 G4
 not yet: H1 H2 H3 H4 H5 H6
-not yet: T1 T2 T3 T4 T5 T6 T7 T8 T9
+not yet: T1 T2 T3 T5 T6 T7 T8 T9
 not yet: K1 K2
 ```
 
@@ -186,4 +186,12 @@ Proved on the model, 2026-12-11 (plan P.1): T4 as `live_perm` and T5 as `live_st
 beside T8's `one_final`, in `docs/spec/lean/VoteTime.lean`. `npm run vt:lean` compiles the model
 with warnings as errors, so a `sorry` fails it, and `prepush` runs it after `macer:check`. A proof
 on the model does not move the ratchet, which counts only `keeps` tests: each law leaves the list
-above when a seeded test holds vt's code to it (T4 with the election core of PR #718).
+above when a seeded test holds vt's code to it. T4 has left it, with the election core below; T5
+has not yet.
+
+E2, T4, F3 and B3 are kept on the election core in `src/election/`, by seeded tests in
+`test/election/election.test.ts` (from PR #718, 2026-12-11): a sealed roll does not change, the live
+draft is the latest unstruck one on every device, every vote block holds as many votes as voters,
+and the tally ignores the order records arrive in and any that arrive twice. The script runner
+(`src/script/`) drives that core; vt's daemons do not serve its verbs yet, so plan tasks 3.7, 5.1,
+5.3 and 6.2 stay open until they do, and they carry these tests with them.
