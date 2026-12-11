@@ -22,7 +22,7 @@ import { describe, expect, test } from 'vitest';
 
 import { ROLES } from '../src/ctl/protocol';
 import { REGISTRIES } from '../src/verbs/common';
-import { builtVerbs, lawIds, notYet, verbRows } from './support/catalogue';
+import { builtVerbs, lawIds, notYet, statedTally, tallyOf, verbRows } from './support/catalogue';
 import type { Transcript } from './diff/read-verbs.test';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -99,6 +99,10 @@ describe('ratchet: verbs', () => {
   test('verbs.md lists every upstream verb once per role', () => {
     expect(rows.length).toBe(132);
     expect(new Set(rows.map((r) => `${r.role} ${r.verb}`)).size).toBe(rows.length);
+  });
+
+  test('the tally at the top of verbs.md counts its rows', () => {
+    expect(Object.fromEntries(statedTally())).toEqual(Object.fromEntries(tallyOf(rows)));
   });
 
   test('each role serves exactly its built verbs', () => {

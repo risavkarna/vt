@@ -19,6 +19,7 @@ export type VerbStatus = 'todo' | 'built' | 'bisimilar' | 'deviation';
 export interface VerbRow {
   readonly role: Role;
   readonly verb: string;
+  readonly track: string;
   readonly status: VerbStatus;
 }
 
@@ -26,12 +27,70 @@ export function verbRows(text = doc('verbs.md')): VerbRow[] {
   const rows: VerbRow[] = [];
   for (const line of text.split('\n')) {
     const m =
-      /^\| (officer|keyholder|voter) \| `([a-z0-9-]+)` \|.*\| (todo|built|bisimilar|deviation) \|$/.exec(
+      /^\| (officer|keyholder|voter) \| `([a-z0-9-]+)` \|.*\| ([^|]+) \| (todo|built|bisimilar|deviation) \|$/.exec(
         line,
       );
-    if (m) rows.push({ role: m[1] as Role, verb: m[2] as string, status: m[3] as VerbStatus });
+    if (m)
+      rows.push({
+        role: m[1] as Role,
+        verb: m[2] as string,
+        track: (m[3] as string).trim(),
+        status: m[4] as VerbStatus,
+      });
   }
   return rows;
+}
+
+/** One line of the tally: a track's verbs, or all of them, counted by status. */
+export interface Tally {
+  readonly verbs: number;
+  /** Served by vt: any status but `todo`. */
+  readonly implemented: number;
+  readonly bisimilar: number;
+  readonly deviation: number;
+  readonly built: number;
+  readonly todo: number;
+}
+
+/** The tally the rows give, by track in order and then `All`. */
+export function tallyOf(rows: readonly VerbRow[]): Map<string, Tally> {
+  const count = (of: readonly VerbRow[]): Tally => {
+    const n = (s: VerbStatus): number => of.filter((r) => r.status === s).length;
+    return {
+      verbs: of.length,
+      implemented: of.length - n('todo'),
+      bisimilar: n('bisimilar'),
+      deviation: n('deviation'),
+      built: n('built'),
+      todo: n('todo'),
+    };
+  };
+  const out = new Map<string, Tally>();
+  for (const track of [...new Set(rows.map((r) => r.track))].sort())
+    out.set(track, count(rows.filter((r) => r.track === track)));
+  out.set('All', count(rows));
+  return out;
+}
+
+/** The tally `verbs.md` states, read from its table. */
+export function statedTally(text = doc('verbs.md')): Map<string, Tally> {
+  const out = new Map<string, Tally>();
+  for (const line of text.split('\n')) {
+    const m = /^\| (\d [a-z ]+|All) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$/.exec(
+      line,
+    );
+    if (!m) continue;
+    const [verbs, implemented, bisimilar, deviation, built, todo] = m.slice(2).map(Number) as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    out.set(m[1] as string, { verbs, implemented, bisimilar, deviation, built, todo });
+  }
+  return out;
 }
 
 /** The verbs of a role that are built (any status but `todo`). */

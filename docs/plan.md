@@ -132,6 +132,14 @@ signature tasks, elections and election.
       answer that counts is the first made while the invitation was neither withdrawn nor expired.
       A change adds an officer only once a replica holds their acceptance. D1 came off the
       ratchet. ADR-0007's amendment records the rules.)*
+      *(2026-12-11, third slice, verbs: the officer daemon serves `invite-officer`, `accept-invite`,
+      `invites` and `tasks`, all four `bisimilar`; `admin` lists accepted invitees and
+      `propose-admin --add` takes one. ADR-0007's second amendment of the day records the share
+      file, the task read and what waits. `verbs.md` now opens with a tally by track that the
+      ratchet keeps equal to its rows, and the doors law runs the runner's two scripted seeds
+      before its 600 draws, so it reaches every verb's answer by construction. Open: `task-sign`, `join`, `mint` and `invite-authority`,
+      which need a second officer peer in the runner; `resend-invite` and `cancel-invite`, which
+      wait for a decision on how a daemon signs without a token.)*
 - [ ] **2.2 Elections.** Create, revise and confirm, with the revision cut-off as a witness seal. *E4.*
       *(2026-12-11, first slice: the officer daemon serves `create-election` and `elections`. An
       election is one `ELECTION_PROPOSAL` of its authority with upstream's default registration
