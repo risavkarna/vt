@@ -409,3 +409,83 @@ test('withdraw-ballot unlocks the submitter’s ballot as a draft, and is a no-o
     done();
   }
 });
+
+test('tasks lists the submitter’s confirmation task, and task-sign confirms the ballot with a session', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    await result(d, 'ballot-submit', {
+      network: net,
+      election: electionId,
+      tokenFile: token,
+      ballotId: 'chair',
+    });
+    const listed = (await result(d, 'tasks', { network: net })) as {
+      tasks: { key: string }[];
+    };
+    expect(listed).toMatchObject({
+      tasks: [
+        { signatureType: 'ballot', threshold: 1, signatures: 0, openTasks: 1, reached: false },
+      ],
+      deviceRequests: null,
+      hidden: 0,
+    });
+    const ballot = { network: net, election: electionId, ballot: 'chair' };
+    expect(await code(d, 'task-sign', { ...ballot, reject: true, tokenFile: token })).toBe(
+      'bad-arg',
+    );
+    expect(await code(d, 'task-sign', ballot)).toBe('token-absent');
+    expect(await code(d, 'task-sign', { ...ballot, ballot: 'nope', tokenFile: token })).toBe(
+      'no-task',
+    );
+    expect(await result(d, 'task-sign', { ...ballot, tokenFile: token })).toMatchObject({
+      electionId,
+      ballotId: 'chair',
+      accepted: true,
+      confirmed: true,
+      signatures: 1,
+    });
+    expect((await result(d, 'election', { network: net, election: electionId })).ballots).toEqual([
+      { id: 'chair', locked: false, confirmed: true },
+    ]);
+    expect((await result(d, 'tasks', { network: net })).tasks).toEqual([]);
+    expect(
+      await code(d, 'task-sign', { network: net, task: listed.tasks[0]!.key, tokenFile: token }),
+    ).toBe('no-task');
+    // The signature is a shared record a replica validates.
+    const session = (await d.peer.storage.log()).find((r) => r.concept === 'signing_session@1');
+    expect(session).toBeDefined();
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
+
+test('task-sign --reject closes the task as a private draft, signing nothing', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    await result(d, 'ballot-submit', {
+      network: net,
+      election: electionId,
+      tokenFile: token,
+      ballotId: 'chair',
+    });
+    const before = (await d.peer.storage.log()).length;
+    expect(
+      await result(d, 'task-sign', {
+        network: net,
+        election: electionId,
+        ballot: 'chair',
+        reject: true,
+      }),
+    ).toMatchObject({ accepted: false, confirmed: false, signatures: 0, digestMs: null });
+    expect((await d.peer.storage.log()).length).toBe(before);
+    expect((await result(d, 'election', { network: net, election: electionId })).ballots).toEqual([
+      { id: 'chair', locked: false, confirmed: false },
+    ]);
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});

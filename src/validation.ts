@@ -366,6 +366,31 @@ function generationOf(
     : { pending: `the administration of ${String(effectiveAt)} is not held yet` };
 }
 
+/**
+ * A ballot's confirmation session (plan 2.2, `task-sign`): opened at `ceb` on a ballot proposal, by
+ * a `ceb` officer of the authority's administration current when it opens.
+ */
+function ballotSession(r: Rec, ballot: Rec, held: PenLog, b: Body): Verdict {
+  return named(ballot, 'of', held, (e) =>
+    all(
+      () => ok(e.concept === key(ELECTION_PROPOSAL), 'its ballot is of an election proposal'),
+      () =>
+        ok(
+          (e.body as ElectionProposalBody).authority === b.authority && b.scope === 'ceb',
+          "it signs its authority's ballot at ceb",
+        ),
+      () => ok(r.entity === `${ballot.entity}/signing/ceb`, 'its entity'),
+      () =>
+        currentAt(held, b.authority, r.stamp, (g) =>
+          ok(
+            bodyOf(g.admin).effectiveAt === b.admin && holdersIn(g, 'ceb').includes(r.author),
+            'it is opened by a ceb officer of the administration current when it opens',
+          ),
+        ),
+    ),
+  );
+}
+
 const usersOf = (g: Generation): string[] => g.officers.map((o) => String(bodyOf(o).user));
 const holdersIn = (g: Generation, scope: string): string[] =>
   g.officers
@@ -816,24 +841,26 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
         () => ok(r.refs.length === 1, 'it names its subject alone'),
         () =>
           named(r, 'subject', held, (p) =>
-            all(
-              () => ok(p.concept === key(ADMIN_PROPOSAL), `no engine signs ${p.concept} yet`),
-              () =>
-                ok(
-                  bodyOf(p).authority === b.authority && b.scope === RAD,
-                  "it signs its authority's proposal at rad",
-                ),
-              () => ok(r.entity === `${p.entity}/signing/${String(b.scope)}`, 'its entity'),
-              () =>
-                generationOf(held, b.authority, b.admin, (named) =>
-                  currentAt(held, b.authority, r.stamp, (g) =>
+            p.concept === key(BALLOT_PROPOSAL)
+              ? ballotSession(r, p, held, b)
+              : all(
+                  () => ok(p.concept === key(ADMIN_PROPOSAL), `no engine signs ${p.concept} yet`),
+                  () =>
                     ok(
-                      g.admin.id === named.admin.id && usersOf(g).includes(r.author),
-                      'it is opened by an officer of the administration current when it opens',
+                      bodyOf(p).authority === b.authority && b.scope === RAD,
+                      "it signs its authority's proposal at rad",
                     ),
-                  ),
+                  () => ok(r.entity === `${p.entity}/signing/${String(b.scope)}`, 'its entity'),
+                  () =>
+                    generationOf(held, b.authority, b.admin, (named) =>
+                      currentAt(held, b.authority, r.stamp, (g) =>
+                        ok(
+                          g.admin.id === named.admin.id && usersOf(g).includes(r.author),
+                          'it is opened by an officer of the administration current when it opens',
+                        ),
+                      ),
+                    ),
                 ),
-            ),
           ),
       );
     }),

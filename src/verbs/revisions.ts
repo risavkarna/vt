@@ -20,12 +20,12 @@ import type { Rec } from '@cosys/meta';
 import { BALLOT_PROPOSAL, INVITATION, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
-import { ballotConfirmation, type BallotProposalBody } from '../election/ballots';
+import { ballotConfirmation, type BallotProposalBody, type Seen } from '../election/ballots';
+import { seenOf } from '../election/confirm';
 import {
   revisionDraft,
   revisionDraftOf,
   withdrawalDraft,
-  withdrawalOf,
   type RevisionDraftBody,
 } from '../election/drafts';
 import {
@@ -286,18 +286,16 @@ async function withdrawBallot(peer: Peer, args: Answer): Promise<Answer> {
         (r.body as BallotProposalBody).ballot === a.ballot,
     );
   const threshold = managersOf(log, authority, Date.now(), 'ceb')?.threshold ?? 1;
-  const drafts = await peer.drafts.log();
-  // Nothing open to withdraw (no such ballot, or withdrawn already) is a no-op, as upstream's is.
-  let withdrawn = ballot !== undefined && withdrawalOf(drafts, ballot) !== undefined;
-  if (ballot && !withdrawn) {
-    const state = ballotConfirmation(ballot, me, threshold);
-    if (state.confirmed) throw verbRefusal('ballot-confirmed'); // open: upstream's engine error
+  const records = (await held(peer)).records();
+  const seen = async (): Promise<Seen> =>
+    ballot ? seenOf(records, await peer.drafts.log(), ballot) : {};
+  // Nothing open to withdraw (no such ballot, or none of its tasks open) is a no-op, as upstream's is.
+  if (ballot && ballotConfirmation(ballot, me, threshold, await seen()).locked) {
     if (ballot.author !== me) throw verbRefusal('not-submitter'); // open: upstream's engine error
     await peer.drafts.append(withdrawalDraft(me, ballot, Date.now()));
-    withdrawn = true;
   }
   const state = ballot
-    ? ballotConfirmation(ballot, me, threshold, withdrawn)
+    ? ballotConfirmation(ballot, me, threshold, await seen())
     : { locked: false, confirmed: false };
   return {
     electionId: election.body.election,
