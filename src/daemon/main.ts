@@ -5,8 +5,11 @@
  * the storage box, join the courier (the loopback relay, unless the caller gives another), write the
  * control token, serve, and write `ctl.port` last, so a port file means the daemon is ready.
  *
- * Until records are validated on arrival (plan 1.3), every record the courier hands this peer is
- * quarantined with the reason `unvalidated`: kept, and read by no view. Stopping removes the port file first, then the token and the lock. Those three
+ * A record the courier hands this peer whose concept its role does not declare is quarantined with
+ * the reason (law H3, `arrival.ts`); until records are validated on arrival (plan 1.3), every other
+ * record is quarantined as `unvalidated`. Either way it is kept, and read by no view.
+ *
+ * Stopping removes the port file first, then the token and the lock. Those three
  * files are local working state (ADR-0001 §4); the peer key and the boot records are never
  * rewritten or removed.
  *
@@ -33,6 +36,7 @@ import { readRelayEnv } from '../relay/wire';
 import { LOCK_FILE, PORT_FILE, TOKEN_FILE, type ExitCode } from '../ctl/protocol';
 import { serveCtl } from '../ctl/server';
 import { REGISTRIES } from '../verbs/common';
+import { CONCEPTS_FOR, arrivalDoor } from './arrival';
 import { handle, type Peer, type Registry } from './peer';
 import type { StartOptions } from './start-args';
 
@@ -114,7 +118,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
 
   // In memory until the durable store (plan 1.2).
   const storage = memoryStorage();
-  const onArrival: Arrival = (record) => storage.quarantine(record, 'unvalidated');
+  const onArrival: Arrival = arrivalDoor(storage, CONCEPTS_FOR[role]());
 
   let courier: CourierBox;
   const relayBegan = Date.now();

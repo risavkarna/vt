@@ -51,12 +51,17 @@ so the meeting plans from results. The order after that follows the election's o
 
 ## Track 1: records and the store
 
-- [ ] **1.1 Concepts.** Read upstream's schema (tda `upstream/gotchoices/votetorrent/`) and declare vt's concepts with metatype and archetype in a `Registry`; closed
+- [x] **1.1 Concepts.** Read upstream's schema (tda `upstream/gotchoices/votetorrent/`) and declare vt's concepts with metatype and archetype in a `Registry`; closed
       admits at every door. *H3.*
       *(2026-12-10, first slice: `src/schema/upstream-tables.ts` names all 80 upstream tables with what
       each declares about updates and deletes, and a test fails if upstream's schema gains one;
       `src/concepts.ts` declares the election, registration, seal, vote and anchor concepts, and the
-      shared registry refuses drafts and final votes. Mapping the other upstream tables is open.)*
+      shared registry refuses drafts and final votes.)*
+      *(2026-12-11, done: 75 tables map to 60 concepts in three registries (shared, an authority's
+      officers, a party's own devices), each `electoral`, `cryptographic` or `organisational`; five
+      have no concept and say why; six more concepts are vt's own, under X3 to X5. The rules are ADR-0001's
+      amendment of that day. A daemon's courier door now checks its role's registry, and H3 is kept
+      by a seeded test across `World.publish`, the world's arrival step and each role's daemon door.)*
 - [ ] **1.2 Pen-only store.** `PenLog` over a store that offers no overwrite or delete; `penGuard` on
       any SQL. *A4, T1.*
 - [ ] **1.3 Validate on arrival.** Signature, device chain and validator on every record from any

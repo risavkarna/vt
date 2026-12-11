@@ -175,7 +175,7 @@ not yet: D1 D2 D3 D4
 not yet: E1 E3 E4 E5 E6 E7 E8
 not yet: F1 F2 F4 F5 F9
 not yet: G1 G2 G3 G4
-not yet: H2 H3 H4 H5 H6
+not yet: H2 H4 H5 H6
 not yet: T1 T2 T3 T5 T6 T7 T8 T9
 not yet: K1 K2
 ```
@@ -200,3 +200,9 @@ draft is the latest unstruck one on every device, every vote block holds as many
 and the tally ignores the order records arrive in and any that arrive twice. The script runner
 (`src/script/`) drives that core; vt's daemons do not serve its verbs yet, so plan tasks 3.7, 5.1,
 5.3 and 6.2 stay open until they do, and they carry these tests with them.
+
+H3 is kept at every door a record enters a store by (plan 1.1, 2026-12-11): `World.publish` refuses
+a record of an undeclared concept or with an undeclared role, and the world's arrival step and each
+role's daemon courier door quarantine it with the registry's reason. The seeded test in
+`test/concepts/closed-world.test.ts` checks each door against the declared lists, read without the
+registry.

@@ -50,3 +50,45 @@ A4, T1 (`docs/spec/laws.md`). Fenced by the write path; proved on the model (`lo
 - **Keep `UPDATE` for status columns.** A status column is a fold that someone stored. Storing it
   loses the history the seals need.
 - **Soft delete with a flag column.** A flag is an update by another name.
+
+## Amendment, 2026-12-11: upstream's tables as vt's concepts
+
+Plan task 1.1 maps each of upstream's 80 tables at `a8b3835` to the concepts that hold its facts, in
+`src/schema/upstream-tables.ts`, with the concepts in `src/concepts.ts`. The decisions above become
+these rules.
+
+1. **A row upstream changes in place is a record that supersedes the one before**: the network, an
+   authority, a user, a registrant's status, an election's revision, a ballot, the per-election
+   policies, an intake policy, and every edited proposal.
+2. **A row upstream deletes stays, and a `retraction` record names it** (decision 3). The ten tables
+   whose rows upstream removes or revokes as a signed act (a user key, an association, a keyholder, a roll
+   entry, the three per-election registration policies that can be dropped, an authority peer, a
+   polling device and a bridge key) map to `retraction` as well as to their own concept, and a test
+   keeps it so.
+3. **A proposal and the act that carries it out are records of their own.** A `*_proposal` record
+   names what it `revises`; the record that carries it out names it with `enacts`. Upstream's
+   AuthorityIntakePolicy, which keeps proposals as negative revisions in the same table, maps to two
+   concepts, `intake_policy_proposal` and `intake_policy`.
+4. **A table that holds part of one fact maps to that fact's concept**: a ballot's questions and
+   options to `ballot`, a proposed administration's officers to `admin_proposal`, every task
+   extension to `task`, and the staging tables to the request or answer they carry, since the courier
+   box replaces upstream's strand.
+5. **What vt can compute from records it keeps is a view, not a record.** AdminSignature (a signing
+   session's threshold reached) is a fold over `cosign` records; UserEvent (a user's history) is a view
+   over the user's records and their retractions; TidHighWater is a counter vt does not need, since a
+   record is named by its content id. Two tables nothing upstream writes, Onboarding and
+   ProposedOfficerUser, have no concept either. Each says why in the mapping.
+6. **The metatypes are ADR-43's.** An election's records are `electoral`; keys, key shares and the
+   key-generation messages are `cryptographic`; the network's governance is `organisational`.
+7. **Where a record may be held decides its registry.** The shared registry admits what every party
+   replicates. An authority's officers also admit what they hold among themselves (a registrant's
+   private and selective details, an association's attestation, access events and attestation
+   verdicts). A party's own devices also admit its tasks (decision 4) and, for a voter, the drafts
+   (ADR-0005). A final vote is in no registry: it waits in the pool until it is in a block (law T9).
+8. **Every door checks the registry** (law H3): `World.publish` refuses, the world's arrival step and
+   a daemon's courier door quarantine with the registry's reason. Until plan 1.3 validates arrivals,
+   a daemon quarantines a declared record too, as `unvalidated`.
+
+A concept no upstream table holds is vt's own, under its deviation row: `witness_stamp` (X3),
+`roll_final` and `result_seal` (X4), and `anchor`, `vote_draft` and `final_vote` (X5). The mapping
+test fails on any other.

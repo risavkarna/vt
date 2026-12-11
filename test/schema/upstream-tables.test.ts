@@ -3,6 +3,17 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import {
+  AUTHORITY_CONCEPTS,
+  DEVICE_CONCEPTS,
+  FINAL_VOTE,
+  SHARED_CONCEPTS,
+  VT_OWN,
+  authorityRegistry,
+  key,
+  voteDraft,
+  voterRegistry,
+} from '../../src/concepts';
 import { UPSTREAM_TABLES } from '../../src/schema/upstream-tables';
 
 // Read only in this test: nothing in vt loads upstream's schema at run time (tda upstream/gotchoices/votetorrent/README.md).
@@ -13,6 +24,17 @@ const QSQL = fileURLToPath(
   ),
 );
 
+const DEVIATIONS = fileURLToPath(new URL('../../docs/spec/deviations.md', import.meta.url));
+
+const EVERY = [
+  ...SHARED_CONCEPTS,
+  ...AUTHORITY_CONCEPTS,
+  ...DEVICE_CONCEPTS,
+  FINAL_VOTE,
+  voteDraft({ witnessesNeeded: 1, witnesses: ['t1'] }),
+];
+const DECLARED = EVERY.map(key);
+
 const upstreamTables = (): string[] =>
   [...readFileSync(QSQL, 'utf8').matchAll(/^\ttable (\w+)/gm)].map((m) => m[1] as string);
 
@@ -21,8 +43,60 @@ describe("upstream's schema is fully accounted for (plan task 1.1)", () => {
     expect(Object.keys(UPSTREAM_TABLES).sort()).toEqual(upstreamTables().sort());
   });
 
-  it('maps a concept name at most once', () => {
-    const concepts = Object.values(UPSTREAM_TABLES).flatMap((t) => (t.concept ? [t.concept] : []));
-    expect(new Set(concepts).size).toBe(concepts.length);
+  it('maps each table to concepts vt declares, or says why it has none', () => {
+    for (const [table, t] of Object.entries(UPSTREAM_TABLES)) {
+      if ('none' in t) {
+        expect(t.none.length, table).toBeGreaterThanOrEqual(60);
+        continue;
+      }
+      expect(t.concepts.length, table).toBeGreaterThan(0);
+      for (const c of t.concepts) expect(DECLARED, `${table} → ${c}`).toContain(c);
+    }
+  });
+
+  it('declares no concept that no table holds, unless a registered deviation brings it', () => {
+    const held = new Set(
+      Object.values(UPSTREAM_TABLES).flatMap((t) => ('none' in t ? [] : t.concepts)),
+    );
+    const rows = new Set(
+      [...readFileSync(DEVIATIONS, 'utf8').matchAll(/^\| (X\d+) \|/gm)].map((m) => m[1]),
+    );
+    for (const c of DECLARED) {
+      const own = VT_OWN[c.replace(/@\d+$/, '')];
+      if (held.has(c))
+        expect(own, `${c} is held by a table and also listed as vt's own`).toBeUndefined();
+      else {
+        expect(own, `${c} is held by no table`).toBeDefined();
+        expect(rows, `${c}: deviation ${String(own)}`).toContain(own);
+      }
+    }
+  });
+
+  it('a table that upstream deletes from maps to retraction too, so the removal is a record', () => {
+    // From the survey of vote-engine at a8b3835: each signed removal or revocation of a granted fact.
+    const deleted = [
+      'UserKey',
+      'Association',
+      'Keyholder',
+      'ElectionRegistrant',
+      'ElectionRegistrationField',
+      'ElectionDisclosurePolicy',
+      'ElectionAttestationPolicy',
+      'AuthorityPeer',
+      'PollingDevice',
+      'RegistrationBridgeKey',
+    ];
+    for (const table of deleted) {
+      const t = UPSTREAM_TABLES[table];
+      expect(t && 'concepts' in t ? t.concepts : [], table).toContain('retraction@1');
+    }
+  });
+
+  it('the registries are closed, and no concept is declared by two holders', () => {
+    expect(() => authorityRegistry()).not.toThrow();
+    expect(() => voterRegistry({ witnessesNeeded: 1, witnesses: ['t1'] })).not.toThrow();
+    expect(new Set(DECLARED).size).toBe(DECLARED.length);
+    const metatypes = new Set(EVERY.map((c) => c.metatype));
+    expect([...metatypes].sort()).toEqual(['cryptographic', 'electoral', 'organisational']);
   });
 });
