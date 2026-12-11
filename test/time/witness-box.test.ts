@@ -1,7 +1,8 @@
 /**
  * The witness box (ADR-0003 as settled 2026-12-11): party stamps and RFC 3161 tokens behind one
  * interface, giving the same attestations. The RFC 3161 verifier here is a stand-in that reads a
- * fixed token shape: it tests the box's dispatch and refusals, not CMS parsing, which vt lacks.
+ * fixed token shape: it tests the box's dispatch and refusals. The real verifier's tests, against
+ * tokens `openssl ts` made, are `rfc3161.test.ts`.
  */
 
 import { sealCounts } from '@cosys/meta';

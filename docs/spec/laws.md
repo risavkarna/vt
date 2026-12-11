@@ -95,6 +95,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | H5 | Never: a seal that rests on the writer's clock alone. | seal API takes witnesses | not yet |
 | H6 | Never: a counted vote whose voter entry is not signed by a device key associated with its registrant, so no party can vote on behalf of a voter. Added 2026-12-10 for intent I14 (ADR-0000). | validation at every door | spec'd: the schema's `VoterAssociated` check and the validation's device-key rule (`doc/encryption-formats.md` §7.3) |
 | H7 | Never: a verb answer, a script line or a record that carries a secret key. The signer offers only `sign`. Added 2026-12-11 for intent I4 (ADR-0000). | signing API, and a test over a whole election | not read yet |
+| H8 | Never: a witnessed time read from an RFC 3161 token that does not verify for the stamped digest under the certificate the election pins. Changing any byte of a token either refuses it or leaves its time as it was. Added 2026-12-11 with the verifier (ADR-0003). | the witness box takes RFC 3161 time only from `src/time/rfc3161.ts` | tested, against tokens `openssl ts` makes |
 
 ## T. Time-based MACER
 
@@ -127,7 +128,7 @@ A scenario is a law about a workflow: `Scenario<S, A> { given, when, then, other
 | Register | An open roll and a person with a key | The person files a RegistrationRequest and an officer decides | One chain p→a or p→r, cited by its decision | A duplicate gets decision d; after the roll seal the request is refused |
 | Associate | An active registrant and an authority | Request, confirmation, then officer decision | p→c→a or p→c→r | A direct p→a is refused (B4) |
 | Change admin | A threshold policy for the scope | Officers co-sign the change | It takes effect after 300 s, at quorum | Below quorum nothing changes; an AdminCancellation inside the delay stops it |
-| Make the key | n keyholders admitted | DKG rounds 0 to 4 run | ElectionKey with all agreeing and none dissenting | A missed 24 h round restarts, at most 3 attempts, then failed |
+| Make the key | n keyholders admitted | DKG rounds 0 to 4 run | ElectionKey with all agreeing and none dissenting | A keyholder silent past the 24 h round is flagged overdue and officers decide (upstream 62-139); a complaint that holds leaves out the dealer and one that does not leaves out the complainant, the rest start again, at most 3 attempts, then failed |
 | Send a vote | The common casting period open, an eligible voter with a final vote, a pool forming | The voter joins a pool of 3 to 16, adds an encrypted vote, signs the block | One committed block holds the voter's final vote; the voter can find it (F4). Drafts and strike-outs never reach the pool (T9) | Coordinator silent 60 s: dropped. Not signed in 120 s, deadline or already voted: no block, the vote is not cast, the voter is told why |
 | Release shares | The polls-closed seal in the log | Each keyholder releases its share | Votes decrypt once enough shares arrive | No seal: no release (F6). A keyholder overdue: flagged, others continue |
 | Publish and certify | Shares released, a tally revision | The tally is computed and sealed; officers vote at mel quorum | One certified result, outcome p or n | A second tally for the same revision is refused (E5) |
@@ -172,7 +173,7 @@ not yet: A2 A5
 not yet: B1 B2 B4 B5
 not yet: C1 C2 C4
 not yet: D1 D2 D3
-not yet: E1 E3 E4 E5 E7 E8
+not yet: E1 E3 E4 E7 E8
 not yet: F1 F2 F4 F5 F9
 not yet: G1 G2 G3 G4
 not yet: H2 H5 H6

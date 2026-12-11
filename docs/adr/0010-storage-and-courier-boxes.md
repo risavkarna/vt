@@ -168,3 +168,64 @@ copies none (§3). Before the bridge relies on one of the patched behaviours, it
 shows whether the unpatched release changes a verdict, and any difference that remains is
 registered in `docs/spec/deviations.md`, with its ADR, before code depends on it. Whether to raise
 the missing patches with their projects is Risav's call; nothing goes to GotChoices from vt's work.
+
+## Amendment, 2026-12-11: CouchDB mailboxes, and iroh through tda's own addon
+
+**Mailboxes.** `src/boxes/couch-mailbox.ts` keeps each party's mailbox as one CouchDB database,
+`vt_mbox_` and 40 hex digits of the SHA-256 of the party's address. A record is one document whose
+`_id` is the SHA-256 of its wire form, so a record deposited twice is kept once and two records that
+claim one id are kept apart, as every courier keeps them. `collect` deletes exactly the documents
+it read; the database stays, empty, and an empty one does not count against `MAILBOXES`.
+`withMailboxes` puts the store behind any courier's direct path. The courier conformance suite runs
+it behind the loopback relay against a CouchDB double (`test/support/couch-double.ts`), and against
+a real server when `VT_COUCHDB_URL` is set. The server's credentials never reach an error.
+
+**iroh.** The direct path takes no new dependency: tda already builds `piroh-host` as a Node addon
+(`packages/peer-iroh/node`, `npm run iroh:addon`), which the clinic command line loads. vt's iroh
+courier calls the same addon through the same `invoke`, loaded the way
+`apps/clinic/src/cli/iroh-addon.ts` loads it, and without the addon vt says it has no iroh. The
+npm package `@number0/iroh` was not taken: tda ADR-01's 2026-11-24 amendment keeps platform
+primitives inlined, and the addon already is.
+
+`src/boxes/iroh-courier.ts` is that courier. Each party binds one endpoint with no relay, its iroh
+key fresh per join and separate from its signing key, and announces its dial target in a
+`PeerDirectory`; a send is one stream answered `ok` once the receiver's `onArrival` returns. The
+first slice rides piroh's `tapp/sync/1`, the only protocol a plain endpoint accepts; vt's own ALPN
+is a change to `piroh` and is left open in the plan. With CouchDB mailboxes it passes the courier
+conformance suite whenever the addon is built.
+
+## Amendment, 2026-12-11: DataFusion reads the views
+
+`native/views` is DataFusion 55.2.0, the version and features tda's SOMA plans pin (tda ADR-01, as
+amended the same day), built as a Node addon (`npm run vt:views-addon`). vt projects the records a
+view reads into flat tables (`src/views/views.ts`) and the addon runs the view's SQL over them:
+queries only, no DDL, DML or `SET`, no file and no network. Values reach the SQL as rows of a
+`params` table, never spliced into its text. Each view has a fold in `src/election/` as its
+reference, and the view law checks they agree on every seeded log; the folds stay, since the laws
+are stated over them. The log itself stays in the storage box: the addon holds nothing between
+calls.
+
+## Amendment, 2026-12-11: the bridge package is `src/bridge/`, and Quereus comes first
+
+The bridge's boxes implement vt's box interfaces and run in vt's conformance suites, so a separate
+workspace would import vt and be imported by vt's tests. Instead the bridge package is the folder
+`src/bridge/`: the GotChoices packages are vt dependencies at the pinned versions, and
+`test/bridge/fence.test.ts` fails if any file outside that folder imports one (rule 4 of vt's
+`AGENTS.md`). The folder moves with vt when it gets its own repository, and can become a package of
+its own there.
+
+The first slice is `src/bridge/quereus-storage.ts`, the storage box over Quereus 6.1.1 in its memory
+module. It passes the storage conformance suite. Quereus has no triggers; a `check on update,
+delete (false)` constraint stands in for SQLite's, and it holds for UPDATE and DELETE. Quereus 6.1.1
+does not run that check when `INSERT OR REPLACE` removes a held row, so `penGuard`, which reads
+every statement the box runs, is the only guard on that path. The test that shows it is kept as it
+is, so a Quereus release that closes the gap is noticed. Optimystic underneath and a Sereus strand
+around it follow; neither changes the box's interface.
+
+The bridge courier's first slice (same day) is `src/bridge/libp2p-courier.ts`: each party runs the
+client node `@optimystic/db-p2p` 1.32.0's `createLibp2pNode` builds, storing no blocks, and speaks
+`/cosys-vt/courier/1` on it. It passes the courier conformance suite. It finds a party through the
+same `PeerDirectory` as the iroh courier for now; routing through FRET's ring is next. Beside the
+pinned row it needs `@multiformats/multiaddr` 13.0.3 (Apache-2.0 OR MIT), which the Optimystic node
+already brings, declared so the bridge can name an address; every package the bridge added is MIT,
+Apache-2.0, or both.

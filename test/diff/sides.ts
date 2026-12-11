@@ -18,7 +18,18 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../../src/cli/cli';
-import { ME8, NET, NO_ME8, NO_NET, PEERS, TOKEN, type Label, type Step } from './script';
+import {
+  ELECTION,
+  ME8,
+  NET,
+  NO_ELECTION,
+  NO_ME8,
+  NO_NET,
+  PEERS,
+  TOKEN,
+  type Label,
+  type Step,
+} from './script';
 
 export interface Raw {
   readonly exit: number;
@@ -129,12 +140,13 @@ async function until(test: () => boolean, ms: number, what: string): Promise<voi
 
 /**
  * Each label's approval token file (0600, 32 random bytes as hex), the network hash its latest
- * `found` answered and the officer id prefix its latest `admin` answered, so a script can name them
- * before either side has made them.
+ * `found` answered, the officer id prefix its latest `admin` answered and the election id its latest
+ * `create-election` answered, so a script can name them before either side has made them.
  */
 class Made {
   private readonly nets = new Map<Label, string>();
   private readonly me8s = new Map<Label, string>();
+  private readonly elections = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
   }
@@ -152,12 +164,14 @@ class Made {
           ? (this.nets.get(label) ?? NO_NET)
           : f === ME8
             ? (this.me8s.get(label) ?? NO_ME8)
-            : f,
+            : f === ELECTION
+              ? (this.elections.get(label) ?? NO_ELECTION)
+              : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
     if (raw.exit !== 0) return;
-    let answer: { networkHash?: unknown; me8?: unknown };
+    let answer: { networkHash?: unknown; me8?: unknown; electionId?: unknown };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
     } catch {
@@ -167,6 +181,8 @@ class Made {
       this.nets.set(step.label, answer.networkHash);
     if (step.verb === 'admin' && typeof answer.me8 === 'string')
       this.me8s.set(step.label, answer.me8);
+    if (step.verb === 'create-election' && typeof answer.electionId === 'string')
+      this.elections.set(step.label, answer.electionId);
   }
 }
 

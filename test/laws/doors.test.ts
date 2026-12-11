@@ -24,7 +24,18 @@ import { startRelay } from '../../src/relay/server';
 import { builtVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
-import { FLAGS, ME8, NET, NO_ME8, NO_NET, TOKEN, VERB_FLAGS, verbPool } from '../diff/script';
+import {
+  ELECTION,
+  FLAGS,
+  ME8,
+  NET,
+  NO_ELECTION,
+  NO_ME8,
+  NO_NET,
+  TOKEN,
+  VERB_FLAGS,
+  verbPool,
+} from '../diff/script';
 
 const LABEL: Record<Role, string> = { officer: 'officer', keyholder: 'kh-a', voter: 'v1' };
 
@@ -136,25 +147,41 @@ const me8 = (twin: Twin): string => {
   return pub ? userIdOf(pub).slice(0, 8) : NO_ME8;
 };
 
+/** A twin's officer's latest election, as its store holds it. */
+async function latestElection(twin: Twin): Promise<string> {
+  const d = daemonOf('officer', twin);
+  const all = d ? await d.peer.storage.log() : [];
+  const last = all
+    .filter((r) => r.concept === 'election_proposal@1')
+    .sort((a, b) => b.stamp - a.stamp)[0];
+  return last ? String((last.body as { election: unknown }).election) : NO_ELECTION;
+}
+
 /**
- * A call as one twin gets it: its peer's directory, and `$token`, `$net` and `$me8` as that twin
- * makes them: the officer's token file, its latest network and its officer's id prefix.
+ * A call as one twin gets it: its peer's directory, and `$token`, `$net`, `$me8` and `$election` as
+ * that twin makes them: the officer's token file, its latest network, its officer's id prefix and
+ * its latest election.
  */
-const made = ({ peer, role, verb, flags }: Drawn, twin: Twin): string[] => [
-  role,
-  verb,
-  '--peer',
-  dirOf(peer, twin),
-  ...flags.map((f) =>
-    f === TOKEN
-      ? tokenFile
-      : f === NET
-        ? (daemonOf('officer', twin)?.peer.recentNetworks[0] ?? NO_NET)
-        : f === ME8
-          ? me8(twin)
-          : f,
-  ),
-];
+const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<string[]> => {
+  const election = await latestElection(twin);
+  return [
+    role,
+    verb,
+    '--peer',
+    dirOf(peer, twin),
+    ...flags.map((f) =>
+      f === TOKEN
+        ? tokenFile
+        : f === NET
+          ? (daemonOf('officer', twin)?.peer.recentNetworks[0] ?? NO_NET)
+          : f === ME8
+            ? me8(twin)
+            : f === ELECTION
+              ? election
+              : f,
+    ),
+  ];
+};
 
 describe('doors', () => {
   keeps(
@@ -166,13 +193,13 @@ describe('doors', () => {
         'C3 doors agree',
         calls,
         async (drawn) => {
-          const cli = await through(made(drawn, 'cli'));
+          const cli = await through(await made(drawn, 'cli'));
           if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(drawn.verb);
-          return jsonEquals(cli, await through(made(drawn, 'door'), inProcess));
+          return jsonEquals(cli, await through(await made(drawn, 'door'), inProcess));
         },
-        { seed: 1, runs: 300 },
+        { seed: 1, runs: 600 },
       );
-      expect(runs).toBe(300);
+      expect(runs).toBe(600);
       // The law has teeth only if the draws reached every verb's answer, not just its refusals.
       expect([...answered].sort()).toEqual(
         [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort(),

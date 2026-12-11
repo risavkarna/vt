@@ -26,15 +26,21 @@ import {
   ADMIN_PROPOSAL,
   ANCHOR,
   AUTHORITY,
+  BALLOT_PROPOSAL,
+  CERTIFICATION,
+  CERTIFICATION_PROPOSAL,
   COSIGN,
   DKG_COMMITMENT,
+  DKG_COMPLAINT,
   DKG_SHARE,
   ELECTION,
   ELECTION_KEY,
+  ELECTION_PROPOSAL,
   KEY_RELEASE,
   NETWORK,
   OFFICER,
   REGISTRATION_DECISION,
+  REGISTRATION_FIELD,
   REGISTRATION_REQUEST,
   RESULT_SEAL,
   ROLL_FINAL,
@@ -45,9 +51,28 @@ import {
   WITNESS_STAMP,
   key,
 } from './concepts';
+import { STATEMENT_MAX, type CosignBody, type ProposalBody } from './election/certify';
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
+import { ballotEntity, ballotRefusal, type BallotProposalBody } from './election/ballots';
 import { electionIn, electionRefusal, type ElectionBody } from './election/election';
-import type { CommitmentBody, ReleaseBody, ShareBody } from './election/keys';
+import {
+  FIELD_NAME,
+  REQUIREMENTS,
+  TIERS,
+  fieldEntity,
+  managersOf,
+  proposalEntity,
+  proposalRefusal,
+  type ElectionProposalBody,
+  type FieldBody,
+} from './election/setup';
+import {
+  DKG_MAX_ATTEMPTS,
+  type CommitmentBody,
+  type ComplaintBody,
+  type ReleaseBody,
+  type ShareBody,
+} from './election/keys';
 import type { DecisionBody, RequestBody, RollBody } from './election/registration';
 import type { StampBody } from './election/witness';
 import {
@@ -136,6 +161,21 @@ const keyholder = (e: ElectionBody, r: Rec): Verdict =>
 const shaped = (r: Rec, names: readonly string[], then: () => Verdict): Verdict =>
   fields(r.body, names) ? then() : refused(`its body has exactly: ${names.join(', ')}`);
 
+const PROPOSAL_FIELDS = [
+  'authority',
+  'election',
+  'title',
+  'type',
+  'date',
+  'revisionDeadline',
+  'ballotDeadline',
+  'keyholders',
+  'threshold',
+  'tags',
+  'instructions',
+  'timeline',
+];
+
 const ELECTION_FIELDS = [
   'title',
   'officers',
@@ -150,6 +190,16 @@ const ELECTION_FIELDS = [
   'castingOpens',
   'castingCloses',
 ];
+
+/** The DKG attempt a key-ceremony record belongs to, as its entity names it. */
+const attemptOf = (r: Rec): string => String((r.body as { attempt?: unknown } | null)?.attempt);
+const attemptValid = (r: Rec): Verdict => {
+  const n = (r.body as { attempt?: unknown }).attempt;
+  return ok(
+    Number.isSafeInteger(n) && (n as number) >= 1 && (n as number) <= DKG_MAX_ATTEMPTS,
+    `its attempt is 1 to ${DKG_MAX_ATTEMPTS}`,
+  );
+};
 
 /** A record of the key ceremony: by a keyholder of its election, with this entity and no relation. */
 const ceremony = (
@@ -732,11 +782,12 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
     ceremony(
       r,
       held,
-      ['election', 'commitment', 'transportKey'],
-      (id) => `${id}/dkg/${r.author}`,
+      ['election', 'attempt', 'commitment', 'transportKey'],
+      (id) => `${id}/dkg/${attemptOf(r)}/${r.author}`,
       () => {
         const b = r.body as CommitmentBody;
         return all(
+          () => attemptValid(r),
           () => ok(r.refs.length === 0, 'a commitment names no record'),
           () => ok(text(b.transportKey), 'it names a transport key'),
           () =>
@@ -756,11 +807,12 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
     return ceremony(
       r,
       held,
-      ['election', 'to', 'box'],
-      (id) => `${id}/dkg/${r.author}/${String(to)}`,
+      ['election', 'attempt', 'to', 'box'],
+      (id) => `${id}/dkg/${attemptOf(r)}/${r.author}/${String(to)}`,
       (e) => {
         const b = r.body as ShareBody;
         return all(
+          () => attemptValid(r),
           () => ok(r.refs.length === 0, 'a share names no record'),
           () =>
             ok(
@@ -780,15 +832,41 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
     );
   },
 
+  [key(DKG_COMPLAINT)]: (r, held) => {
+    const against = (r.body as Partial<ComplaintBody> | null)?.against;
+    return ceremony(
+      r,
+      held,
+      ['election', 'attempt', 'against', 'transportSecret'],
+      (id) => `${id}/dkg/${attemptOf(r)}/complaint/${r.author}/${String(against)}`,
+      (e) =>
+        all(
+          () => attemptValid(r),
+          () => ok(r.refs.length === 0, 'a complaint names no record'),
+          () =>
+            ok(
+              typeof against === 'string' && against !== r.author && e.keyholders.includes(against),
+              'it names another keyholder of its election',
+            ),
+          () =>
+            ok(
+              text((r.body as ComplaintBody).transportSecret),
+              'it reveals the transport secret it was sealed to',
+            ),
+        ),
+    );
+  },
+
   [key(ELECTION_KEY)]: (r, held) =>
     ceremony(
       r,
       held,
-      ['election', 'groupKey', 'verifyingShares'],
-      (id) => `${id}/key/${r.author}`,
+      ['election', 'attempt', 'groupKey', 'verifyingShares'],
+      (id) => `${id}/key/${attemptOf(r)}/${r.author}`,
       () => {
         const b = r.body as { election: string; groupKey: unknown; verifyingShares: unknown };
         return all(
+          () => attemptValid(r),
           () => ok(only(r, 'cosigns', b.election), 'it co-signs its election'),
           () => ok(text(b.groupKey), 'it names the group key'),
           () =>
@@ -875,6 +953,166 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         ),
       );
     }),
+
+  // A registration question of a proposed election (plan 2.2; upstream's default questions), by
+  // one of the officers who may write its proposal.
+  [key(REGISTRATION_FIELD)]: (r, held) =>
+    shaped(r, ['election', 'fieldName', 'tier', 'requirement'], () => {
+      const b = r.body as FieldBody;
+      return all(
+        () => ok(typeof b.fieldName === 'string' && FIELD_NAME.test(b.fieldName), 'its name'),
+        () => ok(TIERS.includes(b.tier), 'its tier is public, selective or private'),
+        () => ok(REQUIREMENTS.includes(b.requirement), 'it is required or optional'),
+        () => ok(r.refs.length === 1, 'it names only its election'),
+        () =>
+          named(r, 'of', held, (p) => {
+            if (p.concept !== key(ELECTION_PROPOSAL))
+              return refused('it is of an election proposal');
+            const e = p.body as ElectionProposalBody;
+            return all(
+              () => ok(b.election === e.election, "it names its proposal's election"),
+              () => ok(r.entity === fieldEntity(p.entity, b.fieldName), "a question's entity"),
+              () => {
+                const m = managersOf(held, e.authority, r.stamp);
+                return m && m.officers.includes(r.author)
+                  ? 'valid'
+                  : {
+                      pending: `${r.author} is not held as a manager of ${e.authority}'s elections`,
+                    };
+              },
+            );
+          }),
+      );
+    }),
+
+  // A submitted ballot (plan 2.2): by one of the authority's `ceb` officers, of its election's
+  // proposal, on or before the ballot deadline, saying truly whether its submitter signed.
+  [key(BALLOT_PROPOSAL)]: (r, held) =>
+    shaped(
+      r,
+      ['election', 'ballot', 'description', 'districts', 'questions', 'submitterSigned'],
+      () => {
+        const b = r.body as BallotProposalBody;
+        let bad: string | null;
+        try {
+          bad = ballotRefusal(b);
+        } catch {
+          bad = 'its body is not a ballot';
+        }
+        return all(
+          () => ok(bad === null, bad ?? ''),
+          () => ok(r.refs.length === 1, 'it names only its election'),
+          () =>
+            named(r, 'of', held, (p) => {
+              if (p.concept !== key(ELECTION_PROPOSAL))
+                return refused('it is of an election proposal');
+              const e = p.body as ElectionProposalBody;
+              return all(
+                () => ok(b.election === e.election, "it names its proposal's election"),
+                () => ok(r.entity === ballotEntity(p.entity, b.ballot), "a ballot's entity"),
+                () => ok(r.stamp <= e.ballotDeadline, 'it is written by the ballot deadline'),
+                () => {
+                  const m = managersOf(held, e.authority, r.stamp, 'ceb');
+                  if (!m || !m.officers.includes(r.author))
+                    return {
+                      pending: `${r.author} is not held as a ceb officer of ${e.authority}`,
+                    };
+                  return ok(
+                    b.submitterSigned === m.threshold > 1,
+                    'its submitter signs exactly when the ceb threshold is above 1',
+                  );
+                },
+              );
+            }),
+        );
+      },
+    ),
+
+  // An election proposal (plan 2.2): by an officer of its authority who holds `mel`, of the
+  // authority it names, with upstream's election rules. Co-signatures come with `task-sign`.
+  [key(ELECTION_PROPOSAL)]: (r, held) =>
+    shaped(r, PROPOSAL_FIELDS, () => {
+      const b = r.body as ElectionProposalBody;
+      let bad: string | null;
+      try {
+        bad = proposalRefusal(b);
+      } catch {
+        bad = 'its body is not an election proposal';
+      }
+      return all(
+        () => ok(bad === null, bad ?? ''),
+        () => ok(text(b.authority), 'it names its authority'),
+        () => ok(r.entity === proposalEntity(b.authority, b.election), "a proposal's entity"),
+        () => ok(r.refs.length === 1, 'it names only its authority'),
+        () =>
+          namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => {
+            const m = managersOf(held, b.authority, r.stamp);
+            // An officer's record may arrive after the proposal it signs, so its absence waits.
+            if (!m || !m.officers.includes(r.author))
+              return {
+                pending: `${r.author} is not held as a manager of ${b.authority}'s elections`,
+              };
+            return 'valid';
+          }),
+      );
+    }),
+  // Whether a proposal's root is the sealed result's is read where it is counted (`certify.ts`):
+  // a proposal may arrive before the result seal, and is never counted unless the roots agree.
+  [key(CERTIFICATION_PROPOSAL)]: (r, held) =>
+    shaped(r, ['election', 'root', 'outcome', 'statement'], () => {
+      const b = r.body as ProposalBody;
+      return election(held, b.election, (e, id) =>
+        all(
+          () => officer(e, r),
+          () => ok(typeof b.root === 'string' && HASH.test(b.root), 'it names a tally root'),
+          () =>
+            ok(
+              b.outcome === 'positive' || b.outcome === 'negative',
+              'its outcome is positive or negative',
+            ),
+          () =>
+            ok(
+              typeof b.statement === 'string' && b.statement.length <= STATEMENT_MAX,
+              `its statement is at most ${STATEMENT_MAX} characters`,
+            ),
+          () =>
+            ok(
+              r.entity === `${id}/certification/${r.author}/${r.stamp}`,
+              "a proposal's entity is <election>/certification/<author>/<stamp>",
+            ),
+          () => ok(only(r, 'of', id), 'it names its election'),
+        ),
+      );
+    }),
+
+  [key(CERTIFICATION)]: (r, held) =>
+    shaped(r, ['election'], () =>
+      named(r, 'enacts', held, (p) => {
+        if (p.concept !== key(CERTIFICATION_PROPOSAL))
+          return refused('only a certification proposal can be co-signed');
+        const id = (p.body as ProposalBody).election;
+        return election(held, (r.body as CosignBody).election, (e) =>
+          all(
+            () => officer(e, r),
+            () => ok((r.body as CosignBody).election === id, "it names its proposal's election"),
+            () =>
+              ok(
+                r.entity === `${p.entity}/cosign/${r.author}`,
+                "a co-sign's entity is <proposal>/cosign/<author>",
+              ),
+            () =>
+              ok(
+                json(r.refs) ===
+                  json([
+                    { role: 'of', target: id },
+                    { role: 'enacts', target: p.id },
+                  ]),
+                'it names its election and its proposal',
+              ),
+          ),
+        );
+      }),
+    ),
 };
 
 /** The concepts some engine validates today. Every other concept is refused. */

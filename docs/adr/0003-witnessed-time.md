@@ -46,3 +46,22 @@ tokens made by `openssl ts`; that choice is open. Until it is made, the box refu
 stamp with the reason "no RFC 3161 verifier is configured" rather than accepting one unchecked.
 Rejected: accepting an RFC 3161 token on its claimed `genTime` without verifying it, which would
 let the writer's clock back in.
+
+## Settled 2026-12-11: the RFC 3161 verifier is our own
+
+Risav, 2026-12-11, on the coordinator's recommendation: vt reads time-stamp tokens with its own
+parser, `src/time/rfc3161.ts`, and takes no dependency. It reads DER with definite lengths only, a
+CMS `SignedData` whose content is a `TSTInfo` (or a granted `TimeStampResp` around one), and checks:
+the imprint is SHA-256 and equals the digest; the token carries the certificate whose SHA-256 the
+election pins, that certificate is the signer's and its validity covers `genTime`; the signed
+attributes name `TSTInfo` and carry the content's digest; and the signature over them verifies under
+the certificate's key (RSA PKCS #1 v1.5 or ECDSA, SHA-256/384/512, through `node:crypto`). It
+answers `genTime` or nothing. Its tests use tokens `openssl ts` made (`test/time/rfc3161/make.sh`),
+which openssl's own `ts -verify` passed first, and make fresh ones when openssl is on the path. Law
+H8 says what it keeps.
+
+Not checked, on purpose: certificate chains and revocation. An election pins the TSA's own
+certificate, so trust comes from the election record, not from a CA. The ESS signing-certificate
+attribute is not read either: the pin and the signer match already tie the signature to the pinned
+certificate. Rejected: a library (a dependency under tda ADR-01 §7 for a few hundred lines of
+parsing), and `openssl ts -verify` as a subprocess (a host tool at run time).

@@ -22,8 +22,11 @@ import { Ids, lines, normaliseLine, type Outcome } from './normalise';
 import { makeScript, type Step } from './script';
 import { cosys, readTranscript, runScript, upstream, type Raw } from './sides';
 
-/** Seed 0 is the administration tour (`script.ts`); the others are drawn. */
-export const SEEDS = [0, 1, 2, 3, 4, 5, 6];
+/**
+ * Seed 0 is the officer's happy path (`FLOW` in `script.ts`) and seed 7 the administration tour;
+ * the rest draw scripts.
+ */
+export const SEEDS = [0, 1, 2, 3, 4, 5, 6, 7];
 const LIVE = process.env.VT_DIFF_LIVE === '1';
 const RECORD = process.env.VT_DIFF_RECORD === '1';
 const PATH = fileURLToPath(new URL('../upstream/read-verbs.json', import.meta.url));
