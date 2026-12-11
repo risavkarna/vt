@@ -197,17 +197,20 @@ export const verbPool = (built: readonly string[]): string[] => [
 ];
 
 /**
- * Seed 0 is a tour, not a draw: the officer founds a network and walks an administration change
- * through each of its states in turn, so every answer of the stateful verbs is compared on every
- * run, which random draws reach only by luck. A change is proposed and seen pending, a second is
- * refused while it is, it is cancelled and a second cancel refused, then two changes take effect at
- * once and a third would leave nobody able to revise the administration.
+ * Seed 0 is a tour, not a draw: the officer founds a network, reads it, and walks an
+ * administration change through each of its states in turn, then sends, lists and answers
+ * invitations, so every answer of the stateful verbs is compared on every run, which random draws
+ * reach only by luck. A change is proposed and seen pending, a second is refused while it is, it
+ * is cancelled and a second cancel refused, then two changes take effect at once and a third would
+ * leave nobody able to revise the administration. Each peer reads back before the end.
  */
 function tour(built: readonly string[]): Step[] {
   const net = ['--network', NET];
   const token = ['--token-file', TOKEN];
   const calls: [string, string[]][] = [
     ['found', ['--name', 'River Town', ...token]],
+    ['network', net],
+    ['authority-id', ['--network-hash', NET]],
     ['admin', net],
     ['propose-admin', [...net, '--threshold', 'rad=1', ...token]],
     ['admin', net],
@@ -287,6 +290,14 @@ function tour(built: readonly string[]): Step[] {
         verb,
         flags,
       })),
+    // Every peer's own readback, so each role's answer is compared on every run.
+    ...LABELS.filter((label) => label !== 'officer').map((label): Step => ({
+      kind: 'call',
+      label,
+      role: PEERS[label],
+      verb: 'readback',
+      flags: [],
+    })),
     ...LABELS.map((label): Step => ({
       kind: 'call',
       label,
