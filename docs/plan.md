@@ -40,6 +40,9 @@ so the meeting plans from results. The order after that follows the election's o
 - [x] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
       agent, two TSA doubles (one late, one silent). *(2026-12-10: `test/support/personas.ts`. The
       doubles sit behind the one `Tsa` interface in `src/time/tsa.ts`, since ADR-0003 is still open.)*
+      *(2026-12-11: ADR-0003 settled; the witness box takes party stamps and RFC 3161 tokens, the
+      latter through vt's own verifier `src/time/rfc3161.ts`, tested against tokens `openssl ts`
+      makes, RSA and ECDSA, and fresh ones when openssl is on the path. New law H8.)*
 - [x] **0.6 The two box interfaces** (ADR-0010 §1), with an in-process storage box and courier box and
       their conformance suites. Every workflow is written against these from the start. *K3.*
       Track 0's relay link (`src/relay/link.ts`) moves behind the courier box here. *(2026-12-11:
@@ -146,6 +149,14 @@ signature tasks, elections and election.
       (record signatures already bind each package to its election, so a replay into another
       election fails, but attempts and restarts are not modelled), complaints with evidence when a
       share does not open, and round deadlines.)*
+      *(Same day, second slice: attempts, complaints and deadlines, as upstream's evaluator rules 5,
+      8 and 10 have them. A keyholder whose share from a dealer does not open or fails Feldman's
+      check (`dealtShareValid`, ADR-03 §F as amended) publishes `dkg_complaint` with its transport
+      secret for the attempt; the attempt ends and the fold leaves out whoever was wrong. At most 3
+      attempts; fewer than k left fails. A keyholder silent past `dkgRoundMs` (24 h by default) is
+      `overdue` in `dkg-status`, a flag for officers that ends nothing. `test/election/dkg-faults.test.ts`
+      keeps F7 over all of it. Still open: the R0 commit-reveal, and officers revoking a keyholder,
+      which waits for election revisions (2.2).)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 

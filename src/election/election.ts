@@ -33,6 +33,8 @@ export interface ElectionBody {
   readonly keyholders: readonly string[];
   /** How many released shares rebuild the key: 2 ≤ k ≤ keyholders (F8). */
   readonly keyholderNeed: number;
+  /** How long a DKG round may wait before its silent keyholders are flagged; default 24 h. */
+  readonly dkgRoundMs?: number;
   readonly ballots: readonly Ballot[];
   readonly registrationEnds: number;
   readonly draftsClose: number;

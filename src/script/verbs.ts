@@ -141,7 +141,10 @@ const officer: Readonly<Record<string, Verb>> = {
   async publish(w, actor, a) {
     const { id, e } = await electionOf(w, actor, a);
     const r = result(await w.log(actor), e, id, await rollOf(w, actor, id, e));
-    if (r.status === 'open') throw new Error('no tally to sign: polls closed are not witnessed, or too few keys are released');
+    if (r.status === 'open')
+      throw new Error(
+        'no tally to sign: polls closed are not witnessed, or too few keys are released',
+      );
     await w.publish(actor, signResult(actor, e, id, r.tally, at(w, a)));
     return { status: result(await w.log(actor), e, id, await rollOf(w, actor, id, e)).status };
   },
@@ -239,11 +242,14 @@ const keyholder: Readonly<Record<string, Verb>> = {
     const h = w.keyholder(actor, e, id);
     const due = h.step(await w.log(actor), at(w, a));
     for (const r of due) await w.publish(actor, r);
-    return { published: due.length, ...phaseAnswer(keyPhase(await w.log(actor), e, id)) };
+    return {
+      published: due.length,
+      ...phaseAnswer(keyPhase(await w.log(actor), e, id, at(w, a))),
+    };
   },
   async 'dkg-status'(w, actor, a) {
     const { id, e } = await electionOf(w, actor, a);
-    return phaseAnswer(keyPhase(await w.log(actor), e, id));
+    return phaseAnswer(keyPhase(await w.log(actor), e, id, at(w, a)));
   },
   /** Releases this keyholder's share; refused until polls closed are witnessed (F6). */
   async release(w, actor, a) {
@@ -255,9 +261,10 @@ const keyholder: Readonly<Record<string, Verb>> = {
 };
 
 function phaseAnswer(p: ReturnType<typeof keyPhase>): Answer {
-  if (p.phase === 'ready') return { phase: 'ready', groupKey: p.key.groupKey };
+  if (p.phase === 'ready') return { phase: 'ready', attempt: p.attempt, groupKey: p.key.groupKey };
   if (p.phase === 'failed') return { phase: 'failed', reason: p.reason };
-  return { phase: p.phase, waiting: p.waiting };
+  // `overdue` is upstream's name for keyholders silent past the round deadline: a flag, not an action.
+  return { phase: p.phase, attempt: p.attempt, waiting: p.waiting, overdue: p.late };
 }
 
 const tsa: Readonly<Record<string, Verb>> = {
