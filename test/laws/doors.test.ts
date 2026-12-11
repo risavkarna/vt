@@ -46,6 +46,8 @@ import {
   NO_BALLOT,
   REVISION,
   REVISION_FILE,
+  RELAYS,
+  RELAYS_FILE,
 } from '../diff/script';
 
 const LABEL: Record<Role, string> = { officer: 'officer', keyholder: 'kh-a', voter: 'v1' };
@@ -57,6 +59,7 @@ const TWINS: readonly Twin[] = ['cli', 'door'];
 let scratch = '';
 let tokenFile = '';
 let revisionFile = '';
+let relaysFile = '';
 const daemons = new Map<Twin, Map<Role, Daemon>>(TWINS.map((t) => [t, new Map()]));
 let closeRelay: () => void = () => {};
 
@@ -68,6 +71,8 @@ beforeAll(async () => {
   writeFileSync(tokenFile, `${'ab'.repeat(32)}\n`, { mode: 0o600 });
   revisionFile = join(scratch, 'revision.json');
   writeFileSync(revisionFile, REVISION_FILE, { mode: 0o600 });
+  relaysFile = join(scratch, 'relays.txt');
+  writeFileSync(relaysFile, RELAYS_FILE, { mode: 0o600 });
   const relayEnv = join(scratch, 'relay.env');
   writeFileSync(
     relayEnv,
@@ -225,11 +230,13 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                 ? authority
                 : f === BALLOT
                   ? ballot
-                  : f === REVISION
-                    ? revisionFile
-                    : f.startsWith(SECRET_PREFIX)
-                      ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                      : f,
+                  : f === RELAYS
+                    ? relaysFile
+                    : f === REVISION
+                      ? revisionFile
+                      : f.startsWith(SECRET_PREFIX)
+                        ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                        : f,
     ),
   ];
 };

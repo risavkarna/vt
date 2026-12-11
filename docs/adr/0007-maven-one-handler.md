@@ -267,3 +267,13 @@ so vt keeps the rejection as a private draft (X9). Task keys are `ballot-` and 1
 hash of the ballot proposal's id; the runner compares them as names. Open against upstream: other
 kinds of task (an administration change above a `rad` threshold of 1, registrations) and
 `tasks --authority`'s device-change requests.
+
+Added the same day, the network revision verbs. Upstream's `propose-network-revision`,
+`cancel-network-revision` and `resend-network-revision` write unsigned rows, so vt keeps them as
+drafts (X9): a `network_proposal` that revises the live network, numbered one more than the highest
+revision under its name, and a `network_proposal_close` for a withdrawal, a resend or an applied
+proposal. `network` shows the officer's own open proposal as upstream shows its proposed row.
+`apply-network-revision` signs a new `network` record that supersedes the live one, which a replica
+takes only from an officer holding `rn` in the current administration at an `rn` threshold of 1, as
+upstream's engine refuses above it. A revised network may name an image by its url; the founding
+record still names none.

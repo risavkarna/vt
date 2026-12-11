@@ -34,10 +34,10 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `propose-admin` | Propose an administration change (add, edit or remove an officer, or thresholds) | 1 network and officers | bisimilar |
 | officer | `cancel-admin-change` | Cancel the pending administration change | 1 network and officers | bisimilar |
 | officer | `network` | Read the network: name, relay count, policies, proposed revision | 1 network and officers | bisimilar |
-| officer | `propose-network-revision` | Propose a network revision (new relays only from a 0600 `--relays-file`) | 2 elections | todo |
-| officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | todo |
-| officer | `resend-network-revision` | Re-propose the proposed network revision | 2 elections | todo |
-| officer | `apply-network-revision` | Sign and apply the proposed network revision (single approver) | 2 elections | todo |
+| officer | `propose-network-revision` | Propose a network revision (new relays only from a 0600 `--relays-file`) | 2 elections | built |
+| officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | built |
+| officer | `resend-network-revision` | Re-propose the proposed network revision | 2 elections | built |
+| officer | `apply-network-revision` | Sign and apply the proposed network revision (single approver) | 2 elections | built |
 | officer | `authorities` | List pinned authorities and search authorities by name | 1 network and officers | todo |
 | officer | `pin-authority` | Pin an authority | 1 network and officers | todo |
 | officer | `unpin-authority` | Unpin an authority | 1 network and officers | todo |

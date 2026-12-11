@@ -33,6 +33,8 @@ import {
   PEERS,
   REVISION,
   REVISION_FILE,
+  RELAYS,
+  RELAYS_FILE,
   TOKEN,
   type Label,
   type Step,
@@ -164,6 +166,11 @@ class Made {
     if (!existsSync(path)) writeFileSync(path, REVISION_FILE, { mode: 0o600, flag: 'wx' });
     return path;
   }
+  relaysFile(): string {
+    const path = join(this.scratch, 'tokens', 'relays.txt');
+    if (!existsSync(path)) writeFileSync(path, RELAYS_FILE, { mode: 0o600, flag: 'wx' });
+    return path;
+  }
   token(label: Label): string {
     const path = join(this.scratch, 'tokens', `${label}.token`);
     if (!existsSync(path))
@@ -190,11 +197,13 @@ class Made {
                 ? (this.authorities.get(label) ?? NO_AUTHORITY)
                 : f === BALLOT
                   ? (this.ballots.get(label) ?? NO_BALLOT)
-                  : f === REVISION
-                    ? this.revisionFile()
-                    : f.startsWith(SECRET_PREFIX)
-                      ? this.secret(f.slice(SECRET_PREFIX.length))
-                      : f,
+                  : f === RELAYS
+                    ? this.relaysFile()
+                    : f === REVISION
+                      ? this.revisionFile()
+                      : f.startsWith(SECRET_PREFIX)
+                        ? this.secret(f.slice(SECRET_PREFIX.length))
+                        : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {

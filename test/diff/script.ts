@@ -69,6 +69,10 @@ export const NO_BALLOT = 'ballot-0';
 /** A flag value each side makes: a 0600 revision file for `revise-election` (`REVISION_FILE`). */
 export const REVISION = '$revision-file';
 /** What the revision file holds: two fields laid over the current revision. */
+/** A flag value each side makes: a 0600 file of one relay address (`RELAYS_FILE`). */
+export const RELAYS = '$relays-file';
+export const RELAYS_FILE =
+  '/dns4/relay.example/tcp/4001/p2p/12D3KooWDpJ7As7BWAwRMfu1VU2WCqNjvq387JEYKDBj4kx6nXTN\n';
 export const REVISION_FILE = `${JSON.stringify({ tags: ['revised'], instructions: '# revised' })}\n`;
 /** The election id a call names before its peer has created one. */
 export const NO_ELECTION = 'election-0';
@@ -298,6 +302,28 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     [...AT_AUTHORITY, '--token-file', TOKEN],
     ['--network', NET, '--token-file', TOKEN],
     [...AT_AUTHORITY],
+  ],
+  'propose-network-revision': [
+    ['--network', NET, '--name', 'Hill Town'],
+    ['--network', NET, '--relays-file', RELAYS, '--tsa-count', '0'],
+    ['--network', NET, '--election-type', 'a', '--image-url', 'https://example.org/a.png'],
+    ['--network', NET],
+    ['--network', NET, '--name', '<x>'],
+    ['--network', NET, '--election-type', 'x'],
+    ['--network', NET, '--tsa', 'not a url'],
+    ['--network', NET, '--relays-file', 'rel/relays'],
+  ],
+  'cancel-network-revision': [
+    ['--network', NET],
+    ['--network', 'bad'],
+  ],
+  'resend-network-revision': [
+    ['--network', NET],
+    ['--network', 'bad'],
+  ],
+  'apply-network-revision': [
+    ['--network', NET, '--token-file', TOKEN],
+    ['--network', NET],
   ],
   'invite-keyholder': [
     [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'],
@@ -671,6 +697,13 @@ export const FLOW: readonly string[] = [
   'election',
   'invite-keyholder',
   'keyholder-policy',
+  'propose-network-revision',
+  'network',
+  'resend-network-revision',
+  'cancel-network-revision',
+  'propose-network-revision',
+  'apply-network-revision',
+  'network',
 ];
 
 function flowScript(built: readonly string[]): Step[] {

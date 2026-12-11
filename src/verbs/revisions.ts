@@ -161,7 +161,7 @@ async function keyholderPolicy(peer: Peer, args: Answer): Promise<Answer> {
 }
 
 /** Upstream's `readSecretSource`: an absolute path to a private file, read and trimmed. */
-function readSecret(path: unknown): string {
+export function readSecret(path: unknown): string {
   if (typeof path !== 'string' || !isAbsolute(path)) throw networkVerbError('secret-path-relative');
   let st;
   try {

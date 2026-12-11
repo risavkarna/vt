@@ -285,7 +285,8 @@ export async function openNetwork(peer: Peer, hash: unknown): Promise<OpenNetwor
 async function network(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   const { log, net, hash } = await openOfficerNetwork(peer, args);
-  const view = networkView.of(log.records());
+  // This officer's own proposals are private drafts until applied (deviation X9).
+  const view = networkView.of([...log.records(), ...(await peer.drafts.log())]);
   if (!view) throw verbRefusal('network-not-open');
   const n = bodyOf(net);
   const authority = log.records().find((r) => r.concept === key(AUTHORITY));
