@@ -28,7 +28,8 @@ import {
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import type { ChallengeBody, CeremonyRequestBody } from '../election/ceremony';
-import { retract } from '../election/policy';
+import { commit, disclose, saltedWith } from '../election/disclosure';
+import { policyOf, retract } from '../election/policy';
 import { isReassociation } from '../election/reassociation';
 import {
   LIFECYCLE,
@@ -367,6 +368,68 @@ async function removeAttestationChallenge(peer: Peer, args: Answer): Promise<Ans
   }
 }
 
+const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
+
+/**
+ * Upstream's `disclosure-preview`: what a registrant's selective tier discloses to an audience
+ * under an election's disclosure policies, written to a 0600 file. A registrant with no selective
+ * tier discloses nothing (`null`, as upstream's missing row).
+ */
+async function disclosurePreview(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  const a = base(peer, args, ['registrant', 'election', 'audience', 'outFile']);
+  const id = idArg(a, 'registrant');
+  if (typeof a.election !== 'string' || !ELECTION_ID.test(a.election))
+    throw verbRefusal('election-required');
+  const election = a.election;
+  if (a.audience !== 'district' && a.audience !== 'everyone') throw verbRefusal('audience-invalid');
+  const audience = a.audience;
+  if (typeof a.outFile !== 'string') throw verbRefusal('out-file-required');
+  const { all } = await resolve(peer, String(a.network), String(a.authority));
+  const head = registrantNamed(all, id);
+  const req = head && requestOf(all, head);
+  let shown: Record<string, unknown> | null = null;
+  if (head && req) {
+    const keys = new IntakeKeys(peer.vault.dir);
+    const tiers = tiersOf(keys, req);
+    const secret = keys.secretFor(req.body.sealedTo);
+    try {
+      // An unread tier never yields a partial disclosure (upstream's D-52).
+      if (tiers === null || secret === null)
+        shown = { cid: head.id, root: '', disclosed: [], hidden: [], access: 'not-a-recipient' };
+      else if (tiers.selectiveDetails.length > 0) {
+        const leaves = saltedWith(secret, id, tiers.selectiveDetails);
+        const names = policyOf(all, election)
+          .disclosures.filter((d) => d.body.audience === audience || d.body.audience === 'everyone')
+          .map((d) => d.body.fieldName);
+        shown = {
+          cid: head.id,
+          root: commit(leaves),
+          ...disclose(leaves, names),
+          access: 'opened',
+        };
+      }
+    } finally {
+      secret?.fill(0);
+    }
+  }
+  try {
+    writeSecret(a.outFile, JSON.stringify(shown));
+  } catch (e) {
+    if (e instanceof SecretFileRefused) throw networkVerbError(e.code);
+    throw e;
+  }
+  return {
+    registrantId: id,
+    audience,
+    disclosed: shown !== null,
+    // Upstream counts the keys of what it disclosed.
+    fields: shown === null ? 0 : Object.keys(shown).length,
+    outFile: a.outFile,
+    ms: ms(began),
+  };
+}
+
 export const REGISTRANT_VERBS: Registry = {
   registrants,
   registrant,
@@ -375,4 +438,5 @@ export const REGISTRANT_VERBS: Registry = {
   'remove-association': removeAssociation,
   'attestation-challenges': attestationChallenges,
   'remove-attestation-challenge': removeAttestationChallenge,
+  'disclosure-preview': disclosurePreview,
 };

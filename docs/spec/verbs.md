@@ -98,7 +98,7 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | todo |
 | officer | `election` | Read one election: details, ballots and confirmation states | 2 elections | bisimilar |
 | officer | `user-history` | Read this officer's user event history | 1 network and officers | todo |
-| officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | todo |
+| officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | bisimilar |
 | officer | `association-requests` | List the authority's association requests | 3 registration | bisimilar |
 | officer | `enable-intake` | Enable encrypted registration intake | 3 registration | bisimilar |
 | officer | `approve` | Approve a registration | 3 registration | bisimilar |

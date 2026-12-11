@@ -217,6 +217,10 @@ signature tasks, elections and election.
       `reassociation-status`, `device-retired` are `bisimilar` (script `reassociated`), under
       deviation X8 and ADR-0010's amendment on re-association. Validators for the re-association
       request, its steps, and an association that supersedes others.)*
+      *(Same day, tenth slice: officer `disclosure-preview` is `bisimilar` (script `disclosed`),
+      over vt's own salted-leaf commitment (`src/election/disclosure.ts`), with salts derived
+      from the intake secret. `bridge-sync` stays open: upstream answers it only with refusals
+      until a REST bridge runs.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

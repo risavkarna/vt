@@ -120,6 +120,16 @@ export const PRIVATE_FILES: Readonly<Record<string, string>> = {
     addressLine3: '',
     party: '',
   }),
+  // The required fields and a district, for a selectively disclosed tier.
+  'registrant-district.json': JSON.stringify({
+    firstName: 'Asha',
+    lastName: 'Rai',
+    dob: '1990-01-01',
+    email: 'asha@example.org',
+    phone: '9800000000',
+    addressLine1: 'Ward 4',
+    district: 'Ilam',
+  }),
   // The two names only: the default form's other required fields are blank.
   'registrant-names.json': JSON.stringify({ firstName: 'Bimal', lastName: 'Thapa' }),
   'reason.txt': 'Duplicate of an earlier entry',
@@ -713,6 +723,122 @@ const REASSOCIATED: Step[] = (() => {
 })();
 
 /**
+ * Selective disclosure: a registrant whose district is a selective answer, previewed for each
+ * audience under the election's disclosure policy, with the refusals and an unknown registrant.
+ */
+const DISCLOSED: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('dp-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const e = ['--network', NET, '--election', ELECTION];
+  const preview = (...flags: string[]): Step => o('disclosure-preview', ...at, ...flags);
+  const who = ['--registrant', REGISTRANT, '--election', ELECTION];
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    // The policy is set before the voter joins: vt's voter holds what it took at join.
+    o(
+      'set-registration-field',
+      ...e,
+      '--field',
+      'district',
+      '--tier',
+      'selective',
+      '--requirement',
+      'optional',
+      ...t,
+      '--confirm',
+    ),
+    o(
+      'set-disclosure-policy',
+      ...e,
+      '--field',
+      'district',
+      '--audience',
+      'everyone',
+      ...t,
+      '--confirm',
+    ),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('dp-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-district.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('registrants', ...at),
+    preview(),
+    preview('--registrant', REGISTRANT),
+    preview(...who),
+    preview(...who, '--audience', 'nobody'),
+    preview(...who, '--audience', 'district'),
+    preview(...who, '--audience', 'district', '--out-file', secret('dp1')),
+    preview(...who, '--audience', 'everyone', '--out-file', secret('dp2')),
+    preview(...who, '--audience', 'everyone', '--out-file', secret('dp2')),
+    preview(
+      '--registrant',
+      '00000000-0000-4000-8000-000000000000',
+      '--election',
+      ELECTION,
+      '--audience',
+      'everyone',
+      '--out-file',
+      secret('dp3'),
+    ),
+    preview(
+      '--registrant',
+      REGISTRANT,
+      '--election',
+      'election-9',
+      '--audience',
+      'everyone',
+      '--out-file',
+      secret('dp4'),
+    ),
+    preview(
+      '--registrant',
+      REGISTRANT,
+      '--election',
+      'bad id',
+      '--audience',
+      'everyone',
+      '--out-file',
+      secret('dp5'),
+    ),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
  * The registrant roster: an approved registrant listed and read, its tiers read into private
  * files, its device's challenge removed, and each lifecycle action taken on it.
  */
@@ -1154,6 +1280,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
   roster: ROSTER,
   associated: ASSOCIATED,
   reassociated: REASSOCIATED,
+  disclosed: DISCLOSED,
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */

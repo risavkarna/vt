@@ -317,3 +317,10 @@ binding signature, so an officer matches a code without holding the voter's key.
 registrant field on the request filled in by the officer later (a record is never changed), and a
 separate retirement concept (the supersession already says which device went).
 
+Selective disclosure (same day). No record holds a registrant's selective leaves. The officer
+whose intake key opens the registration derives each salt from that key's secret, the registrant
+and the field, and commits the leaves to a root at read time; the disclosure it writes to a 0600
+file can be checked against that root. Rejected: a sealed `registrant_selective` record at
+approval, which only the officers' stores could hold and which would keep salts that the secret
+already gives back.
+

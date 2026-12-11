@@ -14,7 +14,7 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`), `disclosure-preview` | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
 | X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
@@ -152,6 +152,26 @@ of a re-association stays listed after its association.
 | `reassociation-status` | read from what the voter holds, so its own request shows `pending` at once; U's shows `fresh` until an officer imports it | equal after the import; the runner reads it only then |
 | every other field | the same as U's | equal; `ms` kind only |
 
-*Open.* Above a `vrg` threshold of 1, U's approval opens a co-signed review; C's single officer
+**Selective disclosure** (written 2026-12-11, track 3). U's approval writes a
+`RegistrantSelective` row: the selective answers as salted leaves, committed to a root by the
+crypto plugin's `setCommit`. C writes no such record. `disclosure-preview` opens the registration
+request's envelope with this officer's intake secret and derives each salt from that secret, the
+registrant id and the field's name (HKDF-SHA-256), so the same officer gets the same leaves and
+root at every read, and an audience can check a disclosure against the root as U's can. The
+commitment is C's own (SHA-256 over a domain, the name, the value and the salt; the root over the
+sorted leaf digests); C imports nothing from the plugin. A registrant with no selective answer
+discloses nothing (`null`), as U's missing row does. The file holds C's leaves, salts and root.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `disclosure-preview`: `outFile` | the 0600 file written; its root and salts are C's | kind only |
+| `disclosure-preview`: `fields` | the keys of what was disclosed, as U counts them | equal |
+
+*Rejected.* A sealed `registrant_selective` record at approval: it is an authority-only concept,
+so the shared stores that replicate the arrival law's election refuse it, and the salts it would
+keep are recoverable from the intake secret anyway.
+
+*Open.* `bridge-sync` stays `todo`: U's only answers without a REST bridge are refusals (no URL, or
+the listing failed), and a served verb needs a recorded success. Above a `vrg` threshold of 1, U's approval opens a co-signed review; C's single officer
 decides, as everywhere else in track 3 until co-signed sessions reach the intake verbs. The
 access trail is not read yet (`access-history`, track 1).
