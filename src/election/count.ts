@@ -15,6 +15,7 @@ import { sealCounts, type PenLog, type Rec } from '@cosys/meta';
 import { ANCHOR, RESULT_SEAL, VOTE_BLOCK, key } from '../concepts';
 import { canonicalJson, record, sha256 } from '../records';
 import { officerRule, type ElectionBody } from './election';
+import { openVote, releasedSecret } from './keys';
 import type { FinalBody } from './vote';
 import { witnessedAt } from './witness';
 
@@ -24,7 +25,7 @@ export const POOL_MAX = 16;
 export interface BlockBody {
   readonly election: string;
   readonly ballot: string;
-  /** The choices, sorted: no position links a vote to a voter. */
+  /** The sealed votes, sorted: no position links a vote to a voter (F2), and no one reads one before k releases. */
   readonly votes: readonly string[];
   /** The voters, sorted. */
   readonly voters: readonly string[];
@@ -107,7 +108,7 @@ export function formBlocks(
           body: {
             election: electionId,
             ballot,
-            votes: pool.map((f) => f.body.choice).sort(),
+            votes: pool.map((f) => f.body.sealed).sort(),
             voters,
           },
         }),
@@ -128,9 +129,10 @@ export interface Tally {
 
 /**
  * The tally: a fold over the blocks in canonical order, so every party gets the same answer from
- * the same records (laws B3, F5). `null` until the TSAs witness polls closed (law E4). A block
- * stamped outside the casting period, with a voter not on the roll, or whose vote and voter counts
- * differ (law F3) is excluded.
+ * the same records (laws B3, F5). `null` until the TSAs witness polls closed (law E4) and k
+ * keyholders have released good shares after it (F6, F8). A block stamped outside the casting
+ * period, with a voter not on the roll, whose vote and voter counts differ (law F3), or with a vote
+ * that does not open to an option of its ballot is excluded.
  */
 export function tally(
   log: PenLog,
@@ -139,6 +141,8 @@ export function tally(
   roll: readonly string[],
 ): Tally | null {
   if (witnessedAt(log, election, electionId, 'polls_closed') === null) return null;
+  const secret = releasedSecret(log, election, electionId);
+  if (!secret) return null;
   const onRoll = new Set(roll);
   const counts: Record<string, Record<string, number>> = {};
   for (const b of election.ballots) counts[b.id] = Object.fromEntries(b.options.map((o) => [o, 0]));
@@ -157,9 +161,12 @@ export function tally(
       excluded.push({ block: r.id, reason: 'votes and voters differ in number' });
     else if (!b.voters.every((v) => onRoll.has(v)))
       excluded.push({ block: r.id, reason: 'a voter is not on the roll' });
-    else if (!b.votes.every((v) => v in ballot))
-      excluded.push({ block: r.id, reason: 'a vote is not an option' });
     else {
+      const choices = b.votes.map((v) => openVote(secret, v, electionId, b.ballot));
+      if (!choices.every((c): c is string => c !== null && c in ballot)) {
+        excluded.push({ block: r.id, reason: 'a vote does not open to an option' });
+        continue;
+      }
       const s = seen.get(b.ballot) ?? new Set<string>();
       const again = b.voters.filter((v) => s.has(v));
       if (again.length > 0) {
@@ -169,7 +176,7 @@ export function tally(
       }
       b.voters.forEach((v) => s.add(v));
       seen.set(b.ballot, s);
-      for (const v of b.votes) ballot[v] = (ballot[v] ?? 0) + 1;
+      for (const c of choices as string[]) ballot[c] = (ballot[c] ?? 0) + 1;
     }
   }
   return { counts, disputed: [...disputed].sort(), excluded };

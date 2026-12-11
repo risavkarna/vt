@@ -23,6 +23,7 @@ import {
 import { FINAL_VOTE, key, voteDraft } from '../concepts';
 import { record } from '../records';
 import { draftWindow, tsaRule, type ElectionBody } from './election';
+import { sealVote } from './keys';
 import { attestations } from './witness';
 
 export interface DraftBody {
@@ -32,7 +33,8 @@ export interface DraftBody {
 export interface FinalBody {
   readonly election: string;
   readonly ballot: string;
-  readonly choice: string;
+  /** The choice sealed to the election key (`sealVote`): no one reads it until k shares are released. */
+  readonly sealed: string;
 }
 
 /** One voter's device: its private log of drafts, and the close once it has seen one. */
@@ -116,8 +118,11 @@ export class VoterDevice {
     return this.close !== undefined;
   }
 
-  /** The final vote on a ballot: the live draft at the close, as a fresh record naming no draft (T8). */
-  finalVote(ballot: string): Rec<FinalBody> | null {
+  /**
+   * The final vote on a ballot: the live draft at the close, sealed to the election key, as a fresh
+   * record naming no draft (T8). The seal is fresh each time, so call it once per ballot.
+   */
+  finalVote(ballot: string, groupKey: string): Rec<FinalBody> | null {
     if (!this.close) return null;
     const v = this.liveDraft(ballot);
     if (!v) return null;
@@ -126,7 +131,11 @@ export class VoterDevice {
       author: this.voter,
       stamp: this.election.castingOpens,
       entity: `${this.electionId}/${ballot}`,
-      body: { election: this.electionId, ballot, choice: v.body.choice },
+      body: {
+        election: this.electionId,
+        ballot,
+        sealed: sealVote(groupKey, this.electionId, ballot, v.body.choice),
+      },
     });
   }
 }

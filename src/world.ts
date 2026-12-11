@@ -28,11 +28,12 @@ import { memoryStorage, type StorageBox } from './boxes/storage';
 import { sharedRegistry } from './concepts';
 import type { ElectionBody } from './election/election';
 import type { FinalBody } from './election/vote';
+import { Keyholder } from './election/keys';
 import { VoterDevice } from './election/vote';
 import { sha256 } from './records';
 import { Directory, Signer, signatureRefusal, type Signed } from './signing';
 
-export type Role = 'officer' | 'voter' | 'tsa';
+export type Role = 'officer' | 'keyholder' | 'voter' | 'tsa';
 
 /** A party as a script declares it. `agent: true` gives it an agent key (AGENTS.md rule 5). */
 export interface PartySpec {
@@ -61,6 +62,8 @@ export class World {
   /** What each party was handed while online and has not yet taken. */
   private readonly handed = new Map<string, Rec[]>();
   private readonly devices = new Map<string, VoterDevice>();
+  /** Each keyholder's own DKG state per election: never in a store. */
+  private readonly keyholders = new Map<string, Keyholder>();
   private readonly registry = sharedRegistry();
   /** Every party's public key and kind, as the network's founding declares them. */
   readonly directory = new Directory();
@@ -169,5 +172,17 @@ export class World {
       this.devices.set(k, d);
     }
     return d;
+  }
+
+  /** A keyholder's seat in an election, holding its DKG state, made on first use. */
+  keyholder(name: string, election: ElectionBody, electionId: string): Keyholder {
+    this.party(name, 'keyholder');
+    const k = `${name}\u0000${electionId}`;
+    let h = this.keyholders.get(k);
+    if (!h) {
+      h = new Keyholder(name, election, electionId);
+      this.keyholders.set(k, h);
+    }
+    return h;
   }
 }

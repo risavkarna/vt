@@ -13,6 +13,18 @@
    "role": "officer"
   },
   {
+   "name": "k1",
+   "role": "keyholder"
+  },
+  {
+   "name": "k2",
+   "role": "keyholder"
+  },
+  {
+   "name": "k3",
+   "role": "keyholder"
+  },
+  {
    "name": "va",
    "role": "voter"
   },
@@ -43,9 +55,89 @@
    "as": "o1",
    "verb": "create-election",
    "args": {
-    "json": "{\"title\": \"Board 2027\", \"officers\": [\"o1\", \"o2\", \"o3\"], \"officerNeed\": 2, \"tsas\": [\"t1\", \"t2\"], \"tsaNeed\": 2, \"ballots\": [{\"id\": \"chair\", \"options\": [\"asha\", \"bimal\"]}], \"registrationEnds\": 10, \"draftsClose\": 20, \"castingOpens\": 21, \"castingCloses\": 30}"
+    "json": "{\"title\": \"Board 2027\", \"officers\": [\"o1\", \"o2\", \"o3\"], \"officerNeed\": 2, \"tsas\": [\"t1\", \"t2\"], \"tsaNeed\": 2, \"ballots\": [{\"id\": \"chair\", \"options\": [\"asha\", \"bimal\"]}], \"registrationEnds\": 10, \"draftsClose\": 20, \"castingOpens\": 21, \"castingCloses\": 30, \"keyholders\": [\"k1\", \"k2\", \"k3\"], \"keyholderNeed\": 2}"
    },
    "save": "e"
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg-status",
+   "args": {
+    "election": "$e.election"
+   }
   },
   {
    "at": 2,
@@ -261,6 +353,14 @@
   },
   {
    "at": 20,
+   "as": "k3",
+   "verb": "release",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 20,
    "as": "va",
    "verb": "cast",
    "args": {
@@ -329,6 +429,30 @@
    "args": {
     "election": "$e.election",
     "event": "polls_closed"
+   }
+  },
+  {
+   "at": 30,
+   "as": "k1",
+   "verb": "release",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 30,
+   "as": "vb",
+   "verb": "keyholders",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 30,
+   "as": "k2",
+   "verb": "release",
+   "args": {
+    "election": "$e.election"
    }
   },
   {

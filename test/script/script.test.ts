@@ -46,7 +46,13 @@ describe('scenarios/full-election.json', () => {
       expect(log.records().some((r) => r.concept === key(VOTE_BLOCK))).toBe(true);
       expect(await w.party(p.name).store.quarantined()).toEqual([]);
     }
-    expect(out.filter((o) => 'refused' in o)).toHaveLength(2);
+    // Key release waits for the witnessed polls-closed time (F6), then k = 2 releases open the votes.
+    expect(answer(out, 'release', 'k3')).toMatchObject({
+      refused: expect.stringMatching(/not witnessed/),
+    });
+    expect(answer(out, 'release', 'k2')).toMatchObject({ answer: { released: 2, need: 2 } });
+    expect(answer(out, 'dkg-status', 'k3')).toMatchObject({ answer: { phase: 'ready' } });
+    expect(out.filter((o) => 'refused' in o)).toHaveLength(3);
   });
 });
 
@@ -63,6 +69,13 @@ describe('the stores do not change what the verbs answer (K1, ADR-0010 §4)', ()
       }),
     );
     for (const db of opened) db.close();
-    expect(sqlite).toEqual(memory);
+    // The DKG and the vote seals draw fresh randomness each run, so the group key and the hash of
+    // the sealed blocks differ; ADR-0009 compares random values up to their first showing, and here
+    // each shows once.
+    const keyless = (o: unknown) =>
+      JSON.stringify(o)
+        .replace(/"groupKey":"[0-9a-f]+"/g, '"groupKey":"#1"')
+        .replace(/"setHash":"[0-9a-f]+"/g, '"setHash":"#2"');
+    expect(keyless(sqlite)).toBe(keyless(memory));
   });
 });

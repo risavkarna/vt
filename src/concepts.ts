@@ -43,6 +43,27 @@ export const RESULT_SEAL = org('result_seal', 'categorical', ['seals']);
 /** The hash of the sealed final set, published to a durable store (ADR-0005 §6). */
 export const ANCHOR = org('anchor', 'categorical', ['subject']);
 
+const crypto = (
+  name: string,
+  archetype: Concept['archetype'],
+  roles: readonly string[] = [],
+): Concept => ({
+  name,
+  version: 1,
+  metatype: 'cryptographic',
+  archetype,
+  roles,
+});
+
+/** A keyholder's DKG round-1 commitment and the transport key its round-2 shares are sealed to. */
+export const DKG_COMMITMENT = crypto('dkg_commitment', 'categorical');
+/** One round-2 share, sealed to its recipient keyholder: readable by that keyholder alone. */
+export const DKG_SHARE = crypto('dkg_share', 'categorical');
+/** A keyholder's statement of the group key it derived; the key exists when every keyholder agrees (F7). */
+export const ELECTION_KEY = crypto('election_key', 'categorical', ['cosigns']);
+/** A keyholder's released share, after polls closed are witnessed (F6). */
+export const KEY_RELEASE = crypto('key_release', 'categorical');
+
 /** The private vote drafts of one election: a window closed by its TSAs, drafts never shared. */
 export const voteDraft = (window: WindowRule): Concept => ({
   ...org('vote_draft', 'categorical', ['strikes']),
@@ -56,6 +77,10 @@ export const SHARED_CONCEPTS: readonly Concept[] = [
   REGISTRATION_DECISION,
   ROLL_FINAL,
   WITNESS_STAMP,
+  DKG_COMMITMENT,
+  DKG_SHARE,
+  ELECTION_KEY,
+  KEY_RELEASE,
   VOTE_BLOCK,
   RESULT_SEAL,
   ANCHOR,

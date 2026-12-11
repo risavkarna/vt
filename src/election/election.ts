@@ -2,7 +2,8 @@
  * The election record and its timeline (upstream `doc/election.md`, with ADR-0003 and ADR-0005).
  *
  * The record is immutable. It names the officers and how many must sign a seal, the TSAs and how
- * many must stamp a witnessed time, the ballots, and four times in order:
+ * many must stamp a witnessed time, the keyholders and how many released shares rebuild the
+ * election key, the ballots, and four times in order:
  *
  *   registrationEnds ≤ draftsClose ≤ castingOpens < castingCloses
  *
@@ -28,6 +29,10 @@ export interface ElectionBody {
   readonly officerNeed: number;
   readonly tsas: readonly string[];
   readonly tsaNeed: number;
+  /** Who holds shares of the election key (plan track 4). */
+  readonly keyholders: readonly string[];
+  /** How many released shares rebuild the key: 2 ≤ k ≤ keyholders (F8). */
+  readonly keyholderNeed: number;
   readonly ballots: readonly Ballot[];
   readonly registrationEnds: number;
   readonly draftsClose: number;
@@ -42,6 +47,13 @@ export function electionRefusal(e: ElectionBody): string | null {
   if (q) return `officers: ${q}`;
   const w = ruleRefusal(tsaRule(e));
   if (w) return `TSAs: ${w}`;
+  if (new Set(e.keyholders).size !== e.keyholders.length) return 'a keyholder is named twice';
+  if (
+    !Number.isInteger(e.keyholderNeed) ||
+    e.keyholderNeed < 2 ||
+    e.keyholderNeed > e.keyholders.length
+  )
+    return 'keyholders: k must be at least 2 and at most the number of keyholders';
   if (e.ballots.length === 0) return 'an election needs a ballot';
   if (new Set(e.ballots.map((b) => b.id)).size !== e.ballots.length)
     return 'two ballots share an id';

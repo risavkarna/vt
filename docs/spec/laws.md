@@ -173,7 +173,7 @@ not yet: B1 B2 B4 B5
 not yet: C1 C2 C4
 not yet: D1 D2 D3 D4
 not yet: E1 E3 E4 E5 E6 E7 E8
-not yet: F1 F2 F4 F5 F6 F7 F8 F9
+not yet: F1 F2 F4 F5 F9
 not yet: G1 G2 G3 G4
 not yet: H2 H3 H4 H5 H6
 not yet: T1 T2 T3 T5 T6 T7 T8 T9

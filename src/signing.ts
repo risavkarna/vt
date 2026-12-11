@@ -13,7 +13,7 @@
  *   `person` or `agent`. A record whose author is not in it, whose id is not its content's hash, or
  *   whose signature does not verify is refused (laws C5, H4).
  * - **Agents draft, people sign** (AGENTS.md rule 5, law A3). A reserved concept (the election, a
- *   registration decision, the roll seal, a final vote, the result seal) signed by an agent key is
+ *   registration decision, the roll seal, a final vote, the result seal, a key release) signed by an agent key is
  *   refused, whatever else it carries.
  *
  * Keys live in memory here; where a person's key is kept on a device is the daemon's decision.
@@ -34,6 +34,7 @@ import type { Rec } from '@cosys/meta';
 
 import {
   ELECTION,
+  KEY_RELEASE,
   FINAL_VOTE,
   REGISTRATION_DECISION,
   RESULT_SEAL,
@@ -51,7 +52,7 @@ export type KeyKind = 'person' | 'agent';
 
 /** The concepts only a person's key may sign (AGENTS.md rule 5). */
 export const RESERVED: ReadonlySet<string> = new Set(
-  [ELECTION, REGISTRATION_DECISION, ROLL_FINAL, FINAL_VOTE, RESULT_SEAL].map(key),
+  [ELECTION, REGISTRATION_DECISION, ROLL_FINAL, FINAL_VOTE, RESULT_SEAL, KEY_RELEASE].map(key),
 );
 
 /** A JSON value as deterministic CBOR. Refuses floats, `null` and anything that is not JSON. */

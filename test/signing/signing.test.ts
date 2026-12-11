@@ -180,7 +180,7 @@ describe('no secret key leaves its signer (H7, intent I4)', () => {
         expect(text).not.toContain(bytesToHex(secret));
         expect(text).not.toContain(Buffer.from(secret).toString('base64'));
       }
-      expect(out.filter((o) => 'refused' in o)).toHaveLength(2);
+      expect(out.filter((o) => 'refused' in o)).toHaveLength(3);
     },
   );
 });

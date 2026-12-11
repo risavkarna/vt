@@ -85,7 +85,7 @@ export async function run(script: Script, w = new World(script.parties)): Promis
     const base = { step: i, as: s.as, verb: s.verb };
     try {
       const role = (() => {
-        const names = (['officer', 'voter', 'tsa'] as const).filter((r) =>
+        const names = (['officer', 'keyholder', 'voter', 'tsa'] as const).filter((r) =>
           w.names(r).includes(s.as),
         );
         if (names.length === 0) throw new Error(`no party ${s.as}`);

@@ -104,6 +104,15 @@ signature tasks, elections and election.
 
 - [ ] **4.1 DKG.** Rounds 0 to 4, the evaluator as a fold that gives the same phase for the same rows.
       *F7.*
+      *(2026-12-11, first slice: `src/election/keys.ts` over `@cosys/crypto`'s threshold keys (tda
+      ADR-03 §F), the FROST DKG upstream also uses. The election names its keyholders and k. Each
+      keyholder publishes a commitment and a transport key, seals each other keyholder its round-2
+      share, then states the group key; `keyPhase` is a fold over those records, and the key exists
+      only when every keyholder states the same one (F7, kept). Keyholder verbs `dkg`, `dkg-status`
+      and `release`, voter `keyholders`. Open against upstream's five rounds: the R0 commit-reveal
+      (record signatures already bind each package to its election, so a replay into another
+      election fails, but attempts and restarts are not modelled), complaints with evidence when a
+      share does not open, and round deadlines.)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 
@@ -126,9 +135,13 @@ signature tasks, elections and election.
 
 *Engines:* key release, results and tally publication.
 
-- [ ] **6.1 Polls closed seal; key release waits for it.** *E4, F6, F8.*
+- [x] **6.1 Polls closed seal; key release waits for it.** *E4, F6, F8.*
       *(2026-12-10, PR #718: the polls-closed witness seal is built and the tally waits for it. Key
       release waits for track 4.)*
+      *(2026-12-11: a keyholder releases its share only once polls closed are witnessed in its log,
+      and a release stamped before that time is never used (F6, kept). Final votes are sealed to the
+      group key; the tally opens them once k good released shares rebuild the secret, leaving out a
+      share whose point is not its keyholder's verifying share (F8, kept).)*
 - [ ] **6.2 Tally, result seal, certification, validation records.** *E5, F5, F9, E8.*
       *(2026-12-10, PR #718: `tally`, a fold in canonical order that is null until polls closed are
       witnessed, and `result`, sealed at an officer quorum on one tally root, are built; B3 is kept by

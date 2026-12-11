@@ -30,6 +30,7 @@ import {
   status,
   type RequestBody,
 } from '../election/registration';
+import { electionKey, keyPhase, releaseCount } from '../election/keys';
 import type { FinalBody } from '../election/vote';
 import { stamp, type WitnessedEvent } from '../election/witness';
 import type { Role, World } from '../world';
@@ -140,7 +141,7 @@ const officer: Readonly<Record<string, Verb>> = {
   async publish(w, actor, a) {
     const { id, e } = await electionOf(w, actor, a);
     const r = result(await w.log(actor), e, id, await rollOf(w, actor, id, e));
-    if (r.status === 'open') throw new Error('polls are not closed: no tally to sign');
+    if (r.status === 'open') throw new Error('no tally to sign: polls closed are not witnessed, or too few keys are released');
     await w.publish(actor, signResult(actor, e, id, r.tally, at(w, a)));
     return { status: result(await w.log(actor), e, id, await rollOf(w, actor, id, e)).status };
   },
@@ -197,9 +198,12 @@ const voter: Readonly<Record<string, Verb>> = {
     const d = w.device(actor, e, id);
     if (!d.observe(await w.log(actor)))
       throw new Error('drafts are not closed yet: waiting for the TSAs');
-    const f = d.finalVote(str(a, 'ballot'));
+    const k = electionKey(await w.log(actor), e, id);
+    if (!k) throw new Error('the election key is not ready: the keyholders have not finished');
+    const f = d.finalVote(str(a, 'ballot'), k.groupKey);
     if (!f) throw new Error('no draft to cast on this ballot');
     const q = w.pool.get(id) ?? [];
+    if (q.some((x) => x.author === actor && x.body.ballot === f.body.ballot)) return { sent: true }; // already handed in: the first sealing stands
     if (!q.some((x) => x.id === f.id)) q.push(w.sign(actor, f as Rec<FinalBody>));
     w.pool.set(id, q);
     return { sent: true };
@@ -221,7 +225,40 @@ const voter: Readonly<Record<string, Verb>> = {
   async results(w, actor, a) {
     return officer['results'] ? officer['results'](w, actor, a) : {};
   },
+  /** The election's keyholders and how many have released their shares. */
+  async keyholders(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    return { keyholders: e.keyholders, ...releaseCount(await w.log(actor), e, id) };
+  },
 };
+
+const keyholder: Readonly<Record<string, Verb>> = {
+  /** Takes this keyholder's next DKG step: commit, seal its shares, or state the key it derived. */
+  async dkg(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const h = w.keyholder(actor, e, id);
+    const due = h.step(await w.log(actor), at(w, a));
+    for (const r of due) await w.publish(actor, r);
+    return { published: due.length, ...phaseAnswer(keyPhase(await w.log(actor), e, id)) };
+  },
+  async 'dkg-status'(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    return phaseAnswer(keyPhase(await w.log(actor), e, id));
+  },
+  /** Releases this keyholder's share; refused until polls closed are witnessed (F6). */
+  async release(w, actor, a) {
+    const { id, e } = await electionOf(w, actor, a);
+    const h = w.keyholder(actor, e, id);
+    await w.publish(actor, h.release(await w.log(actor), at(w, a)));
+    return releaseCount(await w.log(actor), e, id);
+  },
+};
+
+function phaseAnswer(p: ReturnType<typeof keyPhase>): Answer {
+  if (p.phase === 'ready') return { phase: 'ready', groupKey: p.key.groupKey };
+  if (p.phase === 'failed') return { phase: 'failed', reason: p.reason };
+  return { phase: p.phase, waiting: p.waiting };
+}
 
 const tsa: Readonly<Record<string, Verb>> = {
   async stamp(w, actor, a) {
@@ -256,6 +293,7 @@ export async function formPools(w: World, electionId: string, reader: string): P
 
 export const VERBS: Readonly<Record<Role, Readonly<Record<string, Verb>>>> = {
   officer,
+  keyholder,
   voter,
   tsa,
 };

@@ -29,6 +29,14 @@ import {
   signRoll,
   status,
 } from '../../src/election/registration';
+import {
+  Keyholder,
+  electionKey,
+  keyPhase,
+  openVote,
+  releasedSecret,
+  sealVote,
+} from '../../src/election/keys';
 import { VoterDevice } from '../../src/election/vote';
 import { stamp, witnessedAt } from '../../src/election/witness';
 
@@ -38,6 +46,8 @@ const ELECTION: ElectionBody = {
   officerNeed: 2,
   tsas: ['t1', 't2', 't3'],
   tsaNeed: 2,
+  keyholders: ['k1', 'k2', 'k3'],
+  keyholderNeed: 2,
   ballots: [{ id: 'chair', options: ['asha', 'bimal'] }],
   registrationEnds: 10,
   draftsClose: 20,
@@ -48,9 +58,32 @@ const ELECTION: ElectionBody = {
 const e = createElection('o1', 1, ELECTION);
 const EID = e.id;
 
+/** Runs the keyholders' DKG through records until the election key is ready (plan track 4). */
+function runKeys(base: PenLog): { log: PenLog; holders: Keyholder[] } {
+  const holders = ELECTION.keyholders.map((k) => new Keyholder(k, ELECTION, EID));
+  let log = base;
+  for (let round = 0; round < 6 && !electionKey(log, ELECTION, EID); round++)
+    for (const h of holders) log = log.appendAll(h.step(log, 5));
+  if (!electionKey(log, ELECTION, EID)) throw new Error('the DKG did not finish');
+  return { log, holders };
+}
+
+const KEYED = runKeys(PenLog.of<unknown>([e]));
+const GROUP = (electionKey(KEYED.log, ELECTION, EID) as { groupKey: string }).groupKey;
+const HOLDERS = KEYED.holders;
+
+/** The secret k1 and k2 release once polls closed are witnessed, for reading sealed votes in tests. */
+function testSecret(): Uint8Array {
+  let log = KEYED.log
+    .append(stamp('t1', EID, 'polls_closed', 30))
+    .append(stamp('t2', EID, 'polls_closed', 30));
+  for (const h of HOLDERS.slice(0, 2)) log = log.append(h.release(log, 30));
+  return releasedSecret(log, ELECTION, EID) as Uint8Array;
+}
+
 /** Registers voters, approving each with two officers, and seals the roll with o1 and o2. */
 function registered(voters: readonly string[]): PenLog {
-  let log = PenLog.of<unknown>([e]);
+  let log = KEYED.log;
   for (const v of voters) {
     const req = requestRegistration(v, EID, 2);
     log = log
@@ -163,16 +196,15 @@ describe('the vote on the voter’s devices (ADR-0005)', () => {
   it('after the witnessed close no draft is written and the final vote names no draft (T3, T8)', () => {
     const d = new VoterDevice('v1', ELECTION, EID);
     d.draft('chair', 'asha', 11);
-    expect(d.finalVote('chair')).toBeNull();
+    expect(d.finalVote('chair', GROUP)).toBeNull();
     expect(d.observe(PenLog.of<unknown>([e, stamp('t1', EID, 'drafts_close', 20)]))).toBe(false);
     expect(d.observe(closedLog)).toBe(true);
     expect(() => d.draft('chair', 'bimal', 21)).toThrow(/closed/);
-    const f = d.finalVote('chair') as Rec;
-    expect(f).toMatchObject({
-      concept: key(FINAL_VOTE),
-      refs: [],
-      body: { choice: 'asha', ballot: 'chair' },
-    });
+    const f = d.finalVote('chair', GROUP) as Rec<{ sealed: string }>;
+    expect(f).toMatchObject({ concept: key(FINAL_VOTE), refs: [], body: { ballot: 'chair' } });
+    expect(JSON.stringify(f)).not.toContain('asha');
+    expect(openVote(testSecret(), f.body.sealed, EID, 'chair')).toBe('asha');
+    expect(openVote(testSecret(), f.body.sealed, EID, 'treasurer')).toBeNull();
   });
 
   keeps(
@@ -216,7 +248,8 @@ describe('the vote on the voter’s devices (ADR-0005)', () => {
     b.draft('chair', 'bimal', 25); // b had not seen the close yet
     a.syncWith(b);
     expect(a.liveDraft('chair')?.body.choice).toBe('asha');
-    expect(a.finalVote('chair')?.body.choice).toBe('asha');
+    const f = a.finalVote('chair', GROUP);
+    expect(openVote(testSecret(), f?.body.sealed ?? '', EID, 'chair')).toBe('asha');
   });
 
   it('drafts sync only between one voter’s own devices', () => {
@@ -240,13 +273,15 @@ function election(choices: Readonly<Record<string, string>>): PenLog {
     .append(stamp('t1', EID, 'drafts_close', 20))
     .append(stamp('t2', EID, 'drafts_close', 20));
   devices.forEach((d) => d.observe(log));
-  const finals = devices.map((d) => d.finalVote('chair') as Rec<never>);
+  const finals = devices.map((d) => d.finalVote('chair', GROUP) as Rec<never>);
   const { blocks, refused } = formBlocks(finals, ELECTION, EID, roll, 21);
   expect(refused).toEqual([]);
   log = log.appendAll(blocks);
-  return log
+  log = log
     .append(stamp('t2', EID, 'polls_closed', 30))
     .append(stamp('t3', EID, 'polls_closed', 30));
+  for (const h of HOLDERS.slice(0, 2)) log = log.append(h.release(log, 30));
+  return log;
 }
 
 describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
@@ -278,7 +313,7 @@ describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
         stamp('t2', EID, 'drafts_close', 20),
       ]),
     );
-    expect(reg.refusal(d.finalVote('chair') as never)).toMatch(/undeclared concept/);
+    expect(reg.refusal(d.finalVote('chair', GROUP) as never)).toMatch(/undeclared concept/);
   });
 
   it('no tally before polls close are witnessed (E4)', () => {
@@ -297,7 +332,7 @@ describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
           stamp('t2', EID, 'drafts_close', 20),
         ]),
       );
-      return d.finalVote('chair') as never;
+      return d.finalVote('chair', GROUP) as never;
     });
     expect(formBlocks(finals, ELECTION, EID, ['v1', 'v2', 'v3'], 30).refused[0]?.reason).toMatch(
       /casting period/,
@@ -326,7 +361,7 @@ describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
             stamp: 21,
             entity: `${EID}/chair`,
             refs: [],
-            body: { election: EID, ballot: 'chair', choice: 'asha' },
+            body: { election: EID, ballot: 'chair', sealed: 'x' },
           }));
           const { blocks, refused } = formBlocks(finals, ELECTION, EID, voters, 21);
           const all = blocks.flatMap((b) => b.body.voters).sort();
@@ -375,12 +410,102 @@ describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
       body: {
         election: EID,
         ballot: 'chair',
-        votes: ['asha', 'asha', 'asha'],
+        votes: [0, 1, 2].map(() => sealVote(GROUP, EID, 'chair', 'asha')).sort(),
         voters: ['v1', 'v2', 'v3'],
       },
     };
     const t = tally(log.append(dup), ELECTION, EID, roll);
     expect(t?.counts).toEqual({ chair: { asha: 1, bimal: 2 } });
     expect(t?.disputed).toEqual(['v1', 'v2', 'v3']);
+  });
+});
+
+describe('the election key (plan track 4)', () => {
+  keeps(
+    'F7',
+    'the key exists only when every keyholder states the same one, and the phase is a fold of the records in any order',
+    () => {
+      const recs = KEYED.log.records().filter((r) => r.id !== e.id);
+      forAll(
+        'DKG phase is order-free',
+        gen.int(0, 1_000_000),
+        (seed) => {
+          let x = seed;
+          const shuffled = [...recs].sort(() => ((x = (x * 1103515245 + 12345) % 2 ** 31) % 3) - 1);
+          const log = PenLog.of<unknown>([e, ...shuffled]);
+          return (
+            JSON.stringify(keyPhase(log, ELECTION, EID)) ===
+            JSON.stringify(keyPhase(KEYED.log, ELECTION, EID))
+          );
+        },
+        { runs: 50 },
+      );
+      expect(keyPhase(KEYED.log, ELECTION, EID).phase).toBe('ready');
+      // Without one keyholder's statement there is no key yet.
+      const lastKey = recs.filter((r) => r.concept === 'election_key@1')[0] as Rec;
+      const missing = PenLog.of<unknown>([e, ...recs.filter((r) => r.id !== lastKey.id)]);
+      expect(electionKey(missing, ELECTION, EID)).toBeNull();
+      expect(keyPhase(missing, ELECTION, EID)).toMatchObject({
+        phase: 'confirming',
+        waiting: [lastKey.author],
+      });
+      // A keyholder that states another key makes the DKG fail; no key is used.
+      const dissent = {
+        ...lastKey,
+        id: 'dissent',
+        body: { ...(lastKey.body as object), groupKey: '02'.padEnd(66, '1') },
+      };
+      const failed = KEYED.log.append(dissent);
+      expect(keyPhase(failed, ELECTION, EID)).toMatchObject({ phase: 'failed' });
+      expect(electionKey(failed, ELECTION, EID)).toBeNull();
+    },
+  );
+
+  keeps(
+    'F6',
+    'a keyholder releases only after polls closed are witnessed, and an early release is never used',
+    () => {
+      const [k1, k2] = HOLDERS as [Keyholder, Keyholder];
+      expect(() => k1.release(KEYED.log, 25)).toThrow(/not witnessed/);
+      const closed = KEYED.log
+        .append(stamp('t1', EID, 'polls_closed', 30))
+        .append(stamp('t2', EID, 'polls_closed', 30));
+      const r1 = k1.release(closed, 30);
+      const r2 = k2.release(closed, 30);
+      expect(releasedSecret(closed.append(r1).append(r2), ELECTION, EID)).not.toBeNull();
+      // A release stamped before the witnessed close (one made early and back-dated) is ignored.
+      const early = { ...r2, id: 'early', stamp: 29 };
+      expect(releasedSecret(closed.append(r1).append(early), ELECTION, EID)).toBeNull();
+    },
+  );
+
+  keeps('F8', 'any k released shares open the votes; fewer, or a forged share, do not', () => {
+    const closed = KEYED.log
+      .append(stamp('t1', EID, 'polls_closed', 30))
+      .append(stamp('t2', EID, 'polls_closed', 30));
+    const releases = HOLDERS.map((h) => h.release(closed, 30));
+    const sealed = sealVote(GROUP, EID, 'chair', 'bimal');
+    for (const pair of [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+    ] as const) {
+      const log = closed.appendAll(pair.map((i) => releases[i] as Rec));
+      expect(openVote(releasedSecret(log, ELECTION, EID) as Uint8Array, sealed, EID, 'chair')).toBe(
+        'bimal',
+      );
+    }
+    expect(releasedSecret(closed.append(releases[0] as Rec), ELECTION, EID)).toBeNull();
+    const r0 = releases[0] as Rec<{
+      election: string;
+      share: { identifier: string; signingShare: string };
+    }>;
+    const r1 = releases[1] as typeof r0;
+    const forged = {
+      ...r1,
+      id: 'forged',
+      body: { ...r1.body, share: { ...r1.body.share, signingShare: r0.body.share.signingShare } },
+    };
+    expect(releasedSecret(closed.append(r0).append(forged), ELECTION, EID)).toBeNull();
   });
 });
