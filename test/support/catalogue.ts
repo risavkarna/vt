@@ -45,7 +45,7 @@ export const builtVerbs = (role: Role, rows = verbRows()): string[] =>
 export function lawIds(text = doc('laws.md')): string[] {
   const ids: string[] = [];
   for (const line of text.split('\n')) {
-    const m = /^\| ([A-HT]\d{1,2}) \|/.exec(line);
+    const m = /^\| ([A-Z]\d{1,2}) \|/.exec(line);
     if (m && !ids.includes(m[1] as string)) ids.push(m[1] as string);
   }
   return ids;

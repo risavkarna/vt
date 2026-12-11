@@ -40,7 +40,7 @@ function testFiles(dir: string): string[] {
 /** The laws some test keeps: the ids named in `keeps('<id>', ...)` calls. */
 const tested = new Set(
   testFiles(HERE).flatMap((f) =>
-    [...readFileSync(f, 'utf8').matchAll(/\bkeeps\(\s*'([A-HT]\d{1,2})'/g)].map(
+    [...readFileSync(f, 'utf8').matchAll(/\bkeeps\(\s*'([A-Z]\d{1,2})'/g)].map(
       (m) => m[1] as string,
     ),
   ),
