@@ -82,7 +82,6 @@ const TIMES = new Set([
   'decideMs',
   'publishMs',
 ]);
-const FILES = new Set(['shareFile']);
 /** The lists of invitations `invites` answers. */
 const INVITATIONS = new Set(['officer', 'authority']);
 const isRows = (x: unknown): x is Record<string, unknown>[] =>
@@ -143,7 +142,6 @@ export function normaliseValue(
     else if (MEASURES.has(k) && typeof x === 'number') out[k] = '<measure>';
     else if (IDS.has(k) && typeof x === 'string') out[k] = ids.name(x);
     else if (ORDERED_INSTANTS.has(k) && typeof x === 'string') out[k] = ids.instant(x);
-    else if (FILES.has(k) && typeof x === 'string') out[k] = '<file>';
     else if (INVITATIONS.has(k) && isRows(x))
       out[k] = x
         .map((row) => ({ ...row, ...('slot' in row ? { slot: '<slot>' } : {}) }))
