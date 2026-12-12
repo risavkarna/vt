@@ -25,9 +25,9 @@ moves a row updates it too.
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 48 | 48 | 0 | 0 | 0 |
 | 4 keys | 11 | 11 | 7 | 0 | 4 | 0 |
-| 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
+| 5 vote | 4 | 2 | 2 | 0 | 0 | 2 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 120 | 108 | 0 | 12 | 12 |
+| All | 132 | 122 | 110 | 0 | 12 | 10 |
 
 ## Verbs
 
@@ -148,7 +148,7 @@ moves a row updates it too.
 | voter | `stage-association` | Stage the association request | 3 registration | bisimilar |
 | voter | `answer-challenge` | Answer the registration challenge | 3 registration | bisimilar |
 | voter | `read-decision` | Read the registration decision | 3 registration | bisimilar |
-| voter | `cast` | Build and sign the vote | 5 vote | todo |
+| voter | `cast` | Build and sign the vote | 5 vote | bisimilar |
 | voter | `send` | Pool and send the vote | 5 vote | todo |
 | voter | `results` | Read the election results | 5 vote | todo |
 | voter | `registration-code` | Write the registration code to a 0600 `--code-file` (registered device) | 3 registration | bisimilar |
@@ -156,7 +156,7 @@ moves a row updates it too.
 | voter | `reassociate-advance` | Advance a pending re-association | 3 registration | bisimilar |
 | voter | `reassociation-status` | Read the re-association resume state | 3 registration | bisimilar |
 | voter | `device-retired` | Read whether this device was retired | 3 registration | bisimilar |
-| voter | `receipt` | Reveal the saved vote receipt into a 0600 `--out-file` | 5 vote | todo |
+| voter | `receipt` | Reveal the saved vote receipt into a 0600 `--out-file` | 5 vote | bisimilar |
 | voter | `eligibility` | Read whether this voter may vote now | 3 registration | bisimilar |
 | voter | `registration-fields` | Read the registration form an election asks for (its field policy) | 3 registration | bisimilar |
 | voter | `election` | Read the election card (title, state, key counts) | 3 registration | bisimilar |

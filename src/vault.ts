@@ -56,6 +56,7 @@ const INFO = {
   kek: utf8('cosys-vt/vault/1/key-sealing'),
   aad: utf8('cosys-vt/vault/1/officer'),
   recovery: utf8('cosys-vt/vault/1/recovery'),
+  data: utf8('cosys-vt/vault/1/data/'),
 };
 
 /** The token in a private file, or `null` if the file is not one or holds no token. */
@@ -147,6 +148,48 @@ export class Vault {
       throw new TokenRefused(operation);
     } finally {
       token.fill(0);
+    }
+  }
+
+  /**
+   * Seals `data` under the token that holds the key, bound to `label` (a voter's saved vote, upstream's
+   * vote record sealed under the CLI's token-derived wrap key). Reads the token once; refuses any
+   * token but the vault's.
+   */
+  sealData(source: string | Uint8Array, label: string, data: Uint8Array): Uint8Array {
+    return this.withKek(source, (kek) => {
+      const nonce = randomNonce();
+      return new Uint8Array(Buffer.concat([nonce, seal(kek, nonce, data, this.aad(label))]));
+    });
+  }
+
+  /** Opens what `sealData` sealed under `label`. Reads the token once; refuses a wrong token or box. */
+  openData(source: string | Uint8Array, label: string, box: Uint8Array): Uint8Array {
+    return this.withKek(source, (kek) => {
+      if (box.length <= NONCE_BYTES) throw new TokenRefused('hold');
+      return open(kek, box.slice(0, NONCE_BYTES), box.slice(NONCE_BYTES), this.aad(label));
+    });
+  }
+
+  private aad(label: string): Uint8Array {
+    return new Uint8Array([...INFO.data, ...utf8(label)]);
+  }
+
+  private withKek<T>(source: string | Uint8Array, use: (kek: Uint8Array) => T): T {
+    const token = typeof source === 'string' ? readTokenFile(source) : Uint8Array.from(source);
+    if (token === null) throw new TokenRefused('hold');
+    const kek = hmacSha256(token, INFO.kek);
+    try {
+      const stored = readIfThere(this.path('token.check'));
+      if (stored === null || !constantTimeEqual(stored, hmacSha256(token, INFO.check)))
+        throw new TokenRefused('hold');
+      return use(kek);
+    } catch (e) {
+      if (e instanceof TokenRefused) throw e;
+      throw new TokenRefused('hold');
+    } finally {
+      token.fill(0);
+      kek.fill(0);
     }
   }
 

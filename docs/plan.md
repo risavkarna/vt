@@ -242,6 +242,10 @@ signature tasks, elections and election.
       window is closed; its open-window checks follow upstream's order over
       `src/election/vote-context.ts`, to be compared once a script opens a window. Track 3 has no
       `todo` row left.)*
+      *(2026-12-12, track 5 first slice: voter `cast` and `receipt` are `bisimilar` (script `voted`,
+      which pauses until the window opens). The saved vote is sealed under the token on the voter's
+      peer, each version a file made once (E3), and never leaves it (C6, F2). `send` waits on the
+      election key from DKG and on the pool.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

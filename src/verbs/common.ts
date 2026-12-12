@@ -33,6 +33,7 @@ import { INTAKE_CEREMONY_VERBS } from './intake-ceremony';
 import { VOTER_CEREMONY_VERBS } from './voter-ceremony';
 import { VOTER_CONTINUITY_VERBS } from './voter-continuity';
 import { VOTER_ELIGIBILITY_VERBS } from './voter-eligibility';
+import { VOTE_VERBS } from './vote';
 import { BRIDGE_SYNC_VERBS } from './bridge-sync';
 import { REGISTRANT_VERBS } from './registrants';
 import { STATS_VERBS } from './stats';
@@ -138,5 +139,6 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...VOTER_CEREMONY_VERBS,
     ...VOTER_CONTINUITY_VERBS,
     ...VOTER_ELIGIBILITY_VERBS,
+    ...VOTE_VERBS,
   },
 };

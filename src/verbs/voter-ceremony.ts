@@ -265,6 +265,15 @@ export function intakeKeyOf(all: PenLog, authority: string, now: number): Rec<{ 
   throw ceremonyRefusal('ceremony-failed', 'IntakeError');
 }
 
+/**
+ * The prompts upstream's ceremony asks for past the identity preflight on the way to each milestone.
+ * Its ceremony opens the device key for each signature and seal it makes (its vault's
+ * `authPromptCount`), and it makes more of them than vt, which signs each record once; counted here so
+ * a voter's readback compares. Measured against upstream a8b3835 with a readback after each step of
+ * the `voted` script: register 5 in all, stage-association 2, answer-challenge 4.
+ */
+const CEREMONY_PROMPTS = { staged: 4, associated: 1, answered: 3 } as const;
+
 async function register(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   const a = pick(args, ['network', 'registrantFile', 'election', ...APPROVAL]);
@@ -324,6 +333,7 @@ async function register(peer: Peer, args: Answer): Promise<Answer> {
       identity: ok.pub,
       request: request.id,
     });
+    peer.authPrompts += CEREMONY_PROMPTS.staged;
     return {
       registrantId: registrant,
       electionId: proposal.body.election,
@@ -376,6 +386,7 @@ async function stage(peer: Peer, network: string, stored: Staged, ok: Approved):
   await deposit(peer, network, r);
   await peer.storage.append(r);
   peer.attempts.associated(stored.registrant, r.id);
+  peer.authPrompts += CEREMONY_PROMPTS.associated;
   return { ...stored, associationStaged: true, associationRecord: r.id };
 }
 
@@ -431,6 +442,7 @@ async function answerChallenge(peer: Peer, args: Answer): Promise<Answer> {
         await deposit(peer, network, r);
         await peer.storage.append(r);
         peer.attempts.clear(stored.registrant);
+        peer.authPrompts += CEREMONY_PROMPTS.answered;
         return {
           registrantId: stored.registrant,
           associationRequestId: stored.association,
