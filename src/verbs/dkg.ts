@@ -14,8 +14,8 @@
  * a refusal reports what the call cost (`unwraps=N`); a drive with nothing due costs nothing, so a
  * keyholder waiting for others needs no token.
  *
- * A keyholder's round secrets live in its daemon's memory for the ceremony, as upstream keeps them
- * in its vault; a daemon that restarts mid-ceremony starts its part again in a new attempt.
+ * A keyholder's round secrets live in its daemon's memory for the ceremony, where upstream keeps them
+ * in its vault, so a daemon that restarts mid-ceremony cannot finish it yet (plan 4.1, open).
  *
  * `dkg-status` reads the phase in upstream's words: `blocked` until every seat is taken,
  * `not-started`, `in-progress`, `restarting` after a complaint ended an attempt, `complete` and
