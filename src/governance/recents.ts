@@ -8,7 +8,8 @@
  * - a founding adds its network at the end, then opens it;
  * - opening a network moves it to the front, adding it if it was not there;
  * - a boot that knows its officer opens every listed network in turn, so the list comes back
- *   reversed.
+ *   reversed;
+ * - forgetting empties it.
  *
  * @module
  */
@@ -17,7 +18,10 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export type RecentEvent =
-  { readonly add: string } | { readonly open: string } | { readonly boot: true };
+  | { readonly add: string }
+  | { readonly open: string }
+  | { readonly boot: true }
+  | { readonly forget: true };
 
 const front = (list: readonly string[], hash: string): string[] => [
   hash,
@@ -30,6 +34,7 @@ export function recentsOf(events: readonly RecentEvent[]): string[] {
   for (const e of events) {
     if ('add' in e) list = [...list, e.add];
     else if ('open' in e) list = front(list, e.open);
+    else if ('forget' in e) list = [];
     else for (const h of [...new Set(list)]) list = front(list, h);
   }
   return list;
@@ -40,7 +45,8 @@ const isEvent = (x: unknown): x is RecentEvent =>
   x !== null &&
   ((typeof (x as { add?: unknown }).add === 'string' && Object.keys(x).length === 1) ||
     (typeof (x as { open?: unknown }).open === 'string' && Object.keys(x).length === 1) ||
-    ((x as { boot?: unknown }).boot === true && Object.keys(x).length === 1));
+    ((x as { boot?: unknown }).boot === true && Object.keys(x).length === 1) ||
+    ((x as { forget?: unknown }).forget === true && Object.keys(x).length === 1));
 
 export class Recents {
   private readonly path: string;
@@ -84,6 +90,11 @@ export class Recents {
 
   opened(hash: string): void {
     this.take({ open: hash });
+  }
+
+  /** The person cleared the list (voter `forget-networks`); a network the peer holds stays held. */
+  forget(): void {
+    this.take({ forget: true });
   }
 
   /** A boot that knows its officer reopens every listed network. */

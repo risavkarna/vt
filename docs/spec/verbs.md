@@ -140,10 +140,10 @@ daemon serves it, and the runner compares it from the first build.
 | voter | `device-retired` | Read whether this device was retired | 3 registration | todo |
 | voter | `receipt` | Reveal the saved vote receipt into a 0600 `--out-file` | 5 vote | todo |
 | voter | `eligibility` | Read whether this voter may vote now | 3 registration | todo |
-| voter | `registration-fields` | Read the registration form an election asks for (its field policy) | 3 registration | todo |
-| voter | `election` | Read the election card (title, state, key counts) | 3 registration | todo |
-| voter | `timeline` | Read the derived election timeline | 3 registration | todo |
-| voter | `keyholders` | Read the election's keyholders and released key count | 3 registration | todo |
-| voter | `forget-networks` | Clear this peer's recent-networks list | 3 registration | todo |
+| voter | `registration-fields` | Read the registration form an election asks for (its field policy) | 3 registration | bisimilar |
+| voter | `election` | Read the election card (title, state, key counts) | 3 registration | bisimilar |
+| voter | `timeline` | Read the derived election timeline | 3 registration | bisimilar |
+| voter | `keyholders` | Read the election's keyholders and released key count | 3 registration | bisimilar |
+| voter | `forget-networks` | Clear this peer's recent-networks list | 3 registration | bisimilar |
 | voter | `readback` | Read peer readiness and memory use | 3 registration | bisimilar |
 | voter | `stop` | Stop this peer daemon | 3 registration | bisimilar |

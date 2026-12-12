@@ -17,6 +17,7 @@ import { ADMIN_CHANGE_VERBS } from './admin-change';
 import { KEYHOLDER_JOIN_VERBS, OFFICER_JOIN_VERBS } from './authority-join';
 import { CERTIFY_VERBS } from './certify';
 import { ELECTION_VERBS } from './elections';
+import { VOTER_READ_VERBS } from './voter-reads';
 import { MINT_VERBS, VOTER_JOIN_VERBS } from './join';
 import { INTAKE_VERBS } from './intake';
 import { KEYHOLDER_VERBS } from './keyholders';
@@ -92,5 +93,5 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...OFFICER_JOIN_VERBS,
   },
   keyholder: { ...COMMON, ...KEYHOLDER_JOIN_VERBS, ...KEYHOLDER_SEAT_VERBS },
-  voter: { ...COMMON, ...VOTER_JOIN_VERBS },
+  voter: { ...COMMON, ...VOTER_JOIN_VERBS, ...VOTER_READ_VERBS },
 };
