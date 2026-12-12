@@ -21,20 +21,20 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 49 | 48 | 0 | 1 | 2 |
+| 1 network and officers | 51 | 49 | 49 | 0 | 0 | 2 |
 | 2 elections | 12 | 12 | 12 | 0 | 0 | 0 |
 | 3 registration | 48 | 48 | 48 | 0 | 0 | 0 |
 | 4 keys | 11 | 11 | 11 | 0 | 0 | 0 |
 | 5 vote | 4 | 2 | 2 | 0 | 0 | 2 |
 | 6 results | 6 | 6 | 6 | 0 | 0 | 0 |
-| All | 132 | 128 | 127 | 0 | 1 | 4 |
+| All | 132 | 128 | 128 | 0 | 0 | 4 |
 
 ## Verbs
 
 | Role | Verb | Upstream meaning | Track | Status |
 | --- | --- | --- | --- | --- |
 | officer | `found` | Found the network | 1 network and officers | bisimilar |
-| officer | `join` | Join a second officer's network (registered, not used by a one-officer run) | 1 network and officers | built |
+| officer | `join` | Join a second officer's network | 1 network and officers | bisimilar |
 | officer | `mint` | Mint a voter join code | 1 network and officers | bisimilar |
 | officer | `create-election` | Create the election | 2 elections | bisimilar |
 | officer | `keyholder-policy` | Set the keyholder policy | 4 keys | bisimilar |
