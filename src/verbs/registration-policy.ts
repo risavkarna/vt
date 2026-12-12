@@ -24,7 +24,7 @@ import { isAbsolute } from 'node:path';
 import type { PenLog, Rec } from '@cosys/meta';
 
 import { BALLOT_PROPOSAL, key } from '../concepts';
-import { VerbError, type Answer, type ErrorView } from '../ctl/protocol';
+import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import type { BallotProposalBody } from '../election/ballots';
 import { userIdOf } from '../governance/found';
@@ -56,7 +56,7 @@ import { Signer } from '../signing';
 import { validate } from '../validation';
 import { TokenRefused } from '../vault';
 import { directoryOf, held, openOfficerNetwork } from './officer';
-import { Refusal, verbRefusal } from './refusals';
+import { EngineError, Refusal, verbRefusal } from './refusals';
 
 const PRODUCTION_PARTY = 'votetorrent';
 const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
@@ -65,16 +65,6 @@ const APPROVAL_ARGS = ['tokenFile', 'approvalToken'];
 
 const approvalRefusal = (code: string): Refusal =>
   new Refusal('ApprovalRefusal', code, `approval refused (${code})`);
-
-/** An engine's own error, which upstream answers with its message and no code. */
-class EngineError extends VerbError {
-  constructor(readonly text: string) {
-    super('Error', '');
-  }
-  override view(): ErrorView {
-    return { name: 'Error', message: this.text, chain: ['Error'] };
-  }
-}
 
 /** Upstream's `pickArgs`: every key allowed, the colocation label dropped. */
 function pick(args: Answer, allowed: readonly string[]): Answer {

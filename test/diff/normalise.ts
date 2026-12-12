@@ -122,6 +122,7 @@ const IDS = new Set([
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set([
   'votingStartsAt',
+  'syncedAt',
   'closedAt',
   'date',
   'expiresAt',

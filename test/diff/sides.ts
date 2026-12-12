@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../../src/cli/cli';
+import { SHIM, serveBridge } from './bridge';
 import {
   AUTHORITY,
   BALLOT,
@@ -351,7 +352,16 @@ export async function runScript(
           party,
           ...(step.flags ?? []),
         ];
-        const p = launch(side.vt, argv);
+        // Each daemon reaches the fake bridge through the shim (`bridge.ts`).
+        const bridge = await serveBridge();
+        const p = launch(
+          {
+            ...side.vt,
+            args: ['--import', SHIM, ...side.vt.args],
+            env: { ...cleanEnv(), VT_DIFF_BRIDGE: bridge },
+          },
+          argv,
+        );
         daemons.set(step.label, p);
         let code: number | null = null;
         void p.exited.then((c) => (code = c));

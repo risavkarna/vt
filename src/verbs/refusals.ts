@@ -45,3 +45,13 @@ export const tokenRefused = (operation: 'provision' | 'hold'): Refusal =>
 /** Upstream's `ApprovalRefusal`: the call's approval token is absent, ambiguous or unusable. */
 export const approvalRefusal = (code: string): Refusal =>
   new Refusal('ApprovalRefusal', code, `approval refused (${code})`);
+
+/** An engine's own error, which upstream answers with its message and no code. */
+export class EngineError extends VerbError {
+  constructor(readonly text: string) {
+    super('Error', '');
+  }
+  override view(): ErrorView {
+    return { name: 'Error', message: this.text, chain: ['Error'] };
+  }
+}

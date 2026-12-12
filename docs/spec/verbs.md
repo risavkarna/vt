@@ -113,7 +113,7 @@ moves a row updates it too.
 | officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | todo |
 | officer | `bridge-config` | Read the REST registration bridge URL | 3 registration | bisimilar |
 | officer | `set-bridge-url` | Save the REST registration bridge URL | 3 registration | bisimilar |
-| officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | todo |
+| officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | bisimilar |
 | officer | `election` | Read one election: details, ballots and confirmation states | 2 elections | bisimilar |
 | officer | `user-history` | Read this officer's user event history | 1 network and officers | todo |
 | officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | bisimilar |
