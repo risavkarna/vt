@@ -20,7 +20,7 @@
 import { bytesToHex, generateSigningKey, signingPublicKey } from '@cosys/crypto';
 import { targets, type Rec } from '@cosys/meta';
 
-import { RETRACTION, USER, USER_KEY, key } from '../concepts';
+import { NETWORK, RETRACTION, USER, USER_KEY, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer } from '../daemon/peer';
 import { KEY_LIFETIME_MS, MEMBER_KEY } from '../governance/found';
@@ -175,8 +175,9 @@ async function revokeKey(peer: Peer, args: Answer): Promise<Answer> {
 }
 
 /**
- * Upstream's `getHistory`, newest first: the user's creation (`C`) with the keys it was made with,
- * each revision (`R`), each key added later (`AK`) and each key revoked (`RK`).
+ * Upstream's `getHistory`, newest first: the user's creation (`C`, but not for the network's
+ * founder, whom founding writes without an event) with the keys it was made with, each revision
+ * (`R`), each key added later (`AK`) and each key revoked (`RK`).
  */
 async function userHistory(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
@@ -187,19 +188,31 @@ async function userHistory(peer: Peer, args: Answer): Promise<Answer> {
     (r) => r.concept === key(USER) && bodyOf(r).id === me && bodyOf(r).network === network,
   );
   const created = users.find((r) => targets(r, 'supersedes').length === 0);
+  // Upstream writes no creation event for the founder: founding inserts the user row directly.
+  const founding = records.find(
+    (r) =>
+      r.concept === key(NETWORK) &&
+      bodyOf(r).id === network &&
+      targets(r, 'supersedes').length === 0,
+  );
+  const founder = founding?.author === me;
   const keys = records.filter(
     (r) => r.concept === key(USER_KEY) && bodyOf(r).user === me && bodyOf(r).network === network,
   );
   const keyIds = new Set(keys.map((k) => k.id));
   const events: { event: string; at: Rec }[] = [
-    ...users.map((u) => ({ event: u === created ? 'C' : 'R', at: u })),
+    ...users
+      .filter((u) => !(founder && u === created))
+      .map((u) => ({ event: u === created ? 'C' : 'R', at: u })),
     ...keys.filter((k) => k.stamp !== created?.stamp).map((k) => ({ event: 'AK', at: k })),
     ...records
       .filter((r) => r.concept === key(RETRACTION) && keyIds.has(targets(r, 'retracts')[0] ?? ''))
       .map((r) => ({ event: 'RK', at: r })),
   ];
+  // Upstream reads by sequence: at one stamp, the later write first.
+  const order = new Map(records.map((r, i) => [r.id, i]));
   const newest = events
-    .sort((a, b) => b.at.stamp - a.at.stamp || (a.at.id < b.at.id ? 1 : -1))
+    .sort((a, b) => b.at.stamp - a.at.stamp || order.get(b.at.id)! - order.get(a.at.id)!)
     .slice(0, 200);
   return {
     events: newest.map((e) => ({ event: e.event, timestamp: e.at.stamp })),

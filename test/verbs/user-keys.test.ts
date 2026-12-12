@@ -83,3 +83,21 @@ test('a revoked key leaves the user, and revoking it again is key-unknown', asyn
     done();
   }
 });
+
+test('user-history: the founder has no creation event, and each key added or revoked is one', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const events = async (): Promise<unknown[]> =>
+      ((await result(d, 'user-history', { network: net })).events as { event: unknown }[]).map(
+        (e) => e.event,
+      );
+    expect(await events()).toEqual([]);
+    const added = await result(d, 'add-key', { network: net, tokenFile: token });
+    expect(await events()).toEqual(['AK']);
+    await result(d, 'revoke-key', { network: net, key: String(added.added), tokenFile: token });
+    expect(await events()).toEqual(['RK', 'AK']);
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
