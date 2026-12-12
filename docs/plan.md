@@ -175,6 +175,11 @@ signature tasks, elections and election.
       hash to the code's digest. Both are `bisimilar` (script `join`), under deviation X8 and
       ADR-0010's amendment on joining. Open: records written after a join reach the voter once
       replication between daemons is built.)*
+      *(Same day, fourth slice: the voter's reads on a network it joined, `election`, `timeline`,
+      `keyholders`, `registration-fields` and `forget-networks` (`src/verbs/voter-reads.ts`): the
+      election upstream's `pickElectionId` picks, its lifecycle from the last passed timeline
+      event, and the registration form one question a kind. All five are `bisimilar` (script
+      `voter-reads`). `forget-networks` clears the recent list; the joined network stays held.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*
