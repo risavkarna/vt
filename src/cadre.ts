@@ -93,6 +93,21 @@ export class Cadre {
     }
   }
 
+  /** The officer parties a voter was admitted to a network through, first join first. */
+  joinedThrough(networkHash: string): string[] {
+    try {
+      const x: unknown = JSON.parse(
+        readFileSync(join(this.dir, 'joined', `${networkHash}.json`), 'utf8'),
+      );
+      const parties = (x as { parties?: unknown }).parties;
+      return Array.isArray(parties)
+        ? parties.filter((p): p is string => typeof p === 'string')
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
   /** A new voter pass for a network, held by this peer. */
   mint(networkHash: string): {
     readonly key: string;
@@ -260,6 +275,10 @@ export class Cadre {
       for (const x of records) await door.arrive(x);
       const log = PenLog.of(await this.storage.log());
       if (!founding.every((x) => log.get(x.id))) return { ok: false, reason: 'anchor-mismatch' };
+      // Where the voter's later requests go: the parties it was admitted through.
+      this.write(join(this.dir, 'joined', `${code.networkHash}.json`), {
+        parties: code.members.map(partyOf),
+      });
       return {
         ok: true,
         outcome: 'joined',

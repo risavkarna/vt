@@ -48,6 +48,7 @@ import {
   REGISTRATION_DECISION,
   REGISTRATION_FIELD,
   REGISTRATION_REQUEST,
+  ASSOCIATION_REQUEST,
   RESULT_SEAL,
   RETRACTION,
   ROLL_FINAL,
@@ -100,6 +101,14 @@ import {
   type ShareBody,
 } from './election/keys';
 import type { DecisionBody, RequestBody, RollBody } from './election/registration';
+import {
+  UUID,
+  associationEntity,
+  requestEntity,
+  type AssociationRequestBody,
+  type CeremonyRequestBody,
+  type Envelope,
+} from './election/ceremony';
 import type { StampBody } from './election/witness';
 import {
   ADMIN_CHANGE_DELAY_MS,
@@ -113,7 +122,7 @@ import {
   thresholdOf,
   toSecond,
 } from './governance/admin';
-import { ALL_SCOPES, MEMBER_KEY } from './governance/found';
+import { ALL_SCOPES, MEMBER_KEY, userIdOf } from './governance/found';
 import { INVITATION_SPAN_MS, OFFICER_INVITE, chainOf, inviteeOf } from './governance/invite';
 import { KEYHOLDER_INVITE, presetExpiry, seatEntity } from './election/keyholders';
 import { canonicalOf } from './translation/network';
@@ -1010,6 +1019,56 @@ const seatInvitation = (r: Rec, held: PenLog): Verdict =>
     );
   });
 
+const CEREMONY_REQUEST_FIELDS = ['election', 'registrant', 'key', 'sealedTo', 'envelope'];
+const envelope = (x: unknown): x is Envelope =>
+  fields(x, ['epk', 'nonce', 'ct']) &&
+  HASH.test(String((x as Envelope).epk)) &&
+  /^[0-9a-f]{48}$/.test(String((x as Envelope).nonce)) &&
+  /^(?:[0-9a-f]{2}){17,8192}$/.test(String((x as Envelope).ct));
+
+/**
+ * A voter's sealed registration request (track 3): self-keyed (its author is its key's user id),
+ * of an election proposal whose registration is still open, sealed to the intake key of an
+ * officer of that election's authority.
+ */
+const ceremonyRequest = (r: Rec, held: PenLog): Verdict => {
+  const b = r.body as CeremonyRequestBody;
+  return all(
+    () =>
+      ok(typeof b.registrant === 'string' && UUID.test(b.registrant), 'its registrant is a UUID'),
+    () => ok(typeof b.key === 'string' && HASH.test(b.key), 'its key is 32 bytes of hex'),
+    () => ok(r.author === userIdOf(b.key), "its author is its key's user id"),
+    () => ok(envelope(b.envelope), 'its envelope is sealed'),
+    () => ok(typeof b.sealedTo === 'string' && HASH.test(b.sealedTo), 'its intake key'),
+    () => ok(r.refs.length === 1, 'it names only its election proposal'),
+    () =>
+      named(r, 'of', held, (p) => {
+        if (p.concept !== key(ELECTION_PROPOSAL)) return refused('it is of an election proposal');
+        const e = p.body as ElectionProposalBody;
+        return all(
+          () => ok(b.election === e.election, "it names its proposal's election"),
+          () => ok(r.entity === requestEntity(p.entity, b.registrant), "a request's entity"),
+          () => ok(r.stamp < e.timeline.registrationEnds, 'it is made before registration ends'),
+          () => {
+            const k = held
+              .records()
+              .find(
+                (t) =>
+                  t.concept === key(USER_ENCRYPTION_KEY) &&
+                  (t.body as EncryptionKeyBody).key === b.sealedTo,
+              );
+            if (!k) return { pending: `intake key ${b.sealedTo} is not held yet` };
+            const m = managersOf(held, e.authority, r.stamp, 'vrg');
+            const officer = (k.body as EncryptionKeyBody).user;
+            if (!m || !m.officers.includes(officer))
+              return { pending: `${officer} is not held as a vrg officer of ${e.authority}` };
+            return 'valid';
+          },
+        );
+      }),
+  );
+};
+
 const VALIDATORS: Readonly<Record<string, Validator>> = {
   ...GOVERNANCE,
   [key(ELECTION)]: (r) =>
@@ -1030,19 +1089,48 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
       );
     }),
 
+  // The ceremony's request (track 3) or the in-process core's `{election}`, by its fields.
   [key(REGISTRATION_REQUEST)]: (r, held) =>
-    shaped(r, ['election'], () =>
-      election(held, (r.body as RequestBody).election, (_e, id) =>
-        all(
-          () =>
-            ok(
-              r.entity === `${id}/voter/${r.author}`,
-              "a request's entity is <election>/voter/<author>",
+    fields(r.body, CEREMONY_REQUEST_FIELDS)
+      ? ceremonyRequest(r, held)
+      : shaped(r, ['election'], () =>
+          election(held, (r.body as RequestBody).election, (_e, id) =>
+            all(
+              () =>
+                ok(
+                  r.entity === `${id}/voter/${r.author}`,
+                  "a request's entity is <election>/voter/<author>",
+                ),
+              () => ok(r.refs.length === 0, 'a request names no record'),
             ),
-          () => ok(r.refs.length === 0, 'a request names no record'),
+          ),
         ),
-      ),
-    ),
+
+  // A device's association request (track 3): by the voter of the request it is `of`.
+  [key(ASSOCIATION_REQUEST)]: (r, held) =>
+    shaped(r, ['election', 'registrant', 'request', 'deviceKey'], () => {
+      const b = r.body as AssociationRequestBody;
+      return all(
+        () => ok(typeof b.request === 'string' && UUID.test(b.request), 'its request id is a UUID'),
+        () => ok(typeof b.deviceKey === 'string' && HASH.test(b.deviceKey), 'its device key'),
+        () => ok(r.refs.length === 1, 'it names only its registration request'),
+        () =>
+          named(r, 'of', held, (q) => {
+            if (q.concept !== key(REGISTRATION_REQUEST) || !fields(q.body, CEREMONY_REQUEST_FIELDS))
+              return refused("it is of a ceremony's registration request");
+            const qb = q.body as CeremonyRequestBody;
+            return all(
+              () => ok(q.author === r.author, 'its author made the request'),
+              () =>
+                ok(
+                  b.election === qb.election && b.registrant === qb.registrant,
+                  "it names its request's election and registrant",
+                ),
+              () => ok(r.entity === associationEntity(q.entity, b.request), 'its entity'),
+            );
+          }),
+      );
+    }),
 
   [key(REGISTRATION_DECISION)]: (r, held) =>
     shaped(r, ['outcome'], () =>
