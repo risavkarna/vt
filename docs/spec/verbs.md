@@ -21,13 +21,13 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 33 | 30 | 0 | 3 | 18 |
+| 1 network and officers | 51 | 36 | 33 | 0 | 3 | 15 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 46 | 46 | 0 | 0 | 2 |
 | 4 keys | 11 | 7 | 3 | 0 | 4 | 4 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 98 | 86 | 0 | 12 | 34 |
+| All | 132 | 101 | 89 | 0 | 12 | 31 |
 
 ## Verbs
 
@@ -93,9 +93,9 @@ moves a row updates it too.
 | officer | `reassociation-review` | Review one re-association request | 3 registration | bisimilar |
 | officer | `approve-reassociation` | Approve a re-association request | 3 registration | bisimilar |
 | officer | `reject-reassociation` | Reject a re-association request | 3 registration | bisimilar |
-| officer | `user` | Read this officer's user record and keys | 1 network and officers | todo |
-| officer | `add-key` | Add a key (`--recovery` for a vault-held recovery key) | 1 network and officers | todo |
-| officer | `revoke-key` | Revoke a key | 1 network and officers | todo |
+| officer | `user` | Read this officer's user record and keys | 1 network and officers | bisimilar |
+| officer | `add-key` | Add a key (`--recovery` for a vault-held recovery key) | 1 network and officers | bisimilar |
+| officer | `revoke-key` | Revoke a key | 1 network and officers | bisimilar |
 | officer | `revise-user` | Revise the user's name, signed over the engine digest | 2 elections | built |
 | officer | `replace-signing-key` | Replace the signing key under the recovery key and renew the intake key | 1 network and officers | todo |
 | officer | `renew-intake-key` | Renew a stranded officer intake key | 3 registration | bisimilar |
