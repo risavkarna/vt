@@ -68,7 +68,7 @@ import {
   WITNESS_STAMP,
   key,
 } from './concepts';
-import { CAP, VRG, deviceEntity, peerEntity } from './governance/authority-config';
+import { deviceEntity, peerEntity } from './governance/authority-config';
 import { STATEMENT_MAX, type CosignBody, type ProposalBody } from './election/certify';
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
 import { ballotEntity, ballotRefusal, type BallotProposalBody } from './election/ballots';
@@ -595,15 +595,11 @@ const senderOrRad = (r: Rec, held: PenLog, version: Rec, authority: unknown): Ve
 
 /**
  * An entry of an authority's configuration (`src/governance/authority-config.ts`): of the authority
- * it names, by an officer holding `scope` in the administration current when it is made.
+ * it names, by an officer of the administration current when it is made. Upstream writes it under a
+ * `cap` or `vrg` signing session, whose row checks only that its author is an officer.
  */
 const configEntry =
-  (
-    fields: readonly string[],
-    entity: (b: Body) => string,
-    scope: string,
-    shape: (b: Body) => boolean,
-  ) =>
+  (fields: readonly string[], entity: (b: Body) => string, shape: (b: Body) => boolean) =>
   (r: Rec, held: PenLog): Verdict =>
     shaped(r, fields, () => {
       const b = bodyOf(r);
@@ -614,7 +610,7 @@ const configEntry =
         () => namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => 'valid'),
         () =>
           currentAt(held, b.authority, r.stamp, (g) =>
-            ok(holdersIn(g, scope).includes(r.author), `it is written by a ${scope} officer`),
+            ok(usersOf(g).includes(r.author), 'it is written by an officer'),
           ),
       );
     });
@@ -627,16 +623,15 @@ const keyRevocation = (r: Rec, t: Rec): Verdict =>
     () => ok(r.author === bodyOf(t).user, 'a user revokes its own key'),
   );
 
-/** The removal of a configuration entry: by an officer holding the scope that added it. */
+/** The removal of a configuration entry: by an officer, as upstream's signing session checks. */
 const configRetraction = (r: Rec, t: Rec, held: PenLog): Verdict => {
   const b = bodyOf(t);
-  const scope = t.concept === key(AUTHORITY_PEER) ? CAP : VRG;
   return all(
     () => ok(r.entity === `${t.entity}/retraction`, "a retraction's entity"),
     () => ok(r.stamp >= t.stamp, 'it removes an entry made before it'),
     () =>
       currentAt(held, b.authority, r.stamp, (g) =>
-        ok(holdersIn(g, scope).includes(r.author), `it is written by a ${scope} officer`),
+        ok(usersOf(g).includes(r.author), 'it is written by an officer'),
       ),
   );
 };
@@ -645,13 +640,11 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
   [key(AUTHORITY_PEER)]: configEntry(
     ['authority', 'peerId'],
     (b) => peerEntity(String(b.authority), String(b.peerId)),
-    CAP,
     (b) => typeof b.peerId === 'string' && PEER_ID.test(b.peerId),
   ),
   [key(POLLING_DEVICE)]: configEntry(
     ['authority', 'deviceHash', 'label'],
     (b) => deviceEntity(String(b.authority), String(b.deviceHash)),
-    VRG,
     (b) =>
       typeof b.deviceHash === 'string' &&
       HASH.test(b.deviceHash) &&
