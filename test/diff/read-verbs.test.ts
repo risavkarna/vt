@@ -80,7 +80,7 @@ function related(
       .slice(0, i + 1)
       .map(
         (s, n) =>
-          `  ${n}: ${s.kind === 'start' ? `start ${s.label}` : `${s.role} ${s.verb} @${s.label} ${s.flags.join(' ')}`}`,
+          `  ${n}: ${s.kind === 'start' ? `start ${s.label}` : s.kind === 'pause' ? `pause ${s.ms} ms` : `${s.role} ${s.verb} @${s.label} ${s.flags.join(' ')}`}`,
       )
       .join('\n');
     throw new Error(

@@ -5,10 +5,9 @@
  *
  * The checks run in upstream's order: the window is open, every ballot is confirmed, there is a
  * ballot, the selections fit it, this device's key is associated with exactly one approved
- * registrant of the election's authority, and no vote is saved yet. The token is asked for up
- * front, as upstream's call approval asks, but read only for the device check: a closed window
- * answers without opening it. vt keeps no saved vote yet (`cast` comes with the vote track), so
- * nothing is `already-saved`.
+ * registrant of the election's authority, and no vote is saved yet for this revision. The token
+ * is asked for up front, as upstream's call approval asks, but never opened: the device check
+ * reads the public key. `cast` (`vote.ts`) runs the same checks.
  *
  * @module
  */
@@ -24,11 +23,13 @@ import type { Peer, Registry } from '../daemon/peer';
 import { ballotConfirmation, type BallotProposalBody } from '../election/ballots';
 import { seenOf } from '../election/confirm';
 import { liveAssociations, registrantsOf } from '../election/registrant';
-import { managersOf } from '../election/setup';
+import { loadVote, peerDirOf } from '../election/saved-vote';
+import { managersOf, type ElectionProposalBody } from '../election/setup';
 import {
   officesOf,
   resolveSelections,
   selectionsForChoiceIndex,
+  type Office,
   type QuestionRef,
 } from '../election/vote-context';
 import { readPrivate } from '../secret-files';
@@ -36,10 +37,11 @@ import { requestsOf } from './intake-ceremony';
 import { voterRefusal } from './join';
 import { held } from './officer';
 import { tokenForm } from './registration-policy';
-import { approve } from './voter-ceremony';
 import {
   NoElection,
   lifecycleOf,
+  type LifecycleState,
+  type Opened,
   networkArg,
   openVoterNetwork,
   party,
@@ -54,7 +56,7 @@ const SELECTIONS_FILE_MAX_BYTES = 16_384;
 const ms = (began: number): number => Math.round(performance.now() - began);
 
 /** Upstream's `readSelectionsFile`: absolute, private, at most 16 KiB, office id to candidate ids. */
-function readSelectionsFile(path: unknown): Record<string, string[]> {
+export function readSelectionsFile(path: unknown): Record<string, string[]> {
   const invalid = (): never => {
     throw voterRefusal('selections-file-invalid');
   };
@@ -84,7 +86,11 @@ function readSelectionsFile(path: unknown): Record<string, string[]> {
 type Refused = { readonly reason: string; readonly questions?: readonly QuestionRef[] };
 
 /** The registrant this device votes as, or why there is none (upstream's `resolveVotingRegistrant`). */
-function votingRegistrant(all: PenLog, authority: string, deviceKey: string): Refused | null {
+function votingRegistrant(
+  all: PenLog,
+  authority: string,
+  deviceKey: string,
+): { readonly registrant: string } | Refused {
   const rows = liveAssociations(all).filter((r) => r.body.deviceKey === deviceKey);
   if (rows.length === 0) return { reason: 'not-registered' };
   const mine = new Set(requestsOf(all, authority).map((r) => r.id));
@@ -102,29 +108,23 @@ function votingRegistrant(all: PenLog, authority: string, deviceKey: string): Re
   });
   if (matches.length === 0) return { reason: 'not-registered' };
   if (matches.length > 1) return { reason: 'registration-ambiguous' };
-  return null;
+  return { registrant: matches[0]!.body.registrant };
 }
 
-async function eligibility(peer: Peer, args: Answer): Promise<Answer> {
-  const began = performance.now();
-  const a = pick(args, ['network', 'choiceIndex', 'selectionsFile', 'tokenFile', 'approvalToken']);
-  party(peer);
-  const network = networkArg(a);
-  if (a.choiceIndex !== undefined && a.selectionsFile !== undefined)
-    throw voterRefusal('selection-ambiguous');
-  if (
-    a.choiceIndex !== undefined &&
-    (typeof a.choiceIndex !== 'string' ||
-      !/^\d{1,2}$/.test(a.choiceIndex) ||
-      Number(a.choiceIndex) > CHOICE_INDEX_MAX)
-  )
-    throw voterRefusal('choice-index-invalid');
-  const fromFile =
-    a.selectionsFile === undefined ? undefined : readSelectionsFile(a.selectionsFile);
-  tokenForm(a);
+/** What a voter's peer reads of the current election before a vote (upstream's `VoteContext`). */
+export interface VoteContext {
+  readonly election: Rec<ElectionProposalBody>;
+  readonly electionId: string;
+  readonly revision: number;
+  readonly offices: readonly Office[];
+  readonly lifecycleState: LifecycleState;
+  readonly all: PenLog;
+  readonly authority: string;
+  readonly ballots: readonly { readonly body: BallotProposalBody; readonly confirmed: boolean }[];
+}
 
-  const o = await openVoterNetwork(peer, network);
-  const now = Date.now();
+/** Upstream's `readVoteContext`: the election the voter's peer picks, its confirmed ballots and its stage. */
+export async function readVoteContext(peer: Peer, o: Opened, now: number): Promise<VoteContext> {
   const e = pickElection(o, now);
   if (!e) throw new NoElection();
   const all = await held(peer);
@@ -137,35 +137,101 @@ async function eligibility(peer: Peer, args: Answer): Promise<Answer> {
         r.concept === key(BALLOT_PROPOSAL) && r.refs.some((x) => x.target === e.id),
     )
     .map((b) => ({
-      b,
+      body: b.body,
       confirmed: ballotConfirmation(b, '', ceb?.threshold ?? 1, seenOf(records, [], b)).confirmed,
     }));
-  const confirmed = ballots.filter((x) => x.confirmed).map((x) => x.b.body);
-  const offices = officesOf(confirmed);
-  const selections =
-    fromFile ??
-    selectionsForChoiceIndex(offices, a.choiceIndex === undefined ? 0 : Number(a.choiceIndex));
+  return {
+    election: e,
+    electionId: e.body.election,
+    // vt's revisions stay private drafts (deviation X9), so the voter sees revision 0.
+    revision: 0,
+    offices: officesOf(ballots.filter((x) => x.confirmed).map((x) => x.body)),
+    lifecycleState: lifecycleOf(e.body.timeline, now),
+    all,
+    authority: o.authority,
+    ballots,
+  };
+}
 
-  const lifecycleState = lifecycleOf(e.body.timeline, now);
-  const refuse = (r: Refused): Answer => ({
-    eligible: false,
-    reason: r.reason,
-    lifecycleState,
-    ms: ms(began),
-  });
-  if (lifecycleState !== 'Open') return refuse({ reason: 'window-closed' });
-  if (ballots.some((x) => !x.confirmed)) return refuse({ reason: 'ballot-unconfirmed' });
-  if (confirmed.length === 0) return refuse({ reason: 'no-ballots' });
-  const resolved = resolveSelections(offices, selections);
-  if (!resolved.ok) return refuse(resolved);
-  // The device check is the one step that opens the token.
-  const ok = approve(peer, a);
-  try {
-    const registrant = votingRegistrant(all, o.authority, ok.pub);
-    if (registrant !== null) return refuse(registrant);
-  } finally {
-    ok.secret.fill(0);
-  }
+export type Verdict =
+  | {
+      readonly eligible: true;
+      readonly registrant: string;
+      /** This device's public key, which signs the vote. */
+      readonly deviceKey: string;
+      readonly replacesStale: boolean;
+    }
+  | (Refused & { readonly eligible: false });
+
+/**
+ * Upstream's `evaluateVoteEligibility`, in its order: the window is open, every ballot is confirmed,
+ * there is a ballot, the selections fit it, this device's key is associated with exactly one
+ * approved registrant of the election's authority, and no vote is saved for this revision. The
+ * device check reads the public key alone, as upstream's producer does, so eligibility opens no
+ * key and asks for no prompt. A stale vote (an earlier revision) does not refuse.
+ */
+export function evaluate(
+  peer: Peer,
+  c: VoteContext,
+  selections: Readonly<Record<string, unknown>>,
+): Verdict {
+  const no = (r: Refused): Verdict => ({ eligible: false, ...r });
+  if (c.lifecycleState !== 'Open') return no({ reason: 'window-closed' });
+  if (c.ballots.some((x) => !x.confirmed)) return no({ reason: 'ballot-unconfirmed' });
+  if (c.ballots.length === 0) return no({ reason: 'no-ballots' });
+  const resolved = resolveSelections(c.offices, selections);
+  if (!resolved.ok) return no(resolved);
+  const pub = peer.vault.publicKey();
+  if (pub === null) throw voterRefusal('identity-absent');
+  const voting = votingRegistrant(c.all, c.authority, pub);
+  if ('reason' in voting) return no(voting);
+  const saved = loadVote(peerDirOf(peer), c.electionId, c.revision);
+  if (saved.kind === 'saved' || saved.kind === 'unreadable') return no({ reason: 'already-saved' });
+  return {
+    eligible: true,
+    registrant: voting.registrant,
+    deviceKey: pub,
+    replacesStale: saved.kind === 'stale',
+  };
+}
+
+/** The selections a call names: its file, or its choice index (default 0). */
+export const selectionsOf = (
+  c: VoteContext,
+  fromFile: Record<string, string[]> | undefined,
+  choiceIndex: unknown,
+): Record<string, string[]> =>
+  fromFile ??
+  selectionsForChoiceIndex(c.offices, choiceIndex === undefined ? 0 : Number(choiceIndex));
+
+/** Upstream's choice-index check: one or two digits, at most 63. */
+export function checkChoiceIndex(a: Answer): void {
+  if (a.choiceIndex !== undefined && a.selectionsFile !== undefined)
+    throw voterRefusal('selection-ambiguous');
+  if (
+    a.choiceIndex !== undefined &&
+    (typeof a.choiceIndex !== 'string' ||
+      !/^\d{1,2}$/.test(a.choiceIndex) ||
+      Number(a.choiceIndex) > CHOICE_INDEX_MAX)
+  )
+    throw voterRefusal('choice-index-invalid');
+}
+
+async function eligibility(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  const a = pick(args, ['network', 'choiceIndex', 'selectionsFile', 'tokenFile', 'approvalToken']);
+  party(peer);
+  const network = networkArg(a);
+  checkChoiceIndex(a);
+  const fromFile =
+    a.selectionsFile === undefined ? undefined : readSelectionsFile(a.selectionsFile);
+  tokenForm(a);
+
+  const o = await openVoterNetwork(peer, network);
+  const c = await readVoteContext(peer, o, Date.now());
+  const v = evaluate(peer, c, selectionsOf(c, fromFile, a.choiceIndex));
+  if (!v.eligible)
+    return { eligible: false, reason: v.reason, lifecycleState: c.lifecycleState, ms: ms(began) };
   return { eligible: true, ms: ms(began) };
 }
 

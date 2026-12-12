@@ -316,7 +316,11 @@ async function firstRoster(
   };
 }
 
-/** `$slot` as a twin's `invites` would name it: its first live officer invitation by name, then slot. */
+/**
+ * `$slot` on a twin: its first live officer invitation by name, then by when it was made. Slots are
+ * random, so two twins holding several invitations to one name would each pick a different one by
+ * slot, and a cancel or resend would then reach different invitations on the two doors.
+ */
 async function firstSlot(twin: Twin): Promise<string> {
   const d = daemonOf('officer', twin);
   const hash = d?.peer.recentNetworks[0];
@@ -330,7 +334,9 @@ async function firstSlot(twin: Twin): Promise<string> {
     (a, b) =>
       String((a.body as { name: unknown }).name).localeCompare(
         String((b.body as { name: unknown }).name),
-      ) || (a.id < b.id ? -1 : 1),
+      ) ||
+      a.stamp - b.stamp ||
+      (a.id < b.id ? -1 : 1),
   );
   return rows[0]?.id ?? NO_SLOT;
 }
@@ -512,6 +518,11 @@ describe('doors', () => {
           ),
         );
         for (const step of script) {
+          // A pause waits for an election's clock, as the runner does (script `voted`).
+          if (step.kind === 'pause') {
+            await new Promise((r) => setTimeout(r, step.ms));
+            continue;
+          }
           if (step.kind !== 'call' || step.verb === 'stop') continue;
           const drawn: Drawn = {
             peer: step.label,
@@ -530,8 +541,9 @@ describe('doors', () => {
         [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort(),
       );
     },
-    // The release script waits for its election's release window, about 4.5 minutes.
-    600_000,
+    // The release script waits for its election's release window, about 4.5 minutes, and script
+    // `voted` 100 s for its voting window.
+    900_000,
   );
 
   keeps(

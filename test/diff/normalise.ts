@@ -64,6 +64,7 @@ const PRIVATE_FILES = new Set([
   'outFile',
   'keyFile',
   'bundleFile',
+  'choiceFile',
 ]);
 const EMPTY_OWNER_SET = 'e3b0c442:0';
 const TIMES = new Set([
@@ -84,6 +85,8 @@ const TIMES = new Set([
   'decideMs',
   'publishMs',
   'medianTimeToDecisionMs',
+  'castMs',
+  'revealMs',
 ]);
 /** The lists of invitations `invites` answers. */
 const INVITATIONS = new Set(['officer', 'authority']);
@@ -130,6 +133,7 @@ const IDS = new Set([
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set([
+  'savedAt',
   'votingStartsAt',
   'releasingKeysAt',
   'syncedAt',
@@ -185,6 +189,9 @@ export function normaliseValue(
     else if (k === 'officers' && Array.isArray(x) && x.every((y) => typeof y === 'string'))
       out[k] = x.map((y: string) => (ID8.test(y) ? ids.name(y) : y));
     else if (PRIVATE_FILES.has(k) && typeof x === 'string') out[k] = '<private file>';
+    // A cast's ballots: ids, which carry the instant each ballot was submitted.
+    else if (k === 'ballots' && Array.isArray(x) && x.every((y) => typeof y === 'string'))
+      out[k] = x.map((y: string) => ids.name(y));
     else if (k === 'timeline' && typeof x === 'object' && x !== null && !Array.isArray(x))
       out[k] = Object.fromEntries(Object.keys(x).map((e) => [e, '<instant>']));
     else if (INSTANTS.has(k) && (typeof x === 'string' || typeof x === 'number'))
