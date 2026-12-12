@@ -14,6 +14,8 @@
  * @module
  */
 
+import { existsSync, writeFileSync } from 'node:fs';
+
 import { gen, mulberry32 } from '@cosys/meta';
 
 import type { Role } from '../../src/ctl/protocol';
@@ -79,7 +81,39 @@ export const AUTHORITY = '$authority';
  * of that side's own (0700, outside the repository), where `mint` writes and `join` reads.
  */
 export const SECRET_PREFIX = '$secret/';
+/** The id of the first request the label's latest `registrations` read listed. */
+export const REQUEST = '$request';
+export const NO_REQUEST = '00000000-0000-4000-8000-000000000000';
 export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
+/**
+ * A flag value each side makes: the path of a 0600 registrant file, written into that side's
+ * `secrets` directory with the answers `REGISTRANTS` names.
+ */
+export const REGISTRANT_PREFIX = '$registrant/';
+export const REGISTRANTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  // Every field the default form requires.
+  full: {
+    firstName: 'Asha',
+    lastName: 'Rai',
+    dob: '1990-01-01',
+    email: 'asha@example.org',
+    phone: '9800000000',
+    addressLine1: 'Ward 4',
+    addressLine2: '',
+    addressLine3: '',
+    party: '',
+  },
+  // The two names only: the default form's other required fields are blank.
+  names: { firstName: 'Bimal', lastName: 'Thapa' },
+};
+export const registrant = (name: string): string => `${REGISTRANT_PREFIX}${name}`;
+/** Writes the registrant file a `$registrant/<name>` flag names at `path`, once. */
+export function writeRegistrant(path: string, name: string): string {
+  const answers = REGISTRANTS[name];
+  if (answers && !existsSync(path))
+    writeFileSync(path, JSON.stringify(answers), { mode: 0o600, flag: 'wx' });
+  return path;
+}
 /** The authority a call names before its peer has read one: well formed, and no authority's. */
 export const NO_AUTHORITY = '0'.repeat(8);
 /** The network hash a call names before its peer has founded one. */
@@ -378,6 +412,73 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
 };
 
 /**
+ * The registration ceremony's first half, between an officer and a voter: the voter registers and
+ * stages its association, the officer's sync imports both, and each side reads them back.
+ */
+const CEREMONY: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('ceremony-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  return [
+    { kind: 'start', label: 'officer' },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('cer-fp')),
+    { kind: 'start', label: 'v1' },
+    v('read-decision', ...n),
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('read-decision', ...n),
+    v('read-decision', ...n, '--wait-for', 'nope'),
+    v('read-decision', ...n, '--wait-ms', 'x'),
+    v('stage-association', ...n, ...t),
+    v('register', ...n, '--election', ELECTION, ...t),
+    v('register', ...n, '--registrant-file', 'relative.json', ...t),
+    v('register', ...n, '--registrant-file', registrant('names'), '--election', ELECTION, ...t),
+    v('register', ...n, '--registrant-file', registrant('full'), '--election', ELECTION),
+    v('register', ...n, '--registrant-file', registrant('full'), '--election', ELECTION, ...t),
+    v('register', ...n, '--registrant-file', registrant('full'), '--election', ELECTION, ...t),
+    v('read-decision', ...n),
+    o('registrations', ...at),
+    o('association-requests', ...at),
+    v('stage-association', ...n),
+    v('stage-association', ...n, ...t),
+    v('stage-association', ...n, ...t),
+    v('read-decision', ...n),
+    o('peer-sync', ...at),
+    o('registrations', ...at),
+    o('registrations', ...at, '--detail', 'true'),
+    o('registrations', ...at, '--status', 'a'),
+    o('registrations', ...at, '--status', 'x'),
+    o('registrations', ...at, '--max', '0'),
+    o('association-requests', ...at),
+    o('association-requests', ...at, '--status', 'P'),
+    o('peer-sync', ...at, ...t),
+    o('peer-sync', '--network', NET),
+    v('read-decision', ...n, '--wait-for', 'decided', '--wait-ms', '0'),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
  * Scripts written out, beside the seeded ones, for answers a seeded script seldom reaches: each
  * founds a network, creates an election and works on it. The election's registration stays open
  * (the default lead), so neither side's speed changes an answer.
@@ -638,6 +739,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       v('stop'),
     ];
   })(),
+  ceremony: CEREMONY,
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */

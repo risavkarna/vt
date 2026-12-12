@@ -14,7 +14,7 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join` | mapping per verb, written below when each verb is built; `readback`, `mint` and `join` are written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `registrations`, `association-requests`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
 | X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
@@ -56,3 +56,24 @@ of checks, refusal codes and the 0600 files in a 0700 `secrets` directory are U'
 | `mint`: `chars` | the length of the code in C's wire form | kind only |
 | `mint`: `members` | addresses of the officer's peer in the code | one or more on both sides |
 | `join`: every field | the same as U's (`outcome` `joined` or `already-joined`, `admittedVia` `redeemed` or `already-member`, four steps or three) | equal; `ms` kind only |
+
+**The registration ceremony: `register`, `stage-association`, `read-decision`, `peer-sync`,
+`registrations`, `association-requests`** (written 2026-12-11, track 3). U's voter stages its
+sealed registration and association requests on the authority's strand, and the officer's
+`peer-sync` imports them from it. C's voter signs the same two requests as records
+(`src/election/ceremony.ts`) and deposits them in the courier mailbox of each officer party it
+joined through; the officer's `peer-sync` empties its mailbox and takes each through the arrival
+door, which knows a voter it has never seen by the key the request carries (its author is that
+key's user id). U seals the registrant's three tiers to an officer's intake key; C seals the same
+tiers to the same key, an X25519 box under HKDF-SHA-256 and XChaCha20-Poly1305. U keeps a device
+key and a voting key apart from the voter's identity key; C's device key is the voter's identity
+key until voting keys come with the vote track, so `deviceKeyTag` is the tag of that key.
+Arguments, the order of checks, refusal codes and the 0600 registrant file are U's.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `registrantId`, `associationRequestId`, `requestId`, `deviceKeyTag`, `deviceKey8` | random ids, and the tag and tail of the device key | ids, by first appearance |
+| `receivedAt`, `submittedAt`, `decidedAt` | the request's stamp; `decidedAt` is `null` until a decision | kind only |
+| `peer-sync`: `imported`, `pending`, `errors` | records the mailbox held that this sync newly holds, that wait for what they name, and that the door refused | equal |
+| `registrations`: `payloadAccess` | `opened` when this officer's intake key opens the envelope, `not-a-recipient` when it holds no such key, `unreadable` when it does not open | equal |
+| every other field | the same as U's | equal; `ms` and `detailMs` kind only |

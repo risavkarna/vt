@@ -47,11 +47,11 @@ const REVISION = /^\d{1,9}$/;
 const APPROVAL = ['tokenFile', 'approvalToken'];
 
 /** Upstream's `IntakeVerbRefusal`: the name the officer verbs use, with its own message. */
-const intakeRefusal = (code: string, causes: readonly string[] = ['VerbRefusal']): Refusal =>
+export const intakeRefusal = (code: string, causes: readonly string[] = ['VerbRefusal']): Refusal =>
   new Refusal('VerbRefusal', code, `intake verb refused (${code})`, causes);
 
 /** Upstream's `pickIntakeArgs`: allowed keys, each a string or a flag. */
-function pickIntake(args: Answer, allowed: readonly string[]): Answer {
+export function pickIntake(args: Answer, allowed: readonly string[]): Answer {
   const a = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'peer'));
   for (const [k, v] of Object.entries(a))
     if (!allowed.includes(k) || (typeof v !== 'string' && typeof v !== 'boolean'))
@@ -59,33 +59,33 @@ function pickIntake(args: Answer, allowed: readonly string[]): Answer {
   return a;
 }
 
-function intakeParty(peer: Peer): void {
+export function intakeParty(peer: Peer): void {
   const p = peer.info.party.trim();
   if (p === '') throw intakeRefusal('party-missing');
   if (p.toLowerCase() === PRODUCTION_PARTY) throw intakeRefusal('production-party');
 }
 
-function requireNetwork(a: Answer): string {
+export function requireNetwork(a: Answer): string {
   if (typeof a.network !== 'string' || a.network === '') throw intakeRefusal('network-required');
   if (!NETWORK_HASH.test(a.network)) throw networkVerbError('bad-network-hash');
   return a.network;
 }
 
-function requireAuthority(a: Answer): string {
+export function requireAuthority(a: Answer): string {
   if (typeof a.authority !== 'string' || a.authority === '')
     throw intakeRefusal('authority-required');
   if (!AUTHORITY_ID8.test(a.authority)) throw networkVerbError('bad-authority-id8');
   return a.authority;
 }
 
-interface Opened {
+export interface Opened {
   readonly all: PenLog;
   readonly log: PenLog;
   readonly authority: string;
 }
 
 /** Upstream's `resolvePrimaryAuthority`: a known network, whose primary authority is the one named. */
-async function resolve(peer: Peer, hash: string, id8: string): Promise<Opened> {
+export async function resolve(peer: Peer, hash: string, id8: string): Promise<Opened> {
   if (!peer.recentNetworks.includes(hash)) throw networkVerbError('network-unknown');
   const all = await held(peer);
   const net = networkByHash(all, hash);
@@ -97,13 +97,13 @@ async function resolve(peer: Peer, hash: string, id8: string): Promise<Opened> {
 }
 
 /** Whether a user is an officer of the authority's administration in force, in any scope. */
-const isOfficer = (log: PenLog, authority: string, user: string, at: number): boolean =>
+export const isOfficer = (log: PenLog, authority: string, user: string, at: number): boolean =>
   (['mel', 'ceb', 'vrg'] as const).some((s) =>
     managersOf(log, authority, at, s)?.officers.includes(user),
   );
 
 /** The token's secret for one call, as upstream's intake approval checks it; zeroed by the caller. */
-function intakeSecret(peer: Peer, a: Answer): Uint8Array {
+export function intakeSecret(peer: Peer, a: Answer): Uint8Array {
   const tokenFile = tokenForm(a);
   if (peer.vault.publicKey() === null) throw intakeRefusal('identity-absent');
   peer.authPrompts++;
@@ -199,7 +199,7 @@ async function setBridgeUrl(peer: Peer, args: Answer): Promise<Answer> {
 }
 
 /** Upstream's `getOfficerEncryptionKeyStatus`, reduced to the state the verbs show. */
-function intakeState(
+export function intakeState(
   keys: IntakeKeys,
   all: PenLog,
   authority: string,

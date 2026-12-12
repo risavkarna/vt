@@ -253,3 +253,28 @@ and a voter code admits up to a thousand voters.
 
 *Open.* Records written after the join reach the voter only when replication between daemons is
 built; until then the voter holds the network as it was when it joined.
+
+## Amendment, 2026-12-11: the registration ceremony over officer mailboxes
+
+*Context.* Upstream's voter stages its registration and association requests on the authority's
+strand, and an officer's `peer-sync` imports what is staged there. vt has no strand on the default
+stack, and the voter's peer holds no record that names it to the officer: a joining voter is a
+member of the officer's cadre (the amendment above), not a user of the network.
+
+*Decision.* The voter signs each request as a record of its own key and deposits it in the courier
+mailbox of every officer party it joined through, which the voter's cadre keeps from the join code.
+A request carries that key, and its author is the key's user id, so an officer's door can check a
+voter it has never seen without trusting the key for any other name. The officer's `peer-sync`
+empties its mailbox and takes each record through the arrival door, with the officer's own
+directory and those self-carried keys; what waits for a record it names is tried again at the
+next sync. The registrant's answers travel sealed to an officer's intake key, so the shared store
+holds only the envelope.
+
+*Rejected.* Publishing the voter's `USER` and `USER_KEY` to the network first: upstream's voter is
+not a user of the network, and a network user record per voter would grow every party's store.
+Sending live to the officer's peer: a request must wait for an officer who is offline, which a
+mailbox does and a live send does not.
+
+*Open.* What waits between syncs is kept in memory, so a restarted officer daemon drops it until
+the voter deposits again. Decisions travel back the same way in the ceremony's next slice.
+

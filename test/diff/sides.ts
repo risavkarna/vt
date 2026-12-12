@@ -22,6 +22,10 @@ import {
   AUTHORITY,
   BALLOT,
   SECRET_PREFIX,
+  REGISTRANT_PREFIX,
+  writeRegistrant,
+  REQUEST,
+  NO_REQUEST,
   ELECTION,
   ME8,
   NET,
@@ -156,6 +160,7 @@ class Made {
   private readonly elections = new Map<Label, string>();
   private readonly authorities = new Map<Label, string>();
   private readonly ballots = new Map<Label, string>();
+  private readonly requests = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
   }
@@ -176,6 +181,10 @@ class Made {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     return join(dir, name);
   }
+  /** A registrant file of `REGISTRANTS`, written 0600 into the `secrets` directory. */
+  registrant(name: string): string {
+    return writeRegistrant(this.secret(`registrant-${name}.json`), name);
+  }
   resolve(label: Label, flags: readonly string[]): string[] {
     return flags.map((f) =>
       f === TOKEN
@@ -192,9 +201,13 @@ class Made {
                   ? (this.ballots.get(label) ?? NO_BALLOT)
                   : f === REVISION
                     ? this.revisionFile()
-                    : f.startsWith(SECRET_PREFIX)
-                      ? this.secret(f.slice(SECRET_PREFIX.length))
-                      : f,
+                    : f === REQUEST
+                      ? (this.requests.get(label) ?? NO_REQUEST)
+                      : f.startsWith(SECRET_PREFIX)
+                        ? this.secret(f.slice(SECRET_PREFIX.length))
+                        : f.startsWith(REGISTRANT_PREFIX)
+                          ? this.registrant(f.slice(REGISTRANT_PREFIX.length))
+                          : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -206,6 +219,7 @@ class Made {
       authorityId8?: unknown;
       id?: unknown;
       ballotId?: unknown;
+      rows?: unknown;
     };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
@@ -220,6 +234,9 @@ class Made {
       this.elections.set(step.label, answer.electionId);
     if (step.verb === 'authority-id' && typeof answer.authorityId8 === 'string')
       this.authorities.set(step.label, answer.authorityId8);
+    const first = Array.isArray(answer.rows) ? (answer.rows[0] as { requestId?: unknown }) : null;
+    if (step.verb === 'registrations' && typeof first?.requestId === 'string')
+      this.requests.set(step.label, first.requestId);
     // A voter learns an election's id from its card.
     if (step.role === 'voter' && step.verb === 'election' && typeof answer.id === 'string')
       this.elections.set(step.label, answer.id);

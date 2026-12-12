@@ -180,6 +180,15 @@ signature tasks, elections and election.
       election upstream's `pickElectionId` picks, its lifecycle from the last passed timeline
       event, and the registration form one question a kind. All five are `bisimilar` (script
       `voter-reads`). `forget-networks` clears the recent list; the joined network stays held.)*
+      *(Same day, fifth slice: the registration ceremony's first half, voter `register`,
+      `stage-association` and `read-decision`, officer `peer-sync`, `registrations` and
+      `association-requests` (`src/verbs/voter-ceremony.ts`, `src/verbs/intake-ceremony.ts` over
+      `src/election/ceremony.ts`). The voter signs its registration request with its own key, its
+      answers sealed to an officer's intake key, and its association request, and deposits both in
+      the mailbox of the officer it joined through; the officer's `peer-sync` takes them through the
+      arrival door. Validators for the ceremony's `registration_request` and for
+      `association_request`. All six are `bisimilar` (script `ceremony`), under deviation X8 and
+      ADR-0010's amendment on the ceremony. Next: approve, refuse, the challenge and its answer.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

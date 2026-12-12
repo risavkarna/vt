@@ -9,8 +9,10 @@
  *   `fingerprintFile`, `shareFile`), keep only their kind; so does a seat's `expiresAt`.
  * - An election's id, also inside an engine's message, and the instants it derives from the clock (`votingStartsAt`, `closedAt`,
  *   `date`) keep only their kind.
+ * - A registrant's, an association request's and a device key's random ids are named as ids, and
+ *   the instants a registration was received, submitted or decided keep only their kind.
  * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`,
- *   `proposeMs`, `submitMs`) and host measures
+ *   `proposeMs`, `submitMs`, `detailMs`, `readMs`, `decideMs`, `publishMs`) and host measures
  *   (`rssMb`, `heapUsedMb`, and `chars`, the length of a join code in its own wire form, deviation
  *   X8) keep only their kind.
  * - Wall-clock instants an answer names (`effectiveAt`, `cancelled`) become `@1`, `@2`, ... in the
@@ -61,6 +63,10 @@ const TIMES = new Set([
   'waitMs',
   'digestMs',
   'completeMs',
+  'detailMs',
+  'readMs',
+  'decideMs',
+  'publishMs',
 ]);
 const MEASURES = new Set(['rssMb', 'heapUsedMb', 'chars']);
 const ORDERED_INSTANTS = new Set(['effectiveAt', 'cancelled']);
@@ -80,9 +86,22 @@ const IDS = new Set([
   'inviteKey8',
   'key',
   'task',
+  'registrantId',
+  'associationRequestId',
+  'requestId',
+  'deviceKeyTag',
+  'deviceKey8',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
-const INSTANTS = new Set(['votingStartsAt', 'closedAt', 'date', 'expiresAt']);
+const INSTANTS = new Set([
+  'votingStartsAt',
+  'closedAt',
+  'date',
+  'expiresAt',
+  'receivedAt',
+  'submittedAt',
+  'decidedAt',
+]);
 
 export function normaliseValue(
   v: unknown,

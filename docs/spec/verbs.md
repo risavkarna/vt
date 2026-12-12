@@ -99,11 +99,11 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `election` | Read one election: details, ballots and confirmation states | 2 elections | bisimilar |
 | officer | `user-history` | Read this officer's user event history | 1 network and officers | todo |
 | officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | todo |
-| officer | `association-requests` | List the authority's association requests | 3 registration | todo |
+| officer | `association-requests` | List the authority's association requests | 3 registration | bisimilar |
 | officer | `enable-intake` | Enable encrypted registration intake | 3 registration | bisimilar |
 | officer | `approve` | Approve a registration | 3 registration | todo |
 | officer | `refuse` | Refuse a registration (negative control) | 3 registration | todo |
-| officer | `peer-sync` | Sync peer registrations | 3 registration | todo |
+| officer | `peer-sync` | Sync peer registrations | 3 registration | bisimilar |
 | officer | `release-window` | Open the release window | 6 results | todo |
 | officer | `tally` | Tally the votes | 6 results | todo |
 | officer | `publish` | Publish the tally | 6 results | todo |
@@ -112,7 +112,7 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `capability` | Read the shared voter-invite capability | 1 network and officers | todo |
 | officer | `owner-setup` | Set up the network owner | 1 network and officers | todo |
 | officer | `authority-id` | Read the authority id | 1 network and officers | bisimilar |
-| officer | `registrations` | Read the registration queue | 3 registration | todo |
+| officer | `registrations` | Read the registration queue | 3 registration | bisimilar |
 | officer | `readback` | Read peer readiness and memory use | 1 network and officers | bisimilar |
 | officer | `stop` | Stop this peer daemon | 1 network and officers | bisimilar |
 | keyholder | `join` | Join the officer's network | 4 keys | todo |
@@ -126,10 +126,10 @@ daemon serves it, and the runner compares it from the first build.
 | keyholder | `readback` | Read peer readiness and memory use | 4 keys | bisimilar |
 | keyholder | `stop` | Stop this peer daemon | 4 keys | bisimilar |
 | voter | `join` | Join with the code | 3 registration | bisimilar |
-| voter | `register` | Register the device | 3 registration | todo |
-| voter | `stage-association` | Stage the association request | 3 registration | todo |
+| voter | `register` | Register the device | 3 registration | bisimilar |
+| voter | `stage-association` | Stage the association request | 3 registration | bisimilar |
 | voter | `answer-challenge` | Answer the registration challenge | 3 registration | todo |
-| voter | `read-decision` | Read the registration decision | 3 registration | todo |
+| voter | `read-decision` | Read the registration decision | 3 registration | bisimilar |
 | voter | `cast` | Build and sign the vote | 5 vote | todo |
 | voter | `send` | Pool and send the vote | 5 vote | todo |
 | voter | `results` | Read the election results | 5 vote | todo |

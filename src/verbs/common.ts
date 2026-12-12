@@ -23,6 +23,8 @@ import { KEYHOLDER_VERBS } from './keyholders';
 import { REVISION_VERBS } from './revisions';
 import { USER_REVISION_VERBS } from './revise-user';
 import { TASK_VERBS } from './tasks';
+import { INTAKE_CEREMONY_VERBS } from './intake-ceremony';
+import { VOTER_CEREMONY_VERBS } from './voter-ceremony';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
 
@@ -82,11 +84,12 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...INTAKE_VERBS,
     ...CERTIFY_VERBS,
     ...REVISION_VERBS,
+    ...INTAKE_CEREMONY_VERBS,
     ...MINT_VERBS,
     ...TASK_VERBS,
     ...KEYHOLDER_VERBS,
     ...USER_REVISION_VERBS,
   },
   keyholder: { ...COMMON },
-  voter: { ...COMMON, ...VOTER_JOIN_VERBS, ...VOTER_READ_VERBS },
+  voter: { ...COMMON, ...VOTER_JOIN_VERBS, ...VOTER_READ_VERBS, ...VOTER_CEREMONY_VERBS },
 };
