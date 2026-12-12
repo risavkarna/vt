@@ -159,6 +159,13 @@ export const NO_NET = '0'.repeat(32);
 export const ME8 = '$me8';
 /** The id prefix a call names before its peer has answered one. */
 export const NO_ME8 = '0'.repeat(8);
+/** A flag value each side makes: a new share file path in its `secrets` directory. */
+export const NEW_SHARE = '$share+';
+/** A flag value each side makes: the share file its peer wrote last, of those its calls named. */
+export const SHARE = '$share';
+
+/** An officer invitation's network, name and title. */
+const invitee = (name: string): string[] => ['--network', NET, '--name', name, '--title', 'Clerk'];
 /** An officer's election, and a policy write on it with its token and confirmation. */
 const IN_ELECTION = ['--network', NET, '--election', ELECTION];
 const WRITE = [...IN_ELECTION, '--token-file', TOKEN, '--confirm'];
@@ -282,6 +289,34 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET],
     ['--network', NET, '--json'],
     ['--network', NET, '--x', '1'],
+  ],
+  'invite-officer': [
+    [...invitee('Asha Rai'), '--share-file', NEW_SHARE, '--token-file', TOKEN],
+    [...invitee('Ben Ode'), '--scopes', 'rn,rad', '--share-file', NEW_SHARE, '--token-file', TOKEN],
+    [...invitee('Asha Rai'), '--share-file', SHARE, '--token-file', TOKEN],
+    [...invitee('Asha Rai'), '--share-file', 'rel.share', '--token-file', TOKEN],
+    [...invitee('Asha Rai'), '--share-file', NEW_SHARE],
+    [
+      ...invitee('Asha Rai'),
+      '--scopes',
+      'rad,zz',
+      '--share-file',
+      NEW_SHARE,
+      '--token-file',
+      TOKEN,
+    ],
+  ],
+  'accept-invite': [
+    ['--network', NET, '--kind', 'officer', '--share-file', SHARE],
+    ['--network', NET, '--kind', 'officer', '--share-file', SHARE, '--decline'],
+    ['--network', NET, '--kind', 'authority', '--share-file', SHARE],
+    ['--network', NET, '--kind', 'officer', '--share-file', 'rel'],
+    ['--network', NET, '--kind', 'officer', '--share-file', SHARE, '--token-file', TOKEN],
+  ],
+  invites: [
+    ['--network', NET],
+    ['--network', NET],
+    ['--network', 'abc'],
   ],
   'registration-policy': [
     [...IN_ELECTION],
@@ -462,6 +497,9 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET],
     ['--network', NET, '--json'],
     ['--network', NET, '--x', '1'],
+    ['--network', NET, '--authority', AUTHORITY],
+    ['--network', NET, '--authority', NO_ME8],
+    ['--network', NET, '--authority', 'x'],
   ],
   certifications: [
     ['--network', NET, '--election', ELECTION],
@@ -1409,17 +1447,20 @@ export const verbPool = (built: readonly string[]): string[] => [
 ];
 
 /**
- * Seed 7 (`TOUR_SEED`) is a tour, not a draw: the officer founds a network and walks an
- * administration change through each of its states in turn, so every answer of the stateful verbs is compared on every
- * run, which random draws reach only by luck. A change is proposed and seen pending, a second is
- * refused while it is, it is cancelled and a second cancel refused, then two changes take effect at
- * once and a third would leave nobody able to revise the administration.
+ * Seed 7 (`TOUR_SEED`) is a tour, not a draw: the officer founds a network, reads it, and walks an
+ * administration change through each of its states in turn, then sends, lists and answers
+ * invitations, so every answer of the stateful verbs is compared on every run, which random draws
+ * reach only by luck. A change is proposed and seen pending, a second is refused while it is, it
+ * is cancelled and a second cancel refused, then two changes take effect at once and a third would
+ * leave nobody able to revise the administration. Each peer reads back before the end.
  */
 function tour(built: readonly string[]): Step[] {
   const net = ['--network', NET];
   const token = ['--token-file', TOKEN];
   const calls: [string, string[]][] = [
     ['found', ['--name', 'River Town', ...token]],
+    ['network', net],
+    ['authority-id', ['--network-hash', NET]],
     ['admin', net],
     ['propose-admin', [...net, '--threshold', 'rad=1', ...token]],
     ['admin', net],
@@ -1446,6 +1487,46 @@ function tour(built: readonly string[]): Step[] {
     ['propose-admin', [...net, '--threshold', 'rad=1,rn=1', '--delay-ms', '0', ...token]],
     ['propose-admin', [...net, '--remove', ME8, ...token]],
     ['admin', net],
+    ['tasks', net],
+    ['tasks', [...net, '--authority', AUTHORITY]],
+    ['tasks', [...net, '--authority', NO_ME8]],
+    ['tasks', [...net, '--authority', 'x']],
+    ['tasks', [...net, '--authority']],
+    ['invites', net],
+    ['invite-officer', [...invitee('Asha Rai'), '--share-file', NEW_SHARE, ...token]],
+    ['invites', net],
+    ['invite-officer', [...invitee('Asha Rai'), '--share-file', SHARE, ...token]],
+    ['invite-officer', [...invitee('Asha Rai'), '--share-file', '/tmp/x.share', ...token]],
+    [
+      'invite-officer',
+      [...invitee('Asha Rai'), '--scopes', '', '--share-file', NEW_SHARE, ...token],
+    ],
+    ['invite-officer', [...net, '--name', '!bad', '--title', 'Clerk', ...token]],
+    ['invite-officer', [...net, '--name', 'Asha Rai', '--share-file', NEW_SHARE, ...token]],
+    ['invite-officer', [...invitee('Asha Rai'), ...token]],
+    ['invite-officer', [...invitee('Asha Rai'), '--share-file', NEW_SHARE, '--x', '1', ...token]],
+    [
+      'invite-officer',
+      [...invitee('Ben Ode'), '--scopes', 'rn,rad,rn', '--share-file', NEW_SHARE, ...token],
+    ],
+    ['invites', net],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE]],
+    ['invites', net],
+    ['admin', net],
+    ['propose-admin', [...net, '--add', ME8, '--title', 'Clerk', ...token]],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE]],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE, '--decline']],
+    ['accept-invite', [...net, '--kind', 'x', '--share-file', SHARE]],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', '/tmp/none.share']],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE, '--no-decline']],
+    [
+      'accept-invite',
+      [...net, '--kind', 'officer', '--share-file', SHARE, '--lookup-timeout-ms', 'x'],
+    ],
+    ['invite-officer', [...invitee('Cy Lim'), '--share-file', NEW_SHARE, ...token]],
+    ['accept-invite', [...net, '--kind', 'authority', '--share-file', SHARE]],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE, '--decline']],
+    ['invites', net],
     ['readback', []],
   ];
   return [
@@ -1459,6 +1540,14 @@ function tour(built: readonly string[]): Step[] {
         verb,
         flags,
       })),
+    // Every peer's own readback, so each role's answer is compared on every run.
+    ...LABELS.filter((label) => label !== 'officer').map((label): Step => ({
+      kind: 'call',
+      label,
+      role: PEERS[label],
+      verb: 'readback',
+      flags: [],
+    })),
     ...LABELS.map((label): Step => ({
       kind: 'call',
       label,
@@ -1470,10 +1559,10 @@ function tour(built: readonly string[]): Step[] {
 }
 
 /**
- * The officer's happy path, in the order each verb needs the one before, then each other role's
- * `readback` and `stop`: seed 0's script. Random
- * scripts reach a verb that needs an election rarely, so this one makes sure each built verb's
- * answer, and not only its refusals, is compared with upstream's.
+ * The officer's happy path, in the order each verb needs the one before, then its `readback` and
+ * each other role's: seed 0's script. Random scripts reach a verb that needs an election rarely, so
+ * this one makes sure each built verb's answer, and not only its refusals, is compared with
+ * upstream's.
  */
 export const FLOW: readonly string[] = [
   'found',
@@ -1518,6 +1607,7 @@ function flowScript(built: readonly string[]): Step[] {
         verb,
         flags: VERB_FLAGS[verb]?.[0] ?? [],
       });
+  // The officer's readback counts the prompts each verb asked for.
   steps.push({ kind: 'call', label: 'officer', role: 'officer', verb: 'readback', flags: [] });
   steps.push({ kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] });
   // Every role answers its common verbs.

@@ -10,8 +10,13 @@
  * (deviation X9). `tasks` lists the officer's open tasks, each named by a key `task-sign --task`
  * takes.
  *
- * Open against upstream: other kinds of task (an administration change above a `rad` threshold of
- * 1, registrations), and `tasks --authority`'s device-change requests.
+ * `tasks` also lists the officer's administration-change tasks (`src/governance/tasks.ts`): a
+ * change above a `rad` threshold of 1 waits on each other `rad` officer. A session that can no
+ * longer reach its threshold is hidden and counted, as upstream hides it. With `--authority` it
+ * checks upstream's intake binding and lists the device-change requests waiting on the officer,
+ * none yet.
+ *
+ * Open against upstream: signing an administration task by `task-sign --task`.
  *
  * @module
  */
@@ -27,12 +32,13 @@ import { seenOf, signBallot } from '../election/confirm';
 import { rejectionDraft } from '../election/drafts';
 import { electionsOf, managersOf, type ElectionProposalBody } from '../election/setup';
 import { currentAdmin } from '../governance/admin';
+import { adminTasks } from '../governance/tasks';
 import { Signer } from '../signing';
 import { validate } from '../validation';
 import { TokenRefused } from '../vault';
 import { approvalFile, currentElection, party, pick } from './elections';
 import { directoryOf, held, openOfficerNetwork } from './officer';
-import { tokenRefused, verbRefusal } from './refusals';
+import { Refusal, networkVerbError, tokenRefused, verbRefusal } from './refusals';
 
 type Json = Readonly<Record<string, unknown>>;
 
@@ -43,6 +49,11 @@ const MAX_WAIT_MS = 600000;
 const POLL_MS = 1000;
 /** Upstream's `SIGNATURE_TASK_KEY_RE`. */
 const TASK_KEY = /^[a-z][a-z-]{0,31}-[0-9a-f]{16}$/;
+const AUTHORITY_ID8 = /^[0-9a-f]{8}$/;
+
+/** Upstream's `IntakeVerbRefusal`, which the intake binding raises. */
+const intakeRefusal = (code: string): Refusal =>
+  new Refusal('VerbRefusal', code, `intake verb refused (${code})`);
 
 /** One open confirmation task of this officer's. */
 interface Task {
@@ -260,21 +271,41 @@ async function tasks(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   const a = pick(args, ['network', 'authority']);
   party(peer);
-  if (a.authority !== undefined) throw verbRefusal('not-supported'); // open: device requests
   const { net, log, me } = await openOfficerNetwork(peer, { network: a.network });
   const authority = String((net.body as Json).authority);
+  let deviceRequests: Answer[] | null = null;
+  if (a.authority !== undefined) {
+    // Upstream's intake binding: the network's primary authority, by the 8 hex `authority-id` shows.
+    const id8 = a.authority;
+    if (typeof id8 !== 'string' || id8 === '') throw intakeRefusal('authority-required');
+    if (!AUTHORITY_ID8.test(id8)) throw networkVerbError('bad-authority-id8');
+    if (authority.slice(0, 8) !== id8) throw networkVerbError('authority-mismatch');
+    deviceRequests = []; // device-change requests: none waits on an officer yet
+  }
   const open = await openTasks(peer, log, authority, me);
+  const changes = adminTasks(log.records(), me);
+  const shown = changes.filter((t) => !t.status.unreachable);
   return {
-    tasks: open.map((t) => ({
-      key: t.key,
-      signatureType: 'ballot',
-      threshold: t.threshold,
-      signatures: t.signatures,
-      openTasks: t.openTasks,
-      reached: t.signatures >= t.threshold,
-    })),
-    deviceRequests: null,
-    hidden: 0,
+    tasks: [
+      ...open.map((t) => ({
+        key: t.key,
+        signatureType: 'ballot',
+        threshold: t.threshold,
+        signatures: t.signatures,
+        openTasks: t.openTasks,
+        reached: t.signatures >= t.threshold,
+      })),
+      ...shown.map((t) => ({
+        key: t.key,
+        signatureType: t.signatureType,
+        threshold: t.status.threshold,
+        signatures: t.status.signatures,
+        openTasks: t.status.openTasks,
+        reached: t.status.reached,
+      })),
+    ],
+    deviceRequests,
+    hidden: changes.length - shown.length,
     ms: Math.round(performance.now() - began),
   };
 }
