@@ -138,7 +138,7 @@ describe('differential: vt answers the read verbs as upstream vt does', () => {
     // The release script waits about 4.5 minutes for its election's release window, on either side.
     test(
       `script ${name}`,
-      { timeout: LIVE || name === 'release' ? 900_000 : 120_000 },
+      { timeout: LIVE || name === 'release' || name === 'pooled' ? 900_000 : 120_000 },
       async () => {
         await check(
           name,

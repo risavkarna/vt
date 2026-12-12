@@ -23,6 +23,8 @@ import {
   INVITATION_ANSWER,
   NETWORK,
   USER_KEY,
+  VOTE_BLOCK,
+  VOTE_BLOCK_VOTER,
   authorityRegistry,
   key,
   sharedRegistry,
@@ -30,7 +32,7 @@ import {
 import type { Role } from '../ctl/protocol';
 import { Door } from '../door';
 import { signatureRefusal, type Directory } from '../signing';
-import { directoryOf } from '../verbs/officer';
+import { deviceDirectoryOf, directoryOf } from '../verbs/officer';
 
 /** The concepts each role's daemon admits from the courier. */
 export const CONCEPTS_FOR: Readonly<Record<Role, () => Concepts>> = {
@@ -87,7 +89,12 @@ export function arrivalDoor(
       const offered = [...door.pending(), record];
       const ok = vouched(held, offered, member);
       const keys = offered.filter((r) => r.concept === key(USER_KEY) && ok(String(bodyOf(r).user)));
-      at.directory = directoryOf(PenLog.of([...held.records(), ...keys]));
+      const log = PenLog.of([...held.records(), ...keys]);
+      // A vote block and its consents are signed by voters' devices (track 5), and a consent may
+      // wait among the pending for its block.
+      const vote = (r: Rec): boolean =>
+        r.concept === key(VOTE_BLOCK) || r.concept === key(VOTE_BLOCK_VOTER);
+      at.directory = offered.some(vote) ? deviceDirectoryOf(log) : directoryOf(log);
     }
     await door.arrive(record);
   };

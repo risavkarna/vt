@@ -126,8 +126,22 @@ export function directoryOf(log: PenLog, officer?: { id: string; key: string }):
       add(inviteeOf(k), k);
     }
   }
-  // A registrant's associated device signs as the user its key names: its consent to a vote block.
-  for (const a of liveAssociations(log)) add(userIdOf(a.body.deviceKey), a.body.deviceKey);
+  return dir;
+}
+
+/**
+ * `directoryOf` with each live association's device key, under the user id the key names: how a
+ * voter's device signs a vote block and its consent to it (track 5). Only those records are checked
+ * against it; anything else a device writes still reaches the officer through peer-sync.
+ */
+export function deviceDirectoryOf(log: PenLog): Directory {
+  const dir = directoryOf(log);
+  for (const a of liveAssociations(log))
+    try {
+      dir.add(userIdOf(a.body.deviceKey), a.body.deviceKey, 'person');
+    } catch {
+      // a name already held keeps its key
+    }
   return dir;
 }
 
