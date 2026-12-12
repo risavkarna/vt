@@ -24,6 +24,7 @@ import {
   AUTHORITY,
   COSIGN,
   ELECTION_PROPOSAL,
+  ELECTION_WITNESS,
   INVITATION,
   INVITATION_ANSWER,
   INVITATION_CANCELLATION,
@@ -115,6 +116,8 @@ export function directoryOf(log: PenLog, officer?: { id: string; key: string }):
   if (officer) add(officer.id, officer.key);
   for (const r of log.records()) {
     if (r.concept === key(USER_KEY)) add(String(bodyOf(r).user), String(bodyOf(r).key));
+    // A TSA an officer declared for an election signs its stamps with the key declared (X3).
+    if (r.concept === key(ELECTION_WITNESS)) add(String(bodyOf(r).tsa), String(bodyOf(r).key));
     // Whoever holds an invitation's key may answer it.
     if (r.concept === key(INVITATION)) {
       const k = String(bodyOf(r).inviteKey);

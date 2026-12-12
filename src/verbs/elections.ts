@@ -50,6 +50,8 @@ import {
 } from '../election/setup';
 import { seenOf } from '../election/confirm';
 import { revisionDraftOf } from '../election/drafts';
+import { witnessKey } from '../daemon/witness';
+import { declareWitness } from '../election/witness';
 import { Signer } from '../signing';
 import { validate } from '../validation';
 import { TokenRefused } from '../vault';
@@ -176,7 +178,13 @@ async function createElection(peer: Peer, args: Answer): Promise<Answer> {
     // One approval signs the proposal and its default questions, as upstream batches them.
     const signer = new Signer(me, 'person', secret);
     const proposal = proposeElection(me, authorityRecord.id, body, now);
-    const unsigned: Rec[] = [proposal, ...defaultQuestions(me, proposal, now)];
+    // The officer's peer declares its own witness box as the election's TSA (X3, plan 4.3).
+    const tsa = witnessKey(peer);
+    const unsigned: Rec[] = [
+      proposal,
+      ...defaultQuestions(me, proposal, now),
+      declareWitness(me, proposal, { election: body.election, tsa: tsa.name, key: tsa.key }, now),
+    ];
     const signed = unsigned.map((r) => signer.sign(r));
     // Upstream's vault opens the key once for the preflight and once for the batched signature.
     peer.authPrompts++;

@@ -220,6 +220,8 @@ export const ATTESTATION_POLICY = elect('attestation_policy', 'categorical', ['o
 export const VALIDITY_POLICY = elect('validity_policy', 'categorical', ['of', 'supersedes']);
 /** A TSA's stamp on a witnessed event: the voters' window close, or polls closed (ADR-0003; X3). */
 export const WITNESS_STAMP = elect('witness_stamp', 'categorical', ['seals']);
+/** A TSA an officer declares for an election proposal: its name and key (X3). */
+export const ELECTION_WITNESS = elect('election_witness', 'categorical', ['of']);
 /** A voter's final vote, the only version that leaves the voter's devices (ADR-0005). */
 export const FINAL_VOTE = elect('final_vote', 'monoidal');
 /** A block of final votes from one pool: votes and voters kept apart (law F2). */
@@ -322,6 +324,7 @@ export const SHARED_CONCEPTS: readonly Concept[] = [
   ATTESTATION_POLICY,
   VALIDITY_POLICY,
   WITNESS_STAMP,
+  ELECTION_WITNESS,
   VOTE_BLOCK,
   VOTE_BLOCK_VOTER,
   ELECTION_TALLY,
@@ -350,6 +353,7 @@ export const DEVICE_CONCEPTS: readonly Concept[] = [TASK];
  */
 export const VT_OWN: Readonly<Record<string, 'X3' | 'X4' | 'X5'>> = {
   witness_stamp: 'X3',
+  election_witness: 'X3',
   roll_final: 'X4',
   result_seal: 'X4',
   anchor: 'X5',

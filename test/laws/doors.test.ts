@@ -515,6 +515,8 @@ describe('doors', () => {
         [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort(),
       );
     },
+    // The release script waits for its election's release window, about 4.5 minutes.
+    600_000,
   );
 
   keeps(

@@ -1577,6 +1577,96 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       k('kh-b', 'stop'),
     ];
   })(),
+  release: (() => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const k = (label: Label, verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label,
+      role: 'keyholder',
+      verb,
+      flags,
+    });
+    const code = secret('kh-code');
+    const fp = secret('kh-fp');
+    const at = ['--network', OFFICER_NET, '--election', OFFICER_ELECTION];
+    const once = ['--token-file', TOKEN, '--bound-ms', '1000'];
+    // The release window opens about 4.5 minutes after the election is made (upstream's shortest
+    // timeline), so a release waits for it, past the client's default call timeout.
+    const waiting = ['--token-file', TOKEN, '--wait-ms', '420000', '--timeout-ms', '600000'];
+    const seat = (label: 'kh-a' | 'kh-b'): Step[] => [
+      k(
+        label,
+        'join',
+        '--code-file',
+        code,
+        '--expect-fingerprint-file',
+        fp,
+        '--network-hash',
+        OFFICER_NET,
+        '--expect-name',
+        'River Town',
+        '--token-file',
+        TOKEN,
+      ),
+      k(
+        label,
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share(`seat-${label}`),
+        '--token-file',
+        TOKEN,
+      ),
+    ];
+    const turns: Step[] = [];
+    for (let i = 0; i < 4; i++)
+      turns.push(k('kh-a', 'dkg', ...at, ...once), k('kh-b', 'dkg', ...at, ...once));
+    return [
+      { kind: 'start', label: 'officer' },
+      o('found', '--name', 'River Town', '--token-file', TOKEN),
+      o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', fp),
+      o(
+        'create-election',
+        '--network',
+        NET,
+        '--token-file',
+        TOKEN,
+        '--lead-ms',
+        '90000',
+        '--window-ms',
+        '60000',
+      ),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-b'),
+      { kind: 'start', label: 'kh-a' },
+      { kind: 'start', label: 'kh-b' },
+      k('kh-a', 'release', ...at, '--token-file', TOKEN),
+      ...seat('kh-a'),
+      ...seat('kh-b'),
+      ...turns,
+      k('kh-a', 'release', '--network', OFFICER_NET, '--token-file', TOKEN),
+      k('kh-a', 'release', ...at, '--token-file', TOKEN, '--x', '1'),
+      k('kh-a', 'release', ...at, '--token-file', TOKEN, '--await-count', '17'),
+      k('kh-a', 'release', ...at, '--token-file', TOKEN),
+      k('kh-a', 'release', ...at, '--wait-ms', '1000'),
+      k('kh-a', 'release', ...at, ...waiting),
+      k('kh-b', 'release', ...at, ...waiting, '--await-count', '2'),
+      k('kh-a', 'release', ...at, '--token-file', TOKEN),
+      o('election', ...IN_ELECTION),
+      k('kh-a', 'readback'),
+      k('kh-b', 'readback'),
+      o('stop'),
+      k('kh-a', 'stop'),
+      k('kh-b', 'stop'),
+    ];
+  })(),
   'authority-join': (() => {
     const o = (verb: string, ...flags: string[]): Step => ({
       kind: 'call',
