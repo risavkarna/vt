@@ -6284,7 +6284,7 @@
      "exit": 0,
      "out": [
       {
-       "shareFile": "<file>",
+       "shareFile": "<private file>",
        "scopes": [
         "rn",
         "rad",
@@ -6436,7 +6436,7 @@
      "exit": 0,
      "out": [
       {
-       "shareFile": "<file>",
+       "shareFile": "<private file>",
        "scopes": [
         "rn",
         "rad"
@@ -6652,7 +6652,7 @@
      "exit": 0,
      "out": [
       {
-       "shareFile": "<file>",
+       "shareFile": "<private file>",
        "scopes": [
         "rn",
         "rad",
