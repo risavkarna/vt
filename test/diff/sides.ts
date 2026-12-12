@@ -41,10 +41,12 @@ import {
   OFFICER_NET,
   NO_AUTHORITY,
   NO_BALLOT,
+  NEW_SHARE,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
   PEERS,
+  SHARE,
   REVISION,
   REVISION_FILE,
   RELAYS,
@@ -169,6 +171,8 @@ async function until(test: () => boolean, ms: number, what: string): Promise<voi
 class Made {
   private readonly nets = new Map<Label, string>();
   private readonly me8s = new Map<Label, string>();
+  /** Each peer's share paths, in the order its calls named them. */
+  private readonly shares = new Map<Label, string[]>();
   private readonly elections = new Map<Label, string>();
   private readonly authorities = new Map<Label, string>();
   private readonly ballots = new Map<Label, string>();
@@ -177,8 +181,16 @@ class Made {
   private readonly devices = new Map<Label, string>();
   private readonly nonces = new Map<Label, string>();
   private readonly reassociations = new Map<Label, string>();
+  private made = 0;
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
+    mkdirSync(join(scratch, 'secrets'), { recursive: true, mode: 0o700 });
+  }
+  /** A path in the side's `secrets` directory (0700, outside any repository) that no file has yet. */
+  private newShare(label: Label): string {
+    const path = join(this.scratch, 'secrets', `${label}-${++this.made}.share`);
+    this.shares.set(label, [...(this.shares.get(label) ?? []), path]);
+    return path;
   }
   revisionFile(): string {
     const path = join(this.scratch, 'tokens', 'revision.json');
@@ -236,11 +248,18 @@ class Made {
                                 ? (this.nonces.get(label) ?? NO_NONCE)
                                 : f === REASSOCIATION
                                   ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
-                                  : f.startsWith(SECRET_PREFIX)
-                                    ? this.secret(f.slice(SECRET_PREFIX.length))
-                                    : f.startsWith(PRIVATE_FILE_PREFIX)
-                                      ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
-                                      : f,
+                                  : f === NEW_SHARE
+                                    ? this.newShare(label)
+                                    : f === SHARE
+                                      ? ([...(this.shares.get(label) ?? [])]
+                                          .reverse()
+                                          .find((p) => existsSync(p)) ??
+                                        join(this.scratch, 'secrets', 'none.share'))
+                                      : f.startsWith(SECRET_PREFIX)
+                                        ? this.secret(f.slice(SECRET_PREFIX.length))
+                                        : f.startsWith(PRIVATE_FILE_PREFIX)
+                                          ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
+                                          : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -267,6 +286,8 @@ class Made {
       this.nets.set(step.label, answer.networkHash);
     if (step.verb === 'admin' && typeof answer.me8 === 'string')
       this.me8s.set(step.label, answer.me8);
+    if (step.verb === 'admin' && typeof answer.authorityId8 === 'string')
+      this.authorities.set(step.label, answer.authorityId8);
     if (step.verb === 'create-election' && typeof answer.electionId === 'string')
       this.elections.set(step.label, answer.electionId);
     if (step.verb === 'authority-id' && typeof answer.authorityId8 === 'string')

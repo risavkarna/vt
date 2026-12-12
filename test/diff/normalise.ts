@@ -22,6 +22,10 @@
  *   become `@1`, `@2`, ... in the
  *   order each side first shows them, so an administration change compares by which change it
  *   names, not by when the run made it. A list of `officers` that are id prefixes is named as ids.
+ * - A secret file an answer names (`shareFile`) is in each side's own scratch directory: it
+ *   compares as `<file>`.
+ * - `invites` lists invitations in the order of their content ids, which neither side chooses: an
+ *   invitation's `slot` compares as `<slot>` and the list as a set, sorted.
  * - `verbs` lists keep the built verbs only: a `todo` verb is compared once it is built.
  * - Deviation X8: `circuitAddrs`, `controlConnections` and a join code's `members` compare as "one
  *   or more" (upstream shows one address and one connection per relay transport, and a connection
@@ -80,6 +84,11 @@ const TIMES = new Set([
   'publishMs',
   'medianTimeToDecisionMs',
 ]);
+const FILES = new Set(['shareFile']);
+/** The lists of invitations `invites` answers. */
+const INVITATIONS = new Set(['officer', 'authority']);
+const isRows = (x: unknown): x is Record<string, unknown>[] =>
+  Array.isArray(x) && x.every((y) => typeof y === 'object' && y !== null && !Array.isArray(y));
 const MEASURES = new Set(['rssMb', 'heapUsedMb', 'chars']);
 const ORDERED_INSTANTS = new Set(['effectiveAt', 'cancelled', 'expiration']);
 const ID8 = /^[0-9a-f]{8}$/;
@@ -137,6 +146,12 @@ export function normaliseValue(
     else if (MEASURES.has(k) && typeof x === 'number') out[k] = '<measure>';
     else if (IDS.has(k) && typeof x === 'string') out[k] = ids.name(x);
     else if (ORDERED_INSTANTS.has(k) && typeof x === 'string') out[k] = ids.instant(x);
+    else if (FILES.has(k) && typeof x === 'string') out[k] = '<file>';
+    else if (INVITATIONS.has(k) && isRows(x))
+      out[k] = x
+        .map((row) => ({ ...row, ...('slot' in row ? { slot: '<slot>' } : {}) }))
+        .map((row) => normaliseValue(row, ids, built))
+        .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
     else if (k === 'officers' && Array.isArray(x) && x.every((y) => typeof y === 'string'))
       out[k] = x.map((y: string) => (ID8.test(y) ? ids.name(y) : y));
     else if (PRIVATE_FILES.has(k) && typeof x === 'string') out[k] = '<private file>';

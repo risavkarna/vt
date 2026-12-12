@@ -8,7 +8,7 @@
  * in-process door to the other, each on the same state.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -40,12 +40,14 @@ import {
   FLAGS,
   ME8,
   NET,
+  NEW_SHARE,
   OFFICER_NET,
   NO_AUTHORITY,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
   PEERS,
+  SHARE,
   SECRET_PREFIX,
   PRIVATE_FILE_PREFIX,
   REQUEST,
@@ -295,6 +297,21 @@ async function firstRoster(
   };
 }
 
+/** Each twin's share files, of this generation: the paths its calls named. */
+const shares = new Map<string, string[]>();
+function newShare(twin: Twin): string {
+  const k = `g${generation}-${twin}`;
+  const named = shares.get(k) ?? [];
+  const path = secretOf(twin, `${named.length + 1}.share`);
+  shares.set(k, [...named, path]);
+  return path;
+}
+
+/** The share file a twin wrote last, of those its calls named. */
+const lastShare = (twin: Twin): string =>
+  [...(shares.get(`g${generation}-${twin}`) ?? [])].reverse().find((p) => existsSync(p)) ??
+  secretOf(twin, 'none.share');
+
 /**
  * A call as one twin gets it: its peer's directory, and `$token`, `$net`, `$me8`, `$election` and
  * `$authority` as that twin makes them: the officer's token file, its latest network, its officer's
@@ -338,20 +355,24 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                               ? roster.device
                               : f === REASSOCIATION
                                 ? roster.reassociation
-                                : f.startsWith(SECRET_PREFIX)
-                                  ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                                  : f.startsWith(SHARE_PREFIX)
-                                    ? join(
-                                        dirOf('officer', twin),
-                                        'secrets',
-                                        `${f.slice(SHARE_PREFIX.length)}.share`,
-                                      )
-                                    : f.startsWith(PRIVATE_FILE_PREFIX)
-                                      ? writePrivateFile(
-                                          secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
-                                          f.slice(PRIVATE_FILE_PREFIX.length),
-                                        )
-                                      : f,
+                                : f === NEW_SHARE
+                                  ? newShare(twin)
+                                  : f === SHARE
+                                    ? lastShare(twin)
+                                    : f.startsWith(SECRET_PREFIX)
+                                      ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                                      : f.startsWith(SHARE_PREFIX)
+                                        ? join(
+                                            dirOf('officer', twin),
+                                            'secrets',
+                                            `${f.slice(SHARE_PREFIX.length)}.share`,
+                                          )
+                                        : f.startsWith(PRIVATE_FILE_PREFIX)
+                                          ? writePrivateFile(
+                                              secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
+                                              f.slice(PRIVATE_FILE_PREFIX.length),
+                                            )
+                                          : f,
     ),
   ];
 };

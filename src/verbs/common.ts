@@ -32,6 +32,7 @@ import { VOTER_CONTINUITY_VERBS } from './voter-continuity';
 import { REGISTRANT_VERBS } from './registrants';
 import { STATS_VERBS } from './stats';
 import { REASSOCIATION_VERBS } from './reassociations';
+import { INVITE_VERBS } from './invite';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
 
@@ -86,6 +87,7 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...COMMON,
     ...OFFICER_VERBS,
     ...ADMIN_CHANGE_VERBS,
+    ...INVITE_VERBS,
     ...ELECTION_VERBS,
     ...REGISTRATION_POLICY_VERBS,
     ...INTAKE_VERBS,
