@@ -26,9 +26,11 @@ export const PEERS = {
   officer: 'officer',
   'kh-a': 'keyholder',
   v1: 'voter',
+  /** A second keyholder, for the written-out scripts only: drawn scripts run the first three. */
+  'kh-b': 'keyholder',
 } as const satisfies Record<string, Role>;
 export type Label = keyof typeof PEERS;
-const LABELS = Object.keys(PEERS) as Label[];
+const LABELS: readonly Label[] = ['officer', 'kh-a', 'v1'];
 const ROLE_LIST: Role[] = ['officer', 'keyholder', 'voter'];
 
 export type Step =
@@ -70,6 +72,8 @@ export const TOKEN = '$token';
 export const NET = '$net';
 /** The network the officer founded, named by a peer that has not founded one (a joining keyholder). */
 export const OFFICER_NET = '$net@officer';
+/** The election the officer made, named by another peer. */
+export const OFFICER_ELECTION = '$election@officer';
 /** A flag value each side makes: the id of the election the peer created last. */
 export const ELECTION = '$election';
 /** A flag value each side makes: the id of the ballot the peer submitted last. */
@@ -1483,6 +1487,102 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
   associated: ASSOCIATED,
   reassociated: REASSOCIATED,
   disclosed: DISCLOSED,
+  // One keyholder seat, so the keyholder runs the whole DKG alone (track 4).
+  // Two keyholders take turns: each `dkg` call drives once and gives up at its bound (track 4).
+  dkg: (() => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const k = (label: Label, verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label,
+      role: 'keyholder',
+      verb,
+      flags,
+    });
+    const code = secret('kh-code');
+    const fp = secret('kh-fp');
+    const at = ['--network', OFFICER_NET, '--election', OFFICER_ELECTION];
+    const once = ['--token-file', TOKEN, '--bound-ms', '1000'];
+    const join = (label: 'kh-a' | 'kh-b'): Step =>
+      k(
+        label,
+        'join',
+        '--code-file',
+        code,
+        '--expect-fingerprint-file',
+        fp,
+        '--network-hash',
+        OFFICER_NET,
+        '--expect-name',
+        'River Town',
+        '--token-file',
+        TOKEN,
+      );
+    const accept = (label: 'kh-a' | 'kh-b'): Step =>
+      k(
+        label,
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share(`seat-${label}`),
+        '--token-file',
+        TOKEN,
+      );
+    const turns: Step[] = [];
+    for (let i = 0; i < 6; i++)
+      turns.push(
+        k('kh-a', 'dkg', ...at, ...once),
+        k('kh-a', 'dkg-status', ...at),
+        k('kh-b', 'dkg', ...at, ...once),
+        k('kh-b', 'dkg-status', ...at),
+      );
+    return [
+      { kind: 'start', label: 'officer' },
+      o('found', '--name', 'River Town', '--token-file', TOKEN),
+      o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', fp),
+      o(
+        'create-election',
+        '--network',
+        NET,
+        '--token-file',
+        TOKEN,
+        '--keyholders',
+        'kh-a',
+        '--threshold',
+        '1',
+      ),
+      o('create-election', '--network', NET, '--token-file', TOKEN),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-b'),
+      { kind: 'start', label: 'kh-a' },
+      { kind: 'start', label: 'kh-b' },
+      k('kh-a', 'dkg-status', ...at),
+      join('kh-a'),
+      k('kh-a', 'dkg-status', ...at),
+      k('kh-a', 'dkg', ...at, '--token-file', TOKEN),
+      accept('kh-a'),
+      k('kh-a', 'dkg-status', ...at),
+      k('kh-a', 'dkg-status', '--network', OFFICER_NET),
+      k('kh-a', 'dkg-status', ...at, '--x', '1'),
+      k('kh-a', 'dkg', ...at, '--bound-ms', '1000'),
+      k('kh-a', 'dkg', ...at, ...once),
+      join('kh-b'),
+      accept('kh-b'),
+      k('kh-b', 'dkg-status', ...at),
+      ...turns,
+      o('election', ...IN_ELECTION),
+      k('kh-a', 'readback'),
+      o('stop'),
+      k('kh-a', 'stop'),
+      k('kh-b', 'stop'),
+    ];
+  })(),
   'authority-join': (() => {
     const o = (verb: string, ...flags: string[]): Step => ({
       kind: 'call',

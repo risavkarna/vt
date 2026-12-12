@@ -157,6 +157,17 @@ export class Cadre {
     return [...out].sort();
   }
 
+  /** Whether this peer admitted members of its own: an officer's peer, the hub the others reach. */
+  hosts(): boolean {
+    try {
+      return readdirSync(join(this.dir, 'members')).some(
+        (net) => readdirSync(join(this.dir, 'members', net)).length > 0,
+      );
+    } catch {
+      return false;
+    }
+  }
+
   /** A new voter pass for a network, held by this peer. */
   mint(networkHash: string): {
     readonly key: string;

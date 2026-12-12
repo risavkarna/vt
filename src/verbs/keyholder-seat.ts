@@ -94,7 +94,7 @@ function parseShare(text: string): Share | undefined {
 }
 
 /** Upstream's `openKeyholderEngines`: the network by hash, or `network-not-open`. */
-async function openKeyholderNetwork(peer: Peer, verb: string, hash: string) {
+export async function openKeyholderNetwork(peer: Peer, verb: string, hash: string) {
   if (!peer.recentNetworks.includes(hash)) throw keyholderRefusal(verb, 'network-not-open');
   const log = await held(peer);
   const net = networkByHash(log, hash);

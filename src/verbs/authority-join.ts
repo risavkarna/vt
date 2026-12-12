@@ -124,6 +124,9 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
   if (a.tokenFile === undefined) throw networkVerbError('token-required');
   if (!isAbsolute(a.tokenFile)) throw networkVerbError('secret-path-relative');
   let pub: string;
+  // Upstream's `ensureAuthorityUser` makes the device's key on its first use without unwrapping it,
+  // and unwraps the key it already holds to check the token against it on every later use.
+  const held = peer.vault.publicKey() !== null;
   try {
     const { secret } = peer.vault.key(a.tokenFile);
     pub = bytesToHex(signingPublicKey(secret));
@@ -133,11 +136,7 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
     throw e;
   }
   const me = userIdOf(pub);
-  // Upstream's `ensureAuthorityUser` opens the token once, when it first makes this device's user.
-  if (!AUTHORITY_USERS.has(peer)) {
-    AUTHORITY_USERS.add(peer);
-    peer.authPrompts++;
-  }
+  if (held) peer.authPrompts++;
   const code = dec.code;
   const began = performance.now();
   const answer = (outcome: string, admittedVia: string, steps: string[]): Answer => ({
@@ -171,16 +170,16 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
 }
 
 /** Peers whose authority user is made: the token opened for it once. */
-const AUTHORITY_USERS = new WeakSet<Peer>();
 
 /** Keys that would carry a secret inline; the keyholder verbs refuse them before anything else. */
 const INLINE_SECRET_KEYS = ['share', 'shareText', 'token', 'code', 'seat', 'invitePrivate'];
 const ARG_NAME = /^[A-Za-z][A-Za-z0-9]{0,40}$/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const NETWORK_ARG = /^[A-Za-z0-9_-]{8,128}$/;
+const ELECTION_ARG = /^[A-Za-z0-9_.:-]{1,128}$/;
 
-type Kind = 'network' | 'abs-path' | 'int' | 'text';
-interface Spec {
+type Kind = 'network' | 'election' | 'abs-path' | 'int' | 'text';
+export interface Spec {
   readonly kind: Kind;
   readonly required?: boolean;
   readonly min?: number;
@@ -214,6 +213,9 @@ export function keyholderArgs(
     switch (e.kind) {
       case 'network':
         if (typeof v !== 'string' || !NETWORK_ARG.test(v)) bad();
+        break;
+      case 'election':
+        if (typeof v !== 'string' || !ELECTION_ARG.test(v)) bad();
         break;
       case 'abs-path':
         if (typeof v !== 'string' || !isAbsolute(v) || v.length > 4096 || v.includes('\u0000'))

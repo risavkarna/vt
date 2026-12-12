@@ -21,6 +21,7 @@ import { VOTER_READ_VERBS } from './voter-reads';
 import { MINT_VERBS, VOTER_JOIN_VERBS } from './join';
 import { INTAKE_VERBS } from './intake';
 import { KEYHOLDER_VERBS } from './keyholders';
+import { DKG_VERBS } from './dkg';
 import { KEYHOLDER_SEAT_VERBS } from './keyholder-seat';
 import { NETWORK_REVISION_VERBS } from './network-revision';
 import { REVISION_VERBS } from './revisions';
@@ -117,7 +118,13 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...USER_REVISION_VERBS,
     ...OFFICER_JOIN_VERBS,
   },
-  keyholder: { ...COMMON, ...KEYHOLDER_JOIN_VERBS, ...KEYHOLDER_SEAT_VERBS, ...CAPABILITY_VERBS },
+  keyholder: {
+    ...COMMON,
+    ...KEYHOLDER_JOIN_VERBS,
+    ...KEYHOLDER_SEAT_VERBS,
+    ...CAPABILITY_VERBS,
+    ...DKG_VERBS,
+  },
   voter: {
     ...COMMON,
     ...VOTER_JOIN_VERBS,

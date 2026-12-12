@@ -133,6 +133,78 @@
   },
   {
    "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
    "as": "k3",
    "verb": "dkg-status",
    "args": {

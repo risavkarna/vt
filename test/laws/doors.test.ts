@@ -49,11 +49,13 @@ import {
   NO_SLOT,
   SLOT,
   OFFICER_NET,
+  OFFICER_ELECTION,
   NO_AUTHORITY,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
   PEERS,
+  type Label,
   SHARE,
   SECRET_PREFIX,
   PRIVATE_FILE_PREFIX,
@@ -81,7 +83,9 @@ import {
   RELAYS_FILE,
 } from '../diff/script';
 
-const LABEL: Record<Role, string> = { officer: 'officer', keyholder: 'kh-a', voter: 'v1' };
+/** The peer a drawn call of each role goes to; the written-out scripts name their peers. */
+const LABEL: Record<Role, Label> = { officer: 'officer', keyholder: 'kh-a', voter: 'v1' };
+const LABELS = Object.keys(PEERS) as Label[];
 
 /** Each door's twin: the command line's daemons and the in-process door's. */
 type Twin = 'cli' | 'door';
@@ -91,7 +95,7 @@ let scratch = '';
 let tokenFile = '';
 let revisionFile = '';
 let relaysFile = '';
-const daemons = new Map<Twin, Map<Role, Daemon>>(TWINS.map((t) => [t, new Map()]));
+const daemons = new Map<Twin, Map<Label, Daemon>>(TWINS.map((t) => [t, new Map()]));
 let closeRelay: () => void = () => {};
 let generation = 0;
 let unrouteBridge: () => void = () => {};
@@ -120,13 +124,14 @@ beforeAll(async () => {
 /** Boots every role on both twins, in the directories of the current generation. */
 async function bootAll(acceptTokenAttestations = false): Promise<void> {
   for (const twin of TWINS)
-    for (const role of ROLES) {
+    for (const label of LABELS) {
+      const role = PEERS[label];
       const d = await runDaemon(
         {
           role,
-          label: LABEL[role],
+          label,
           party: 'cosys-doors',
-          peerDir: dirOf(role, twin),
+          peerDir: dirOf(label, twin),
           relayEnv: join(scratch, 'relay.env'),
           posture: 'production',
           acceptTokenAttestations: role === 'officer' && acceptTokenAttestations,
@@ -134,8 +139,8 @@ async function bootAll(acceptTokenAttestations = false): Promise<void> {
         },
         { out: () => {}, exit: () => {} },
       );
-      if (!d) throw new Error(`${twin} ${role} did not boot`);
-      daemons.get(twin)?.set(role, d);
+      if (!d) throw new Error(`${twin} ${label} did not boot`);
+      daemons.get(twin)?.set(label, d);
     }
 }
 
@@ -159,14 +164,14 @@ afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-const dirOf = (role: Role, twin: Twin = 'cli'): string =>
-  join(scratch, 'run', `g${generation}`, `cosys-doors-${twin}`, LABEL[role]);
-const daemonOf = (role: Role, twin: Twin): Daemon | undefined => daemons.get(twin)?.get(role);
+const dirOf = (label: Label, twin: Twin = 'cli'): string =>
+  join(scratch, 'run', `g${generation}`, `cosys-doors-${twin}`, label);
+const daemonOf = (label: Label, twin: Twin): Daemon | undefined => daemons.get(twin)?.get(label);
 
 /** The in-process door: straight into the handler of the daemon whose directory was named. A peer
  * with no daemon running is unreachable through it too. */
 const inProcess: Caller = async (dir, role, verb, args) => {
-  const owner = ROLES.find((r) => dirOf(r, 'door') === dir);
+  const owner = LABELS.find((l) => dirOf(l, 'door') === dir);
   const d = owner && daemonOf(owner, 'door');
   if (!d)
     return { status: 0, body: { ok: false, error: { name: 'Unreachable', code: 'no-port-file' } } };
@@ -194,7 +199,7 @@ const verbs = verbPool([...new Set(ROLES.flatMap((r) => builtVerbs(r)))]).filter
   (v) => v !== 'stop',
 );
 interface Drawn {
-  readonly peer: Role;
+  readonly peer: Label;
   readonly role: Role;
   readonly verb: string;
   readonly flags: readonly string[];
@@ -205,13 +210,13 @@ interface Drawn {
  * only its refusals; only the officer has such verbs yet.
  */
 const calls = (r: () => number): Drawn => {
-  let peer = gen.pick(ROLES)(r);
-  let role = r() < 0.8 ? peer : gen.pick(ROLES)(r);
+  let at = gen.pick(ROLES)(r);
+  let role = r() < 0.8 ? at : gen.pick(ROLES)(r);
   const verb = gen.pick(verbs)(r);
   const own = VERB_FLAGS[verb];
-  if (own && r() < 0.75) peer = role = 'officer';
+  if (own && r() < 0.75) at = role = 'officer';
   const flags = own && r() < 0.6 ? gen.pick(own)(r) : gen.pick(FLAGS)(r);
-  return { peer, role, verb, flags };
+  return { peer: LABEL[at], role, verb, flags };
 };
 
 /** The id prefix of a twin's officer, once its first `found` has made its key. */
@@ -387,7 +392,7 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
           ? (daemonOf('officer', twin)?.peer.recentNetworks[0] ?? NO_NET)
           : f === ME8
             ? me8(twin)
-            : f === ELECTION
+            : f === ELECTION || f === OFFICER_ELECTION
               ? election
               : f === AUTHORITY
                 ? authority
@@ -493,8 +498,12 @@ describe('doors', () => {
         );
         for (const step of script) {
           if (step.kind !== 'call' || step.verb === 'stop') continue;
-          const peer = PEERS[step.label];
-          const drawn: Drawn = { peer, role: step.role, verb: step.verb, flags: step.flags };
+          const drawn: Drawn = {
+            peer: step.label,
+            role: step.role,
+            verb: step.verb,
+            flags: step.flags,
+          };
           const cli = await through(await made(drawn, 'cli'));
           const door = await through(await made(drawn, 'door'), inProcess);
           expect(jsonEquals(cli, door), `script ${name}: ${step.verb}`).toBe(true);

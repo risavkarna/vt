@@ -268,6 +268,18 @@ signature tasks, elections and election.
       `overdue` in `dkg-status`, a flag for officers that ends nothing. `test/election/dkg-faults.test.ts`
       keeps F7 over all of it. Still open: the R0 commit-reveal, and officers revoking a keyholder,
       which waits for election revisions (2.2).)*
+      *(2026-12-12, third slice: the daemons serve `dkg` and `dkg-status` (`src/verbs/dkg.ts`),
+      bisimilar in the written-out `dkg` script with two keyholders. Five rounds as upstream's:
+      round 0 `dkg_commit` is a digest of the commitment and transport key, and a round-1 reveal
+      counts only if it matches; round 3 is `dkg_ack` or a complaint; round 4 states the key; the
+      key is published as `dkg_result` once every keyholder stated it. Each drive posts the rounds
+      due now and counts token openings per round as upstream's vault does (0: 1, 1 to 3: 2, 4: 3,
+      publishing: 1). The election's keyholders come from the accepted seats of its proposal until
+      the election record exists. An officer's peer relays a member's records before it
+      acknowledges them, so the next keyholder's call sees them, as upstream's shared strand does.
+      Still open: a keyholder's round secrets live only in its daemon's memory, where upstream
+      keeps them in its vault, so a keyholder that restarts mid-ceremony cannot finish it and shows
+      as overdue; they belong in the peer's sealed secrets.)*
 - [ ] **4.2 Seats.** Officer `invite-keyholder`, keyholder `join`, `accept` and `decline`.
       *(2026-12-11, first slice: `invite-keyholder` writes an INVITATION of type `k` of the election
       proposal (`src/election/keyholders.ts`), signed by an officer of the current administration,

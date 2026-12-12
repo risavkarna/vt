@@ -32,7 +32,10 @@ import {
   CERTIFICATION,
   CERTIFICATION_PROPOSAL,
   COSIGN,
+  DKG_ACK,
+  DKG_COMMIT,
   DKG_COMMITMENT,
+  DKG_RESULT,
   DISCLOSURE_POLICY,
   DKG_COMPLAINT,
   DKG_SHARE,
@@ -104,11 +107,15 @@ import {
 } from './election/setup';
 import {
   DKG_MAX_ATTEMPTS,
+  revealDigest,
+  type CommitBody,
   type CommitmentBody,
   type ComplaintBody,
+  type KeyBody,
   type ReleaseBody,
   type ShareBody,
 } from './election/keys';
+import { canonicalJson } from './records';
 import type { DecisionBody, RequestBody, RollBody } from './election/registration';
 import {
   CHECKLIST_ITEMS,
@@ -1729,6 +1736,21 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
       );
     }),
 
+  [key(DKG_COMMIT)]: (r, held) =>
+    ceremony(
+      r,
+      held,
+      ['election', 'attempt', 'digest'],
+      (id) => `${id}/dkg/${attemptOf(r)}/${r.author}/commit`,
+      () =>
+        all(
+          () => attemptValid(r),
+          () => ok(r.refs.length === 0, 'a round-0 digest names no record'),
+          () =>
+            ok(HASH.test(String((r.body as CommitBody).digest)), 'its digest is 32 bytes of hex'),
+        ),
+    ),
+
   [key(DKG_COMMITMENT)]: (r, held) =>
     ceremony(
       r,
@@ -1741,6 +1763,23 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           () => attemptValid(r),
           () => ok(r.refs.length === 0, 'a commitment names no record'),
           () => ok(text(b.transportKey), 'it names a transport key'),
+          () => {
+            // Round 1 reveals what round 0 committed to.
+            const commit = held
+              .records()
+              .find(
+                (c) =>
+                  c.concept === key(DKG_COMMIT) &&
+                  c.author === r.author &&
+                  (c.body as CommitBody).election === b.election &&
+                  (c.body as CommitBody).attempt === b.attempt,
+              );
+            if (!commit) return { pending: 'its round-0 digest is not held yet' };
+            return ok(
+              (commit.body as CommitBody).digest === revealDigest(b),
+              'it hashes to its round-0 digest',
+            );
+          },
           () =>
             ok(
               fields(b.commitment, ['identifier', 'commitment', 'proofOfKnowledge']) &&
@@ -1807,6 +1846,54 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         ),
     );
   },
+
+  [key(DKG_ACK)]: (r, held) =>
+    ceremony(
+      r,
+      held,
+      ['election', 'attempt'],
+      (id) => `${id}/dkg/${attemptOf(r)}/${r.author}/ack`,
+      () =>
+        all(
+          () => attemptValid(r),
+          () => ok(r.refs.length === 0, 'an acknowledgement names no record'),
+        ),
+    ),
+
+  [key(DKG_RESULT)]: (r, held) =>
+    ceremony(
+      r,
+      held,
+      ['election', 'attempt', 'groupKey', 'verifyingShares'],
+      (id) => `${id}/key/${attemptOf(r)}`,
+      (e) => {
+        const b = r.body as KeyBody;
+        // Published only when every keyholder of the attempt stated this key (F7).
+        const stated = held
+          .records()
+          .filter(
+            (k) =>
+              k.concept === key(ELECTION_KEY) &&
+              (k.body as KeyBody).election === b.election &&
+              (k.body as KeyBody).attempt === b.attempt,
+          );
+        const same = (k: Rec): boolean =>
+          canonicalJson([(k.body as KeyBody).groupKey, (k.body as KeyBody).verifyingShares]) ===
+          canonicalJson([b.groupKey, b.verifyingShares]);
+        return all(
+          () => attemptValid(r),
+          () => ok(r.refs.length === 0, 'a published key names no record'),
+          () => ok(stated.every(same), 'no keyholder stated another key'),
+          () => {
+            const by = new Set(stated.map((k) => k.author));
+            const live = e.keyholders.filter((k) => by.has(k));
+            return live.length >= Math.max(2, e.keyholderNeed) && stated.length > 0
+              ? 'valid'
+              : { pending: 'not every keyholder stated the key yet' };
+          },
+        );
+      },
+    ),
 
   [key(ELECTION_KEY)]: (r, held) =>
     ceremony(
