@@ -24,7 +24,7 @@ moves a row updates it too.
 | 1 network and officers | 51 | 36 | 33 | 0 | 3 | 15 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 46 | 46 | 0 | 0 | 2 |
-| 4 keys | 11 | 7 | 3 | 0 | 4 | 4 |
+| 4 keys | 11 | 8 | 4 | 0 | 4 | 3 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
 | All | 132 | 101 | 89 | 0 | 12 | 31 |
@@ -108,9 +108,9 @@ moves a row updates it too.
 | officer | `transparency-stats` | Read the registration transparency counts | 1 network and officers | bisimilar |
 | officer | `owners` | List the cadre owner keys | 1 network and officers | todo |
 | officer | `sync-status` | Read the sync state: commits no other member holds yet (the sync chip) | 1 network and officers | todo |
-| officer | `owner-key` | Write this peer's owner public key to a 0600 `--key-file` | 1 network and officers | todo |
-| officer | `add-owner` | Add an owner key from a 0600 `--key-file` | 1 network and officers | todo |
-| officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | todo |
+| officer | `owner-key` | Write this peer's owner public key to a 0600 `--key-file` | 1 network and officers | bisimilar |
+| officer | `add-owner` | Add an owner key from a 0600 `--key-file` | 1 network and officers | bisimilar |
+| officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | bisimilar |
 | officer | `bridge-config` | Read the REST registration bridge URL | 3 registration | bisimilar |
 | officer | `set-bridge-url` | Save the REST registration bridge URL | 3 registration | bisimilar |
 | officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | todo |
@@ -127,8 +127,8 @@ moves a row updates it too.
 | officer | `publish` | Publish the tally | 6 results | todo |
 | officer | `results` | Read the election results | 6 results | todo |
 | officer | `dashboard-code` | Mint a dashboard pairing code | 1 network and officers | todo |
-| officer | `capability` | Read the shared voter-invite capability | 1 network and officers | todo |
-| officer | `owner-setup` | Set up the network owner | 1 network and officers | todo |
+| officer | `capability` | Read the shared voter-invite capability | 1 network and officers | bisimilar |
+| officer | `owner-setup` | Set up the network owner | 1 network and officers | bisimilar |
 | officer | `authority-id` | Read the authority id | 1 network and officers | bisimilar |
 | officer | `registrations` | Read the registration queue | 3 registration | bisimilar |
 | officer | `readback` | Read peer readiness and memory use | 1 network and officers | bisimilar |
@@ -140,7 +140,7 @@ moves a row updates it too.
 | keyholder | `decline` | Decline the seat invitation from its share file | 4 keys | built |
 | keyholder | `dkg-status` | Read the DKG phase, this seat's state and overdue keyholders | 4 keys | todo |
 | keyholder | `results` | Read results for peer agreement | 6 results | todo |
-| keyholder | `capability` | Read the shared voter-invite capability | 4 keys | todo |
+| keyholder | `capability` | Read the shared voter-invite capability | 4 keys | bisimilar |
 | keyholder | `readback` | Read peer readiness and memory use | 4 keys | bisimilar |
 | keyholder | `stop` | Stop this peer daemon | 4 keys | bisimilar |
 | voter | `join` | Join with the code | 3 registration | bisimilar |

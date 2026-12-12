@@ -62,6 +62,7 @@ const PRIVATE_FILES = new Set([
   'fingerprintFile',
   'shareFile',
   'outFile',
+  'keyFile',
 ]);
 const EMPTY_OWNER_SET = 'e3b0c442:0';
 const TIMES = new Set([

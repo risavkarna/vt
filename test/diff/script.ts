@@ -118,12 +118,17 @@ export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
 export const PRIVATE_FILE_PREFIX = '$file/';
 /** The authority peer `add-authority-peer` lists, the same on both sides. */
 export const AUTHORITY_PEER_ID = '12D3KooWCosysVtAuthorityPeer0001';
+/** Another device's cadre owner key, the same on both sides. */
+export const OWNER_KEY_TEXT = 'Q29zeXNWdE93bmVyS2V5Rm9yVGhlRGlmZlJ1bjAwMDE';
 const DEVICE_A = 'a'.repeat(64);
 const DEVICE_B = `B${'b'.repeat(63)}`;
 export const PRIVATE_FILES: Readonly<Record<string, string>> = {
   // An authority peer's id, as `add-authority-peer` reads it, and one too short to be one.
   'peer-id.txt': AUTHORITY_PEER_ID,
   'bad-peer-id.txt': 'short',
+  // A cadre owner key, as `owner-key` writes one, and text that is not one.
+  'owner-key.txt': OWNER_KEY_TEXT,
+  'bad-owner-key.txt': 'not-a-key',
   // Every field the default form requires.
   'registrant-full.json': JSON.stringify({
     firstName: 'Asha',
@@ -1714,6 +1719,29 @@ function tour(built: readonly string[]): Step[] {
     ['add-key', [...net, '--recovery', ...token]],
     ['add-key', [...net, '--recovery', 'yes', ...token]],
     ['user', net],
+    ['capability', []],
+    ['owners', []],
+    ['owner-key', ['--key-file', '$secret/own-owner.key']],
+    ['owner-key', ['--key-file', '$secret/own-owner.key']],
+    ['owner-key', []],
+    ['add-owner', ['--key-file', '$file/owner-key.txt', '--label', 'Backup phone']],
+    ['remove-owner', ['--owner', OWNER_KEY_TEXT.slice(-8)]],
+    ['owner-setup', []],
+    ['owner-setup', []],
+    ['owner-setup', ['--x', '1']],
+    ['capability', []],
+    ['capability', ['--x', '1']],
+    ['owners', []],
+    ['add-owner', ['--key-file', '$file/owner-key.txt', '--label', 'Backup phone']],
+    ['add-owner', ['--key-file', '$file/owner-key.txt']],
+    ['add-owner', ['--key-file', '$file/bad-owner-key.txt']],
+    ['add-owner', ['--key-file', '$file/owner-key.txt', '--label', '<x>']],
+    ['owners', []],
+    ['remove-owner', ['--owner', 'zzzzzzzz']],
+    ['remove-owner', ['--owner', 'x']],
+    ['remove-owner', ['--owner', OWNER_KEY_TEXT.slice(-8)]],
+    ['remove-owner', ['--owner', OWNER_KEY_TEXT.slice(-8)]],
+    ['owners', []],
     ['readback', []],
   ];
   return [
@@ -1801,6 +1829,9 @@ function flowScript(built: readonly string[]): Step[] {
   for (const label of ['kh-a', 'v1'] as const) {
     const role = PEERS[label];
     steps.push({ kind: 'start', label });
+    // A keyholder answers whether it can mint voter codes.
+    if (role === 'keyholder' && built.includes('capability'))
+      steps.push({ kind: 'call', label, role, verb: 'capability', flags: [] });
     steps.push({ kind: 'call', label, role, verb: 'readback', flags: [] });
     steps.push({ kind: 'call', label, role, verb: 'stop', flags: [] });
   }

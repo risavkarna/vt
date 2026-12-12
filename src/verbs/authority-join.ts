@@ -166,7 +166,7 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
     throw networkVerbError(REASON.test(joined.reason) ? `join-${joined.reason}` : 'join-failed');
   peer.recents.opened(code.networkHash);
   // Upstream wires this device's own node key into the control database's owner set.
-  if (!peer.owners.includes(peer.info.peerId)) peer.owners.push(peer.info.peerId);
+  peer.owners.add(peer.owners.identity(), null);
   return answer(joined.outcome, joined.admittedVia, ['admitting', 'syncing', 'verifying', 'done']);
 }
 
