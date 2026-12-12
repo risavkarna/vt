@@ -20,6 +20,7 @@ import { gen, mulberry32 } from '@cosys/meta';
 
 import type { Role } from '../../src/ctl/protocol';
 import { verbRows } from '../support/catalogue';
+import { BRIDGE } from './bridge';
 
 export const PEERS = {
   officer: 'officer',
@@ -470,6 +471,7 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET],
     ['--network', NET, '--authority', 'abcdef12'],
   ],
+  'bridge-sync': [[...AT_AUTHORITY], [...AT_AUTHORITY, '--token-file', TOKEN]],
   'set-bridge-url': [
     [...AT_AUTHORITY, '--url', 'https://bridge.example/api', '--token-file', TOKEN],
     [...AT_AUTHORITY, '--url', ' https://b2.example/x ', '--token-file', TOKEN],
@@ -1357,6 +1359,17 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       o('enable-intake', ...AT_AUTHORITY, ...T),
       o('renew-intake-key', ...AT_AUTHORITY, ...T),
       o('renew-intake-key', ...AT_AUTHORITY, '--token-file', '/nonexistent'),
+      o('bridge-sync', ...AT_AUTHORITY, '--x', '1'),
+      o('bridge-sync', ...AT_AUTHORITY, ...T),
+      o('bridge-sync', '--network', NET, '--authority', 'abcdef12'),
+      o('bridge-sync', ...AT_AUTHORITY),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', `${BRIDGE}/broken`, ...T),
+      o('bridge-sync', ...AT_AUTHORITY),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', `${BRIDGE}/empty/`, ...T),
+      o('bridge-sync', ...AT_AUTHORITY),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', `${BRIDGE}/empty`, ...T),
+      o('bridge-sync', ...AT_AUTHORITY),
+      o('bridge-config', ...AT_AUTHORITY),
       { kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] },
     ];
   })(),

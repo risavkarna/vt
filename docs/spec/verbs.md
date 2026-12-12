@@ -23,11 +23,11 @@ moves a row updates it too.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 network and officers | 51 | 47 | 44 | 0 | 3 | 4 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
-| 3 registration | 48 | 46 | 46 | 0 | 0 | 2 |
+| 3 registration | 48 | 47 | 47 | 0 | 0 | 1 |
 | 4 keys | 11 | 8 | 4 | 0 | 4 | 3 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 113 | 101 | 0 | 12 | 19 |
+| All | 132 | 114 | 102 | 0 | 12 | 18 |
 
 ## Verbs
 
@@ -113,7 +113,7 @@ moves a row updates it too.
 | officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | bisimilar |
 | officer | `bridge-config` | Read the REST registration bridge URL | 3 registration | bisimilar |
 | officer | `set-bridge-url` | Save the REST registration bridge URL | 3 registration | bisimilar |
-| officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | todo |
+| officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | bisimilar |
 | officer | `election` | Read one election: details, ballots and confirmation states | 2 elections | bisimilar |
 | officer | `user-history` | Read this officer's user event history | 1 network and officers | bisimilar |
 | officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | bisimilar |

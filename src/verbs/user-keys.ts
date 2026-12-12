@@ -38,7 +38,7 @@ const TAIL = /^[0-9a-f]{8}$/;
 const tail8 = (k: string): string => k.slice(-8);
 const ms = (began: number): number => Math.round(performance.now() - began);
 
-/** A user's live keys in a network: neither revoked nor expired, in the order they were added. */
+/** A user's live keys in a network: neither revoked nor expired, by public key as upstream reads them. */
 export function liveKeys(
   records: readonly Rec[],
   user: string,
@@ -57,7 +57,7 @@ export function liveKeys(
         !revoked.has(r.id) &&
         (bodyOf(r).expiration as number) > now,
     )
-    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
+    .sort((a, b) => (String(bodyOf(a).key) < String(bodyOf(b).key) ? -1 : 1));
 }
 
 /** The officer's user in the network a call names, or upstream's `user-unknown`. */

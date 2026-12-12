@@ -129,6 +129,7 @@ const IDS = new Set([
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set([
   'votingStartsAt',
+  'syncedAt',
   'closedAt',
   'date',
   'expiresAt',
@@ -159,6 +160,11 @@ export function normaliseValue(
     else if (k === 'peers' && isRows(x))
       out[k] = x
         .map((row) => (row.presence === 'this-phone' ? { ...row, peer8: '<self>' } : row))
+        .map((row) => normaliseValue(row, ids, built))
+        .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+    // A user's keys: upstream reads them in public-key order, which neither side chooses.
+    else if (k === 'keys' && isRows(x) && x.every((row) => 'key8' in row))
+      out[k] = x
         .map((row) => normaliseValue(row, ids, built))
         .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
     else if (INVITATIONS.has(k) && isRows(x))
