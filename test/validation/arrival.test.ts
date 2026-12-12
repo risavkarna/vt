@@ -70,6 +70,7 @@ import {
 } from '../../src/governance/admin';
 import { ALL_SCOPES, found, userIdOf } from '../../src/governance/found';
 import { deviceRecord, peerRecord, removalRecord } from '../../src/governance/authority-config';
+import { revocationRecord } from '../../src/governance/pairing';
 import {
   answerRecord,
   authorityInvitationRecord,
@@ -477,6 +478,8 @@ async function election(): Promise<Signed[]> {
   await publish('o1', listed);
   await publish('o1', removalRecord(listed, 'o1', 36));
   await publish('o1', deviceRecord(authority, 'c'.repeat(64), 'Ward 4 desk', 'o1', 36));
+  // A dashboard pairing revoked.
+  await publish('o1', revocationRecord('o1', 'PairingNonce0001', founding.networkId, 36));
   const roster = [
     { proposedName: 'vt officer', user: 'o1', title: 'Chair', scopes: [...ALL_SCOPES].sort() },
     { proposedName: 'Second officer', user: 'o2', title: 'Clerk', scopes: [RAD, 'rn'] },

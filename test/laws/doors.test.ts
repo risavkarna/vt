@@ -27,6 +27,7 @@ import { routeBridgeHere } from '../diff/bridge';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
 import { isCeremonyRequest } from '../../src/election/ceremony';
 import { isReassociation } from '../../src/election/reassociation';
+import { PairedBrowsers, stateOf } from '../../src/governance/pairing';
 import { associationStateOf, statusOf } from '../../src/verbs/intake-ceremony';
 import { challengesOf } from '../../src/verbs/registrants';
 import { liveAssociations, registrantsOf } from '../../src/election/registrant';
@@ -48,6 +49,8 @@ import {
   NO_KEY,
   NO_SLOT,
   SLOT,
+  BROWSER,
+  NO_BROWSER,
   OFFICER_NET,
   OFFICER_ELECTION,
   NO_AUTHORITY,
@@ -338,6 +341,16 @@ async function firstSlot(twin: Twin): Promise<string> {
   return rows[0]?.id ?? NO_SLOT;
 }
 
+/** `$browser` as a twin's `paired-browsers` would name it: its officer's newest pairing still listed. */
+function newestBrowser(twin: Twin): string {
+  const now = Date.now();
+  const rows = new PairedBrowsers(dirOf('officer', twin))
+    .list()
+    .filter((e) => stateOf(e, now) !== null)
+    .sort((a, b) => b.mintedAt - a.mintedAt);
+  return rows[0]?.nonce ?? NO_BROWSER;
+}
+
 /** `$added-key` as a twin makes it: its officer's newest live key that neither signs nor recovers. */
 async function addedKey(twin: Twin): Promise<string> {
   const d = daemonOf('officer', twin);
@@ -420,29 +433,31 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                                 ? roster.reassociation
                                 : f === ADDED_KEY
                                   ? added
-                                  : f === SLOT
-                                    ? slot
-                                    : f === NEW_SHARE
-                                      ? newShare(twin)
-                                      : f === SHARE
-                                        ? lastShare(twin)
-                                        : f.startsWith(SECRET_PREFIX)
-                                          ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                                          : f.startsWith(SHARE_PREFIX)
-                                            ? join(
-                                                dirOf('officer', twin),
-                                                'secrets',
-                                                `${f.slice(SHARE_PREFIX.length)}.share`,
-                                              )
-                                            : f.startsWith(PRIVATE_FILE_PREFIX)
-                                              ? writePrivateFile(
-                                                  secretOf(
-                                                    twin,
-                                                    f.slice(PRIVATE_FILE_PREFIX.length),
-                                                  ),
-                                                  f.slice(PRIVATE_FILE_PREFIX.length),
+                                  : f === BROWSER
+                                    ? newestBrowser(twin)
+                                    : f === SLOT
+                                      ? slot
+                                      : f === NEW_SHARE
+                                        ? newShare(twin)
+                                        : f === SHARE
+                                          ? lastShare(twin)
+                                          : f.startsWith(SECRET_PREFIX)
+                                            ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                                            : f.startsWith(SHARE_PREFIX)
+                                              ? join(
+                                                  dirOf('officer', twin),
+                                                  'secrets',
+                                                  `${f.slice(SHARE_PREFIX.length)}.share`,
                                                 )
-                                              : f,
+                                              : f.startsWith(PRIVATE_FILE_PREFIX)
+                                                ? writePrivateFile(
+                                                    secretOf(
+                                                      twin,
+                                                      f.slice(PRIVATE_FILE_PREFIX.length),
+                                                    ),
+                                                    f.slice(PRIVATE_FILE_PREFIX.length),
+                                                  )
+                                                : f,
     ),
   ];
 };

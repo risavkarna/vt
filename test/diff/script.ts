@@ -194,6 +194,10 @@ export const NO_SLOT = 'noslot00';
 export const ADDED_KEY = '$added-key';
 /** The key tail a call names before its peer has added one. */
 export const NO_KEY = '0'.repeat(8);
+/** A flag value each side makes: the nonce of the newest browser its peer's `paired-browsers` listed. */
+export const BROWSER = '$browser';
+/** The nonce a call names before its peer has listed a browser. */
+export const NO_BROWSER = 'NoBrowserPaired0';
 /** A flag value each side makes: a new share file path in its `secrets` directory. */
 export const NEW_SHARE = '$share+';
 /** A flag value each side makes: the share file its peer wrote last, of those its calls named. */
@@ -422,6 +426,17 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--key', ADDED_KEY, '--token-file', TOKEN],
     ['--network', NET, '--key', 'zz', '--token-file', TOKEN],
     ['--network', NET, '--key', NO_KEY, '--token-file', TOKEN],
+  ],
+  'dashboard-code': [
+    ['--network-hash', NET, '--code-file', '$secret/dash.code', '--token-file', TOKEN],
+    ['--network-hash', NET, '--code-file', '$secret/dash.code'],
+    ['--network-hash', 'abc', '--code-file', '$secret/dash.code', '--token-file', TOKEN],
+  ],
+  'paired-browsers': [['--network', NET]],
+  'revoke-browser': [
+    ['--network', NET, '--nonce', BROWSER, '--token-file', TOKEN],
+    ['--network', NET, '--nonce', '!', '--token-file', TOKEN],
+    ['--network', NET, '--nonce', NO_BROWSER, '--token-file', TOKEN],
   ],
   'resend-invite': [
     ['--network', NET, '--slot', SLOT],
@@ -1920,6 +1935,28 @@ function tour(built: readonly string[]): Step[] {
       'import-founding-bundle',
       ['--bundle-file', '$secret/founding.bundle', '--fingerprint-file', '$secret/founding.fp'],
     ],
+    // A dashboard pairing code is minted only while the founding administration stands, and only
+    // by an owner of this peer.
+    ['paired-browsers', net],
+    ['dashboard-code', ['--network-hash', NET, '--code-file', '$secret/dash0.code', ...token]],
+    ['owner-setup', []],
+    ['dashboard-code', ['--network-hash', NET, '--code-file', '$secret/dash.code', ...token]],
+    ['dashboard-code', ['--network-hash', NET, '--code-file', '$secret/dash.code', ...token]],
+    ['dashboard-code', ['--network-hash', NET, '--code-file', '$secret/dash2.code']],
+    ['dashboard-code', ['--network-hash', NET, '--code-file', 'dash.code', ...token]],
+    ['dashboard-code', ['--network-hash', 'abc', '--code-file', '$secret/x.code', ...token]],
+    ['dashboard-code', ['--network-hash', NET, '--code-file', '$secret/y.code', '--x', '1']],
+    ['dashboard-code', ['--network-hash', NET, '--code-file', '$secret/dash3.code', ...token]],
+    ['paired-browsers', net],
+    ['paired-browsers', [...net, '--x', '1']],
+    ['revoke-browser', [...net, '--nonce', BROWSER]],
+    ['revoke-browser', [...net, '--nonce', BROWSER, ...token]],
+    ['paired-browsers', net],
+    ['revoke-browser', [...net, '--nonce', BROWSER, ...token]],
+    ['revoke-browser', [...net, '--nonce', NO_BROWSER, ...token]],
+    ['revoke-browser', [...net, '--nonce', '!', ...token]],
+    ['revoke-browser', [...net, ...token]],
+    ['paired-browsers', net],
     ['propose-admin', [...net, '--threshold', 'rad=1', ...token]],
     ['admin', net],
     ['propose-admin', [...net, '--threshold', 'rad=1', '--delay-ms', '0', ...token]],

@@ -49,6 +49,7 @@ import {
   KEY_RELEASE,
   NETWORK,
   OFFICER,
+  PAIRING_REVOCATION,
   POLLING_DEVICE,
   REGISTRATION_DECISION,
   REGISTRANT,
@@ -73,6 +74,7 @@ import {
   key,
 } from './concepts';
 import { deviceEntity, peerEntity } from './governance/authority-config';
+import { NONCE } from './governance/pairing';
 import { STATEMENT_MAX, type CosignBody, type ProposalBody } from './election/certify';
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
 import { ballotEntity, ballotRefusal, type BallotProposalBody } from './election/ballots';
@@ -708,6 +710,41 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
             'its entity',
           ),
         () => namedOf(r, held, key(USER), { id: b.user, network: b.network }, () => 'valid'),
+      );
+    }),
+
+  // An officer revokes one dashboard pairing, as upstream's `DashboardPairingRevocation` row: by a
+  // user who holds a key in the network, once per pairing (its primary key is the user and nonce).
+  [key(PAIRING_REVOCATION)]: (r, held) =>
+    shaped(r, ['user', 'nonce', 'network'], () => {
+      const b = bodyOf(r);
+      return all(
+        () => ok(text(b.user) && text(b.network), 'its user and network are named'),
+        () => ok(typeof b.nonce === 'string' && NONCE.test(b.nonce), 'its nonce'),
+        () => ok(r.author === b.user, 'an officer revokes their own pairing'),
+        () => ok(r.entity === `user/${String(b.user)}/pairing/${String(b.nonce)}`, 'its entity'),
+        () => ok(r.refs.length === 0, 'it names no record'),
+        () =>
+          ok(
+            !held
+              .records()
+              .some(
+                (o) =>
+                  o.concept === key(PAIRING_REVOCATION) && o.entity === r.entity && o.id !== r.id,
+              ),
+            'a pairing is revoked once',
+          ),
+        () =>
+          held
+            .records()
+            .some(
+              (k) =>
+                k.concept === key(USER_KEY) &&
+                bodyOf(k).user === b.user &&
+                bodyOf(k).network === b.network,
+            )
+            ? 'valid'
+            : { pending: `no key of ${String(b.user)} in the network is held yet` },
       );
     }),
 

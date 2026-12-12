@@ -14,7 +14,7 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter, officer and keyholder `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`), `disclosure-preview` | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter, officer and keyholder `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`), `disclosure-preview`, the dashboard pairing (`dashboard-code`, `paired-browsers`, `revoke-browser`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
 | X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, `resend-invite`, `cancel-invite`, then `elections`, `election`, `tasks`, `task-sign`, `invites` and `accept-invite` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 | X10 | Invitation keys are Ed25519 (U: secp256k1), and an admin task's key is vt's own hash of its session and officer (U hashes a task row C does not store) | presentation | 0007 (amendments 2026-12-11, 2026-12-12) | `invite-officer`, `invite-authority`, `accept-invite`, `resend-invite`, `invite-keyholder`, keyholder `accept` and `decline`, `tasks`, `task-sign` | a share file is named as `<private file>` and each side accepts only its own shares; a slot is `<slot>` and a task key an id, so neither side's key bytes are compared |
 
@@ -38,6 +38,25 @@ here, and on the bridge (ADR-0010) the real libp2p node, as U's are:
 | `ownerSetTag` | the first 8 hex of SHA-256 over the sorted owner keys, one per line, then `:` and their count; `null` on a voter | equal when the set is empty (`e3b0c442:0`); otherwise the hash as an id and the count equal |
 | `ownerTrust` | `ok` while every owner key is one the peer pinned; `null` on a voter | equal; other classes come with `owners` |
 | `rssMb`, `heapUsedMb`, `uptimeMs` | the same as U's | host measures and bookkeeping time: kind only (ADR-0009) |
+
+**`dashboard-code`, `paired-browsers` and `revoke-browser`** (written 2026-12-12, track 1). U's
+pairing code is a statement the officer signs (network, user, nonce, expiry), a one-use cadre
+invitation for the browser's machine, and the founding anchor. C's code (`src/governance/pairing.ts`,
+`src/verbs/dashboard.ts`) carries the same parts in its own wire form, `cosyspair1.`: the statement
+with the officer's key and signature, and a `cosysjoin2.` join code over a one-use pass that runs 14
+minutes, as U's does. The peer keeps each pairing in its own `paired-browsers.log`, as U keeps its
+pairing table. A revocation is a `PAIRING_REVOCATION` record the officer signs once, over the user and
+the nonce, as U's revocation row is; removal stays `removal-pending` until the browser's machine is
+gone, which with no browser connected it never is. Arguments, the order of checks, refusal codes,
+prompt counts and the 0600 code file are U's.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `dashboard-code`: `codeFile`, `chars` | the file written, the length of the code in C's wire form | kind only |
+| `dashboard-code`: `expiresAt` | the code's expiry, 19 characters, UTC | kind only |
+| `paired-browsers`: `nonce`, `label`, `state`, `lastSeenAt` | the same as U's | `nonce` as an id; the others equal |
+| `paired-browsers`: `mintedAt` | when the code was minted | kind only |
+| `revoke-browser`: every field | the same as U's | equal; `ms` kind only |
 
 **`mint` and voter `join`** (written 2026-12-11, track 3). U's join code is a cadre invitation plus
 the network's founding anchor. C's code (`src/governance/join-code.ts`) carries the same parts in its
