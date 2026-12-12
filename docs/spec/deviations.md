@@ -181,10 +181,12 @@ imports it, and a refusal C posts back carries no reason, since C keeps only its
 gaps to close, not deviations. Above a `vrg` threshold of 1, U's approval opens a co-signed review;
 C's single officer decides, as everywhere else in track 3 until co-signed sessions reach the intake
 verbs.
-Voter `eligibility` is compared while the window is closed, the only state the written-out
-scripts reach at the default lead. Its open-window checks (confirmed ballots, the selections, the
-device's registrant) follow U's order but are compared only once a script opens a window, with the
-vote track. Until `cast` keeps a saved vote, C never answers `already-saved`.
+Voter `eligibility` is compared closed in script `roster` and open in script `voted`, which waits
+for a 90 s lead to pass. C's saved vote (`src/election/saved-vote.ts`) is local working state like
+U's: sealed under the approval token, one file per version, never a record and never sent. Its
+signature is the device key's over C's own digest of the vote, not U's P-256 voter entry digest;
+nothing reads it yet, and `send` will settle its form. C's ceremony counts the prompts U's asks
+for (`CEREMONY_PROMPTS` in `src/verbs/voter-ceremony.ts`), measured with a readback after each step.
 **Officer and keyholder `join`** (written 2026-12-11, tracks 1 and 4). U's `authorityJoin` serves
 both roles over the same cadre join as the voter's; C's (`src/verbs/authority-join.ts`) does the
 same over the voter's join above. The code, the expected name, the expected fingerprint and the

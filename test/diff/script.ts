@@ -41,6 +41,12 @@ export type Step =
       readonly flags?: readonly string[];
     }
   | {
+      /** Waits, as a person would, for an election's clock: no daemon is asked anything. */
+      readonly kind: 'pause';
+      readonly label: Label;
+      readonly ms: number;
+    }
+  | {
       readonly kind: 'call';
       readonly label: Label;
       readonly role: Role;
@@ -480,6 +486,23 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
   eligibility: [
     ['--network', NET, '--token-file', TOKEN],
     ['--network', NET, '--choice-index', '3'],
+  ],
+  cast: [
+    ['--network', NET, '--election', ELECTION, '--token-file', TOKEN],
+    ['--network', NET, '--election', ELECTION, '--choice-index', '2'],
+  ],
+  receipt: [
+    [
+      '--network',
+      NET,
+      '--election',
+      ELECTION,
+      '--out-file',
+      secret('receipt'),
+      '--token-file',
+      TOKEN,
+    ],
+    ['--network', NET, '--election', ELECTION, '--token-file', TOKEN],
   ],
   'set-bridge-url': [
     [...AT_AUTHORITY, '--url', 'https://bridge.example/api', '--token-file', TOKEN],
@@ -1230,6 +1253,77 @@ const DECISIONS: Step[] = (() => {
  * founds a network, creates an election and works on it. The election's registration stays open
  * (the default lead), so neither side's speed changes an answer.
  */
+/**
+ * A vote (track 5): a voter registered on an election whose window opens 90 s after it is made
+ * casts once the window is open, reads the vote back, and is refused a second cast.
+ */
+const VOTED: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('vote-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const e = ['--election', ELECTION];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t, '--lead-ms', '90000', '--window-ms', '600000'),
+    o('ballot-submit', ...n, ...e, ...t),
+    o('task-sign', ...n, ...e, '--ballot', BALLOT, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('vote-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('register', ...n, '--registrant-file', privateFile('registrant-full.json'), ...e, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('peer-sync', ...at, ...t),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    o('peer-sync', ...at, ...t),
+    v('read-decision', ...n, '--wait-for', 'registered', '--wait-ms', '5000'),
+    v('cast', ...n, ...e, ...t),
+    v('receipt', ...n, ...e, '--out-file', secret('receipt-0'), ...t),
+    v('cast', ...n, ...t),
+    v('cast', ...n, '--election', 'no/such', ...t),
+    v('cast', ...n, ...e, '--choice-index', '64', ...t),
+    v('cast', ...n, ...e, '--choice-index', '1', '--selections-file', '/nonexistent', ...t),
+    v('cast', ...n, ...e, '--selections-file', 'relative.json', ...t),
+    v('cast', ...n, ...e),
+    v('cast', ...n, '--election', 'election-1', ...t),
+    v('receipt', ...n, ...e, ...t),
+    v('receipt', ...n, '--out-file', secret('receipt-x'), ...t),
+    { kind: 'pause', label: 'v1', ms: 100_000 },
+    v('election', ...n),
+    v('eligibility', ...n, '--choice-index', '1', ...t),
+    v('cast', ...n, ...e, '--choice-index', '1', ...t),
+    v('eligibility', ...n, ...t),
+    v('cast', ...n, ...e, ...t),
+    v('receipt', ...n, ...e, '--out-file', secret('receipt-1'), ...t),
+    v('receipt', ...n, ...e, '--out-file', secret('receipt-1'), ...t),
+    v('receipt', ...n, ...e, '--out-file', secret('receipt-2')),
+    v('readback'),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
 export const FIXED: Readonly<Record<string, readonly Step[]>> = {
   'registration-policy': ((): Step[] => {
     const o = (verb: string, ...flags: string[]): Step => ({
@@ -1501,6 +1595,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
   decisions: DECISIONS,
   roster: ROSTER,
   associated: ASSOCIATED,
+  voted: VOTED,
   reassociated: REASSOCIATED,
   disclosed: DISCLOSED,
   // One keyholder seat, so the keyholder runs the whole DKG alone (track 4).

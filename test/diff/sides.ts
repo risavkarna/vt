@@ -373,6 +373,11 @@ export async function runScript(
     mkdirSync(join(scratch, 'run', party), { recursive: true, mode: 0o700 });
     const results: Raw[] = [];
     for (const step of script) {
+      if (step.kind === 'pause') {
+        await new Promise((r) => setTimeout(r, step.ms));
+        results.push({ exit: 0, out: '', err: '' });
+        continue;
+      }
       if (step.kind === 'start') {
         const argv = [
           PEERS[step.label],
