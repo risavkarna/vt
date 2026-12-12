@@ -135,15 +135,20 @@ describe('differential: vt answers the read verbs as upstream vt does', () => {
   }
 
   for (const [name, script] of Object.entries(FIXED)) {
-    test(`script ${name}`, { timeout: LIVE ? 900_000 : 120_000 }, async () => {
-      await check(
-        name,
-        script,
-        `cosys-diff-${name}`,
-        recorded?.fixed?.find((r) => r.name === name),
-        (outcomes) => freshFixed.push({ name, script, outcomes }),
-      );
-    });
+    // The release script waits about 4.5 minutes for its election's release window, on either side.
+    test(
+      `script ${name}`,
+      { timeout: LIVE || name === 'release' ? 900_000 : 120_000 },
+      async () => {
+        await check(
+          name,
+          script,
+          `cosys-diff-${name}`,
+          recorded?.fixed?.find((r) => r.name === name),
+          (outcomes) => freshFixed.push({ name, script, outcomes }),
+        );
+      },
+    );
   }
 
   // Read from the recording, so a live run that is recording a new one skips it.
