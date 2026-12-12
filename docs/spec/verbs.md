@@ -99,15 +99,15 @@ moves a row updates it too.
 | officer | `revise-user` | Revise the user's name, signed over the engine digest | 2 elections | built |
 | officer | `replace-signing-key` | Replace the signing key under the recovery key and renew the intake key | 1 network and officers | todo |
 | officer | `renew-intake-key` | Renew a stranded officer intake key | 3 registration | bisimilar |
-| officer | `export-founding-bundle` | Export the founding bundle and its fingerprint to 0600 `--bundle-file` / `--fingerprint-file` | 1 network and officers | todo |
-| officer | `inspect-founding-bundle` | Inspect a founding bundle file | 1 network and officers | todo |
-| officer | `import-founding-bundle` | Import a founding bundle confirmed by a 0600 `--fingerprint-file` | 1 network and officers | todo |
+| officer | `export-founding-bundle` | Export the founding bundle and its fingerprint to 0600 `--bundle-file` / `--fingerprint-file` | 1 network and officers | bisimilar |
+| officer | `inspect-founding-bundle` | Inspect a founding bundle file | 1 network and officers | bisimilar |
+| officer | `import-founding-bundle` | Import a founding bundle confirmed by a 0600 `--fingerprint-file` | 1 network and officers | bisimilar |
 | officer | `paired-browsers` | List the dashboard browsers this peer paired | 1 network and officers | todo |
 | officer | `revoke-browser` | Revoke a paired browser | 1 network and officers | todo |
 | officer | `network-stats` | Read the network statistics | 1 network and officers | bisimilar |
 | officer | `transparency-stats` | Read the registration transparency counts | 1 network and officers | bisimilar |
-| officer | `owners` | List the cadre owner keys | 1 network and officers | todo |
-| officer | `sync-status` | Read the sync state: commits no other member holds yet (the sync chip) | 1 network and officers | todo |
+| officer | `owners` | List the cadre owner keys | 1 network and officers | bisimilar |
+| officer | `sync-status` | Read the sync state: commits no other member holds yet (the sync chip) | 1 network and officers | bisimilar |
 | officer | `owner-key` | Write this peer's owner public key to a 0600 `--key-file` | 1 network and officers | bisimilar |
 | officer | `add-owner` | Add an owner key from a 0600 `--key-file` | 1 network and officers | bisimilar |
 | officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | bisimilar |
@@ -115,7 +115,7 @@ moves a row updates it too.
 | officer | `set-bridge-url` | Save the REST registration bridge URL | 3 registration | bisimilar |
 | officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | todo |
 | officer | `election` | Read one election: details, ballots and confirmation states | 2 elections | bisimilar |
-| officer | `user-history` | Read this officer's user event history | 1 network and officers | todo |
+| officer | `user-history` | Read this officer's user event history | 1 network and officers | bisimilar |
 | officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | bisimilar |
 | officer | `association-requests` | List the authority's association requests | 3 registration | bisimilar |
 | officer | `enable-intake` | Enable encrypted registration intake | 3 registration | bisimilar |

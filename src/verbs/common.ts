@@ -35,6 +35,8 @@ import { REASSOCIATION_VERBS } from './reassociations';
 import { INVITE_VERBS } from './invite';
 import { AUTHORITY_CONFIG_VERBS } from './authority-config';
 import { USER_KEY_VERBS } from './user-keys';
+import { FOUNDING_BUNDLE_VERBS } from './founding-bundle';
+import { SYNC_VERBS } from './sync-status';
 import { CAPABILITY_VERBS, OWNER_VERBS } from './owners';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
@@ -93,6 +95,8 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...INVITE_VERBS,
     ...AUTHORITY_CONFIG_VERBS,
     ...USER_KEY_VERBS,
+    ...FOUNDING_BUNDLE_VERBS,
+    ...SYNC_VERBS,
     ...OWNER_VERBS,
     ...CAPABILITY_VERBS,
     ...ELECTION_VERBS,

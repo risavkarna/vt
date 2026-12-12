@@ -63,6 +63,7 @@ const PRIVATE_FILES = new Set([
   'shareFile',
   'outFile',
   'keyFile',
+  'bundleFile',
 ]);
 const EMPTY_OWNER_SET = 'e3b0c442:0';
 const TIMES = new Set([
@@ -134,6 +135,7 @@ const INSTANTS = new Set([
   'receivedAt',
   'submittedAt',
   'decidedAt',
+  'timestamp',
 ]);
 
 export function normaliseValue(

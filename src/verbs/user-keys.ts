@@ -20,7 +20,7 @@
 import { bytesToHex, generateSigningKey, signingPublicKey } from '@cosys/crypto';
 import { targets, type Rec } from '@cosys/meta';
 
-import { RETRACTION, USER_KEY, key } from '../concepts';
+import { RETRACTION, USER, USER_KEY, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer } from '../daemon/peer';
 import { KEY_LIFETIME_MS, MEMBER_KEY } from '../governance/found';
@@ -174,7 +174,41 @@ async function revokeKey(peer: Peer, args: Answer): Promise<Answer> {
   }
 }
 
+/**
+ * Upstream's `getHistory`, newest first: the user's creation (`C`) with the keys it was made with,
+ * each revision (`R`), each key added later (`AK`) and each key revoked (`RK`).
+ */
+async function userHistory(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  pickArgs(args, ['network']);
+  assertTestParty(peer);
+  const { records, me, network } = await userOf(peer, args['network']);
+  const users = records.filter(
+    (r) => r.concept === key(USER) && bodyOf(r).id === me && bodyOf(r).network === network,
+  );
+  const created = users.find((r) => targets(r, 'supersedes').length === 0);
+  const keys = records.filter(
+    (r) => r.concept === key(USER_KEY) && bodyOf(r).user === me && bodyOf(r).network === network,
+  );
+  const keyIds = new Set(keys.map((k) => k.id));
+  const events: { event: string; at: Rec }[] = [
+    ...users.map((u) => ({ event: u === created ? 'C' : 'R', at: u })),
+    ...keys.filter((k) => k.stamp !== created?.stamp).map((k) => ({ event: 'AK', at: k })),
+    ...records
+      .filter((r) => r.concept === key(RETRACTION) && keyIds.has(targets(r, 'retracts')[0] ?? ''))
+      .map((r) => ({ event: 'RK', at: r })),
+  ];
+  const newest = events
+    .sort((a, b) => b.at.stamp - a.at.stamp || (a.at.id < b.at.id ? 1 : -1))
+    .slice(0, 200);
+  return {
+    events: newest.map((e) => ({ event: e.event, timestamp: e.at.stamp })),
+    ms: ms(began),
+  };
+}
+
 export const USER_KEY_VERBS = {
+  'user-history': userHistory,
   user,
   'add-key': addKey,
   'revoke-key': revokeKey,
