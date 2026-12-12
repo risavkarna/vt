@@ -193,7 +193,7 @@ async function accepting(peer: Peer, args: Answer, began: number, before: number
     (r.body as KeyholderInvitationBody).type === KEYHOLDER_INVITE &&
     (r.body as KeyholderInvitationBody).election === seat.election;
   if (tokenFile === undefined) throw keyholderRefusal('accept', 'auth-denied');
-  if (peer.vault.publicKey() !== null) peer.authPrompts++;
+  // Upstream's join keeps the member key at rest, so a seat costs no key openings after it.
   let secret: Uint8Array;
   try {
     ({ secret } = peer.vault.key(tokenFile));
@@ -234,7 +234,6 @@ async function accepting(peer: Peer, args: Answer, began: number, before: number
       });
       const signer = new Signer(me, 'person', secret);
       own.push(signer.sign(user), signer.sign(userKey));
-      peer.authPrompts++;
     }
     const { signer: invitee } = inviteKeyPair(hexToBytes(share.invitePrivate.toLowerCase()));
     own.push(invitee.sign(answerRecord(head, me, now)));

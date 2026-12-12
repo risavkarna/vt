@@ -69,7 +69,8 @@ export interface Peer {
   /** Network hashes this peer knows, most recent first. */
   readonly recentNetworks: readonly string[];
   /** The officer keys that own this peer's networks (an authority peer only). */
-  readonly owners: readonly string[];
+  /** The control database's owner keys: this device's own key once an authority join wires it. */
+  readonly owners: string[];
   /** Asks the daemon to stop once the reply is written. */
   readonly stop: (reason: string) => void;
 }

@@ -26,6 +26,7 @@ import {
   ELECTION,
   ME8,
   NET,
+  OFFICER_NET,
   NO_AUTHORITY,
   NO_BALLOT,
   NO_ELECTION,
@@ -190,6 +191,8 @@ class Made {
         ? this.token(label)
         : f === NET
           ? (this.nets.get(label) ?? NO_NET)
+          : f === OFFICER_NET
+            ? (this.nets.get('officer') ?? NO_NET)
           : f === ME8
             ? (this.me8s.get(label) ?? NO_ME8)
             : f === ELECTION

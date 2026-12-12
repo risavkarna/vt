@@ -60,6 +60,8 @@ export const FLAGS: readonly (readonly string[])[] = [
 export const TOKEN = '$token';
 /** A flag value each side makes: the hash of the network the peer founded last. */
 export const NET = '$net';
+/** The network the officer founded, named by a peer that has not founded one (a joining keyholder). */
+export const OFFICER_NET = '$net@officer';
 /** A flag value each side makes: the id of the election the peer created last. */
 export const ELECTION = '$election';
 /** A flag value each side makes: the id of the ballot the peer submitted last. */
@@ -623,7 +625,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
     });
     const code = secret('kh-code');
     const fp = secret('kh-fp');
-    const join = ['--code-file', code, '--expect-fingerprint-file', fp, '--network-hash', NET];
+    const join = ['--code-file', code, '--expect-fingerprint-file', fp, '--network-hash', OFFICER_NET];
     return [
       { kind: 'start', label: 'officer' },
       o('found', '--name', 'River Town', '--token-file', TOKEN),
@@ -635,7 +637,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'),
       o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-b'),
       { kind: 'start', label: 'kh-a' },
-      k('accept', '--network', NET, '--share-file', share('seat-kh-a')),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a')),
       k('join', ...join),
       k('join', ...join, '--expect-name', 'River Town', '--code', 'x'),
       k('join', ...join, '--expect-name', 'River Town', '--x', '1'),
@@ -644,16 +646,16 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       k('join', ...join, '--expect-name', 'River Town'),
       k('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
       k('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
-      k('accept', '--network', NET),
-      k('accept', '--network', NET, '--share-file', 'rel/share'),
-      k('accept', '--network', NET, '--share-file', share('seat-none')),
-      k('accept', '--network', NET, '--share-file', share('seat-kh-a'), '--share', 'x'),
-      k('decline', '--network', NET, '--share-file', share('seat-kh-b')),
-      k('decline', '--network', NET, '--share-file', share('seat-kh-b')),
-      k('accept', '--network', NET, '--share-file', share('seat-kh-b'), '--token-file', TOKEN),
-      k('accept', '--network', NET, '--share-file', share('seat-kh-a')),
-      k('accept', '--network', NET, '--share-file', share('seat-kh-a'), '--token-file', TOKEN),
-      k('accept', '--network', NET, '--share-file', share('seat-kh-a'), '--token-file', TOKEN),
+      k('accept', '--network', OFFICER_NET),
+      k('accept', '--network', OFFICER_NET, '--share-file', 'rel/share'),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-none')),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a'), '--share', 'x'),
+      k('decline', '--network', OFFICER_NET, '--share-file', share('seat-kh-b')),
+      k('decline', '--network', OFFICER_NET, '--share-file', share('seat-kh-b')),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-b'), '--token-file', TOKEN),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a')),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a'), '--token-file', TOKEN),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a'), '--token-file', TOKEN),
       k('readback'),
       o('stop'),
       k('stop'),

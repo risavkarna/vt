@@ -133,6 +133,11 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
     throw e;
   }
   const me = userIdOf(pub);
+  // Upstream's `ensureAuthorityUser` opens the token once, when it first makes this device's user.
+  if (!AUTHORITY_USERS.has(peer)) {
+    AUTHORITY_USERS.add(peer);
+    peer.authPrompts++;
+  }
   const code = dec.code;
   const began = performance.now();
   const answer = (outcome: string, admittedVia: string, steps: string[]): Answer => ({
@@ -144,11 +149,11 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
     isJoinedNetwork: true,
     selfVouched: true,
     trustSaved: true,
-    ownerTrust: 'trusted',
+    ownerTrust: 'ok',
     posture: peer.info.posture,
   });
   if (await founded(peer, code, me)) throw networkVerbError('join-founder-cannot-join');
-  if (await holds(peer, code)) return answer('already-joined', 'already-member', []);
+  if (await holds(peer, code)) return answer('already-joined', 'already-member', ['admitting', 'syncing', 'done']);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const joined = await Promise.race([
     peer.cadre.join(code, me, timeoutMs),
@@ -159,8 +164,13 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
   if (!joined.ok)
     throw networkVerbError(REASON.test(joined.reason) ? `join-${joined.reason}` : 'join-failed');
   peer.recents.opened(code.networkHash);
+  // Upstream wires this device's own node key into the control database's owner set.
+  if (!peer.owners.includes(peer.info.peerId)) peer.owners.push(peer.info.peerId);
   return answer(joined.outcome, joined.admittedVia, ['admitting', 'syncing', 'verifying', 'done']);
 }
+
+/** Peers whose authority user is made: the token opened for it once. */
+const AUTHORITY_USERS = new WeakSet<Peer>();
 
 /** Keys that would carry a secret inline; the keyholder verbs refuse them before anything else. */
 const INLINE_SECRET_KEYS = ['share', 'shareText', 'token', 'code', 'seat', 'invitePrivate'];

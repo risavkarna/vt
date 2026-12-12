@@ -32,6 +32,7 @@ import {
   FLAGS,
   ME8,
   NET,
+  OFFICER_NET,
   NO_AUTHORITY,
   NO_ELECTION,
   NO_ME8,
@@ -221,7 +222,7 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
     ...flags.map((f) =>
       f === TOKEN
         ? tokenFile
-        : f === NET
+        : f === NET || f === OFFICER_NET
           ? (daemonOf('officer', twin)?.peer.recentNetworks[0] ?? NO_NET)
           : f === ME8
             ? me8(twin)
