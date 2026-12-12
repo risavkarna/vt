@@ -307,7 +307,7 @@ async function invites(peer: Peer, args: Answer): Promise<Answer> {
   return { officer, authority: others, ms: Math.round(performance.now() - began) };
 }
 
-/** Upstream's `invite-authority`: an invitation to another authority, signed by an `iad` officer. */
+/** Upstream's `invite-authority`: an invitation to another authority, signed by an officer. */
 async function inviteAuthority(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   pickArgs(args, AUTHORITY_INVITE_ARGS);

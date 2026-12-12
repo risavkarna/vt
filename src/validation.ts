@@ -529,8 +529,9 @@ const ofProposal = (r: Rec, held: PenLog, then: (p: Rec) => Verdict): Verdict =>
   });
 
 /**
- * An invitation to another authority, as `invite-authority` writes it: by an `iad` officer of the
- * current administration, as upstream saves it signed under `iad`. It is never resent.
+ * An invitation to another authority, as `invite-authority` writes it: by an officer of the current
+ * administration. Upstream saves it under an `iad` signing session, but that session's row checks
+ * only that its author is an officer, not that they hold `iad`. It is never resent.
  */
 const authorityInvitation = (r: Rec, held: PenLog): Verdict =>
   shaped(r, ['authority', 'type', 'name', 'expiration', 'inviteKey'], () => {
@@ -554,7 +555,10 @@ const authorityInvitation = (r: Rec, held: PenLog): Verdict =>
       () => namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => 'valid'),
       () =>
         currentAt(held, b.authority, r.stamp, (g) =>
-          ok(holdersIn(g, 'iad').includes(r.author), 'it is sent by an iad officer'),
+          ok(
+            usersOf(g).includes(r.author),
+            'it is sent by an officer of the current administration',
+          ),
         ),
     );
   });
