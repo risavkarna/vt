@@ -4,7 +4,8 @@
  * Upstream's `ElectionResultsEngine.getElectionResults`, over the records a peer holds: no results
  * before k keyholders have released good shares (`awaiting-keys`), then a fold over the vote
  * blocks of the election in id order. A block counts when its votes and voters agree in number and
- * every voter of it has signed their consent to it (VOTE_BLOCK_VOTER); else its votes are
+ * every voter of it has consented to it (a VOTE_BLOCK_VOTER naming the block and the voter, signed
+ * by the voter's associated device, as its validator checks); else its votes are
  * excluded. A vote that does not open, or opens to no answers, is invalid. A voter already counted
  * on a ballot has the later block excluded (law T8).
  *
@@ -116,7 +117,7 @@ export function resultsOf(log: PenLog, electionId: string): Results {
       log
         .records()
         .filter((r) => r.concept === key(VOTE_BLOCK_VOTER) && bodyOf(r).election === electionId)
-        .map((r) => `${String(bodyOf(r).block)}\u0000${r.author}`),
+        .map((r) => `${String(bodyOf(r).block)}\u0000${String(bodyOf(r).voter)}`),
     );
     const blocks = log
       .records()
