@@ -113,11 +113,13 @@ async function addKey(peer: Peer, args: Answer): Promise<Answer> {
   // `officerKey` zeroes a carried token once it has opened the key; the recovery key needs it again.
   const again = typeof token === 'string' ? token : Uint8Array.from(token);
   const { me, network, user: u } = await userOf(peer, args['network']);
+  // Upstream refuses a second recovery key before it opens anything.
+  if (recovery === true && peer.vault.recoveryPublicKey() !== null)
+    throw verbRefusal('recovery-key-exists');
   const secret = officerKey(peer, token);
   try {
     let pub: string;
     if (recovery === true) {
-      if (peer.vault.recoveryPublicKey() !== null) throw verbRefusal('recovery-key-exists');
       peer.authPrompts++;
       try {
         pub = peer.vault.provisionRecovery(again);

@@ -29,6 +29,7 @@ import {
   INVITATION_CANCELLATION,
   NETWORK,
   OFFICER,
+  RETRACTION,
   SIGNING_SESSION,
   USER,
   USER_KEY,
@@ -142,34 +143,43 @@ export function networkLog(log: PenLog, net: Rec): PenLog {
       .filter((r) => r.concept === key(SIGNING_SESSION) && bodyOf(r).authority === authority)
       .map((r) => r.id),
   );
+  const kept = log.records().filter((r) => {
+    const b = bodyOf(r);
+    switch (r.concept) {
+      case key(NETWORK):
+        return b.id === n.id;
+      case key(AUTHORITY):
+        return b.id === authority;
+      case key(ADMIN):
+      case key(OFFICER):
+      case key(ADMIN_PROPOSAL):
+      case key(SIGNING_SESSION):
+      case key(ADMIN_CANCELLATION):
+      case key(INVITATION):
+      case key(INVITATION_ANSWER):
+      case key(INVITATION_CANCELLATION):
+        return b.authority === authority;
+      case key(COSIGN):
+        return targets(r, 'cosigns').some((s) => sessions.has(s));
+      case key(USER):
+      case key(USER_KEY):
+        return b.network === n.id;
+      case key(ELECTION_PROPOSAL):
+        return b.authority === authority;
+      default:
+        return false;
+    }
+  });
+  // A retraction of a record of the network belongs to it too: a revoked key stays revoked.
+  const ids = new Set(kept.map((r) => r.id));
   return PenLog.of(
-    log.records().filter((r) => {
-      const b = bodyOf(r);
-      switch (r.concept) {
-        case key(NETWORK):
-          return b.id === n.id;
-        case key(AUTHORITY):
-          return b.id === authority;
-        case key(ADMIN):
-        case key(OFFICER):
-        case key(ADMIN_PROPOSAL):
-        case key(SIGNING_SESSION):
-        case key(ADMIN_CANCELLATION):
-        case key(INVITATION):
-        case key(INVITATION_ANSWER):
-        case key(INVITATION_CANCELLATION):
-          return b.authority === authority;
-        case key(COSIGN):
-          return targets(r, 'cosigns').some((s) => sessions.has(s));
-        case key(USER):
-        case key(USER_KEY):
-          return b.network === n.id;
-        case key(ELECTION_PROPOSAL):
-          return b.authority === authority;
-        default:
-          return false;
-      }
-    }),
+    log
+      .records()
+      .filter(
+        (r) =>
+          ids.has(r.id) ||
+          (r.concept === key(RETRACTION) && targets(r, 'retracts').some((t) => ids.has(t))),
+      ),
   );
 }
 
