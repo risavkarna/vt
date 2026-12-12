@@ -231,6 +231,9 @@ signature tasks, elections and election.
       over vt's own salted-leaf commitment (`src/election/disclosure.ts`), with salts derived
       from the intake secret. `bridge-sync` stays open: upstream answers it only with refusals
       until a REST bridge runs.)*
+      *(2026-12-12, eleventh slice: officer `access-history` reads the officer peer's own access
+      trail, and `transparency-stats` and `network-stats` count requests and relays as upstream's
+      do. All three are `bisimilar` (scripts `roster` and `decisions`).)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

@@ -163,6 +163,13 @@ export const NO_NET = '0'.repeat(32);
 export const ME8 = '$me8';
 /** The id prefix a call names before its peer has answered one. */
 export const NO_ME8 = '0'.repeat(8);
+/**
+ * A flag value each side makes: the slot of the live officer invitation its peer's `invites` listed
+ * first by name, then slot, so both sides name the same person's invitation.
+ */
+export const SLOT = '$slot';
+/** The slot a call names before its peer has listed one. */
+export const NO_SLOT = 'noslot00';
 /** A flag value each side makes: a new share file path in its `secrets` directory. */
 export const NEW_SHARE = '$share+';
 /** A flag value each side makes: the share file its peer wrote last, of those its calls named. */
@@ -321,6 +328,23 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET],
     ['--network', NET],
     ['--network', 'abc'],
+  ],
+  'invite-authority': [
+    ['--network', NET, '--name', 'Hill Town', '--share-file', NEW_SHARE, '--token-file', TOKEN],
+    ['--network', NET, '--name', '!bad', '--share-file', NEW_SHARE, '--token-file', TOKEN],
+    ['--network', NET, '--name', 'Hill Town', '--token-file', TOKEN],
+    ['--network', NET, '--name', 'Hill Town', '--share-file', NEW_SHARE],
+  ],
+  'resend-invite': [
+    ['--network', NET, '--slot', SLOT],
+    ['--network', NET, '--slot', 'nosuchslot'],
+    ['--network', NET],
+    ['--network', NET, '--slot', SLOT, '--token-file', TOKEN],
+  ],
+  'cancel-invite': [
+    ['--network', NET, '--slot', SLOT],
+    ['--network', NET, '--slot', '!'],
+    ['--network', NET, '--slot', 'nosuchslot'],
   ],
   'registration-policy': [
     [...IN_ELECTION],
@@ -950,9 +974,19 @@ const ROSTER: Step[] = (() => {
     v('election', ...n),
     v('register', ...n, ...full, ...t),
     v('stage-association', ...n, ...t),
+    o('transparency-stats', ...n),
     o('peer-sync', ...at, ...t),
     o('registrations', ...at),
+    o('transparency-stats', ...n),
     o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('transparency-stats', ...n),
+    o('transparency-stats'),
+    o('transparency-stats', '--network', 'zz'),
+    o('transparency-stats', ...at),
+    o('network-stats', ...n),
+    o('network-stats'),
+    o('network-stats', ...n, '--x', '1'),
+    o('access-history', ...at, ...rg),
     o('registrants', ...at),
     o('registrants', ...at, '--status', 'a'),
     o('registrants', ...at, '--status', 's'),
@@ -968,6 +1002,10 @@ const ROSTER: Step[] = (() => {
     o('registrant', ...at, ...rg, '--tier', 'private', '--out-file', secret('ros-private.json')),
     o('registrant', ...at, ...rg, '--tier', 'selective', '--out-file', secret('ros-sel.json')),
     o('registrant', ...at, ...rg, '--tier', 'public', '--out-file', secret('ros-x.json')),
+    o('access-history', ...at, ...rg),
+    o('access-history', ...at),
+    o('access-history', ...at, '--registrant', 'nope-nope-1'),
+    o('access-history', ...n, ...rg),
     o('associations', ...at, ...rg),
     o('associations', ...at),
     o('attestation-challenges', ...at),
@@ -1079,6 +1117,7 @@ const DECISIONS: Step[] = (() => {
     o('refuse', ...at, ...rq, '--checklist', 'none', ...reason, ...t),
     o('registrations', ...at),
     o('registrations', ...at, '--status', 'r'),
+    o('transparency-stats', ...n),
     v('read-decision', ...n, '--wait-for', 'closed', '--wait-ms', '5000'),
     v('answer-challenge', ...n, ...t, '--wait-ms', '2000'),
     v('stage-association', ...n, ...t),
@@ -1626,6 +1665,27 @@ function tour(built: readonly string[]): Step[] {
     ['invite-officer', [...invitee('Cy Lim'), '--share-file', NEW_SHARE, ...token]],
     ['accept-invite', [...net, '--kind', 'authority', '--share-file', SHARE]],
     ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE, '--decline']],
+    ['invites', net],
+    ['invite-authority', [...net, '--name', 'Hill Town', '--share-file', NEW_SHARE, ...token]],
+    ['invite-authority', [...net, '--name', '!bad', '--share-file', NEW_SHARE, ...token]],
+    ['invite-authority', [...net, '--name', 'Hill Town', ...token]],
+    ['invites', net],
+    ['accept-invite', [...net, '--kind', 'officer', '--share-file', SHARE]],
+    ['accept-invite', [...net, '--kind', 'authority', '--share-file', SHARE]],
+    ['accept-invite', [...net, '--kind', 'authority', '--share-file', SHARE]],
+    ['invite-authority', [...net, '--name', 'Lake Town', '--share-file', NEW_SHARE, ...token]],
+    ['accept-invite', [...net, '--kind', 'authority', '--share-file', SHARE, '--decline']],
+    ['invite-officer', [...invitee('Dee Ray'), '--share-file', NEW_SHARE, ...token]],
+    ['invites', net],
+    ['resend-invite', [...net, '--slot', SLOT]],
+    ['resend-invite', [...net, '--slot', SLOT, ...token]],
+    ['resend-invite', [...net, '--slot', 'nosuchslot']],
+    ['resend-invite', net],
+    ['invites', net],
+    ['resend-invite', [...net, '--slot', SLOT]],
+    ['invites', net],
+    ['cancel-invite', [...net, '--slot', SLOT]],
+    ['cancel-invite', [...net, '--slot', SLOT]],
     ['invites', net],
     ['readback', []],
   ];

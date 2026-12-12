@@ -51,6 +51,8 @@ import {
   NO_AUTHORITY,
   NO_BALLOT,
   NEW_SHARE,
+  NO_SLOT,
+  SLOT,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
@@ -191,6 +193,7 @@ class Made {
   private readonly nonces = new Map<Label, string>();
   private readonly reassociations = new Map<Label, string>();
   private made = 0;
+  private readonly slots = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
     mkdirSync(join(scratch, 'secrets'), { recursive: true, mode: 0o700 });
@@ -259,18 +262,22 @@ class Made {
                                   ? (this.nonces.get(label) ?? NO_NONCE)
                                   : f === REASSOCIATION
                                     ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
-                                    : f === NEW_SHARE
-                                      ? this.newShare(label)
-                                      : f === SHARE
-                                        ? ([...(this.shares.get(label) ?? [])]
-                                            .reverse()
-                                            .find((p) => existsSync(p)) ??
-                                          join(this.scratch, 'secrets', 'none.share'))
-                                        : f.startsWith(SECRET_PREFIX)
-                                          ? this.secret(f.slice(SECRET_PREFIX.length))
-                                          : f.startsWith(PRIVATE_FILE_PREFIX)
-                                            ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
-                                            : f,
+                                    : f === SLOT
+                                      ? (this.slots.get(label) ?? NO_SLOT)
+                                      : f === NEW_SHARE
+                                        ? this.newShare(label)
+                                        : f === SHARE
+                                          ? ([...(this.shares.get(label) ?? [])]
+                                              .reverse()
+                                              .find((p) => existsSync(p)) ??
+                                            join(this.scratch, 'secrets', 'none.share'))
+                                          : f.startsWith(SECRET_PREFIX)
+                                            ? this.secret(f.slice(SECRET_PREFIX.length))
+                                            : f.startsWith(PRIVATE_FILE_PREFIX)
+                                              ? this.privateFile(
+                                                  f.slice(PRIVATE_FILE_PREFIX.length),
+                                                )
+                                              : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -287,6 +294,7 @@ class Made {
       challenges?: unknown;
       pending?: unknown;
       requestId?: unknown;
+      officer?: unknown;
     };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
@@ -299,6 +307,12 @@ class Made {
       this.me8s.set(step.label, answer.me8);
     if (step.verb === 'admin' && typeof answer.authorityId8 === 'string')
       this.authorities.set(step.label, answer.authorityId8);
+    if (step.verb === 'invites' && Array.isArray(answer.officer)) {
+      const rows = (answer.officer as { slot: string; name: string }[])
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name) || (a.slot < b.slot ? -1 : 1));
+      if (rows[0]) this.slots.set(step.label, rows[0].slot);
+    }
     if (step.verb === 'create-election' && typeof answer.electionId === 'string')
       this.elections.set(step.label, answer.electionId);
     if (step.verb === 'authority-id' && typeof answer.authorityId8 === 'string')

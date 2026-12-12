@@ -266,10 +266,16 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     (callerRole, verb, args) => handle(peer, registry, callerRole, verb, args),
     (verb, status, ms) => deps.out(`VT-CALL peer=${label} verb=${verb} status=${status} ms=${ms}`),
   );
+  // A reply still being written (the `stop` verb's own) finishes first; only a connection
+  // still busy after a grace period is cut.
   close = () =>
     new Promise((done) => {
-      server.close(() => done());
-      server.closeAllConnections();
+      const cut = setTimeout(() => server.closeAllConnections(), 2000);
+      server.close(() => {
+        clearTimeout(cut);
+        done();
+      });
+      server.closeIdleConnections();
     });
   write(join(peerDir, PORT_FILE), `${port}\n`);
   deps.out(

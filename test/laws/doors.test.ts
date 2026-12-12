@@ -30,6 +30,7 @@ import { associationStateOf, statusOf } from '../../src/verbs/intake-ceremony';
 import { challengesOf } from '../../src/verbs/registrants';
 import { liveAssociations, registrantsOf } from '../../src/election/registrant';
 import { networkByHash } from '../../src/verbs/officer';
+import { liveInvitations } from '../../src/governance/invite';
 import {
   AUTHORITY,
   ELECTION,
@@ -41,6 +42,8 @@ import {
   ME8,
   NET,
   NEW_SHARE,
+  NO_SLOT,
+  SLOT,
   OFFICER_NET,
   OFFICER_ELECTION,
   NO_AUTHORITY,
@@ -302,6 +305,25 @@ async function firstRoster(
   };
 }
 
+/** `$slot` as a twin's `invites` would name it: its first live officer invitation by name, then slot. */
+async function firstSlot(twin: Twin): Promise<string> {
+  const d = daemonOf('officer', twin);
+  const hash = d?.peer.recentNetworks[0];
+  if (!d || hash === undefined) return NO_SLOT;
+  const log = PenLog.of(await d.peer.storage.log());
+  const authority = (networkByHash(log, hash)?.body as { authority?: unknown } | undefined)
+    ?.authority;
+  if (typeof authority !== 'string') return NO_SLOT;
+  const records = [...log.records(), ...(await d.peer.drafts.log())];
+  const rows = liveInvitations(records, authority, Date.now()).sort(
+    (a, b) =>
+      String((a.body as { name: unknown }).name).localeCompare(
+        String((b.body as { name: unknown }).name),
+      ) || (a.id < b.id ? -1 : 1),
+  );
+  return rows[0]?.id ?? NO_SLOT;
+}
+
 /** Each twin's share files, of this generation: the paths its calls named. */
 const shares = new Map<string, string[]>();
 function newShare(twin: Twin): string {
@@ -328,6 +350,7 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
   const ballot = await latestBallot(twin);
   const request = await firstRequest(twin, authority);
   const roster = await firstRoster(twin);
+  const slot = await firstSlot(twin);
   return [
     role,
     verb,
@@ -360,24 +383,26 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                               ? roster.device
                               : f === REASSOCIATION
                                 ? roster.reassociation
-                                : f === NEW_SHARE
-                                  ? newShare(twin)
-                                  : f === SHARE
-                                    ? lastShare(twin)
-                                    : f.startsWith(SECRET_PREFIX)
-                                      ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                                      : f.startsWith(SHARE_PREFIX)
-                                        ? join(
-                                            dirOf('officer', twin),
-                                            'secrets',
-                                            `${f.slice(SHARE_PREFIX.length)}.share`,
-                                          )
-                                        : f.startsWith(PRIVATE_FILE_PREFIX)
-                                          ? writePrivateFile(
-                                              secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
-                                              f.slice(PRIVATE_FILE_PREFIX.length),
+                                : f === SLOT
+                                  ? slot
+                                  : f === NEW_SHARE
+                                    ? newShare(twin)
+                                    : f === SHARE
+                                      ? lastShare(twin)
+                                      : f.startsWith(SECRET_PREFIX)
+                                        ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                                        : f.startsWith(SHARE_PREFIX)
+                                          ? join(
+                                              dirOf('officer', twin),
+                                              'secrets',
+                                              `${f.slice(SHARE_PREFIX.length)}.share`,
                                             )
-                                          : f,
+                                          : f.startsWith(PRIVATE_FILE_PREFIX)
+                                            ? writePrivateFile(
+                                                secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
+                                                f.slice(PRIVATE_FILE_PREFIX.length),
+                                              )
+                                            : f,
     ),
   ];
 };

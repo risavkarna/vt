@@ -368,3 +368,86 @@ test('a change another officer opened is a task for this one until it reaches it
     s.done();
   }
 });
+
+test('an authority invitation is answered without a user; a resend and a withdrawal stay drafts', async () => {
+  const s = scratch();
+  const d = await officer(s.dir);
+  try {
+    const { networkHash: network } = await result(d, 'found', {
+      name: 'River Town',
+      tokenFile: s.token,
+    });
+    const net = { network };
+
+    // An authority invitation: its share has no title, and its acceptance names no one.
+    const hill = s.share('hill.share');
+    expect(
+      await result(d, 'invite-authority', {
+        ...net,
+        name: 'Hill Town',
+        shareFile: hill,
+        tokenFile: s.token,
+      }),
+    ).toMatchObject({ shareFile: hill, signatures: 1 });
+    const share = JSON.parse(readFileSync(hill, 'utf8')) as Record<string, unknown>;
+    expect(Object.keys(share)).toEqual([
+      'invitePrivate',
+      'inviteKey',
+      'inviteSignature',
+      'expiration',
+      'type',
+      'name',
+    ]);
+    expect(await refusal(d, 'accept-invite', { ...net, kind: 'officer', shareFile: hill })).toBe(
+      'wrong-type',
+    );
+    expect((await result(d, 'invites', net)).authority).toEqual([
+      { name: 'Hill Town', answered: false, accepted: null },
+    ]);
+    expect(
+      await result(d, 'accept-invite', { ...net, kind: 'authority', shareFile: hill }),
+    ).toMatchObject({ kind: 'authority', accepted: true });
+    expect((await result(d, 'invites', net)).authority).toEqual([
+      { name: 'Hill Town', answered: true, accepted: true },
+    ]);
+    expect(await refusal(d, 'accept-invite', { ...net, kind: 'authority', shareFile: hill })).toBe(
+      'already-answered',
+    );
+
+    // An officer invitation, resent and then withdrawn: both drafts, read back on this peer only.
+    const asha = s.share('asha.share');
+    await result(d, 'invite-officer', {
+      ...net,
+      name: 'Asha Rai',
+      title: 'Clerk',
+      shareFile: asha,
+      tokenFile: s.token,
+    });
+    const slotOf = async (): Promise<string> =>
+      String(((await result(d, 'invites', net)).officer as { slot: string }[])[0]!.slot);
+    const first = await slotOf();
+    expect(await refusal(d, 'resend-invite', { ...net, slot: first, tokenFile: s.token })).toBe(
+      'bad-arg',
+    );
+    expect(await refusal(d, 'resend-invite', { ...net, slot: 'nosuchslot' })).toBe('slot-unknown');
+    expect(await refusal(d, 'resend-invite', net)).toBe('slot-required');
+    const shared = (await d.peer.storage.log()).length;
+    const resent = await result(d, 'resend-invite', { ...net, slot: first });
+    expect(resent).toMatchObject({ previous: first });
+    expect(await slotOf()).toBe(resent.slot);
+    expect((await d.peer.storage.log()).length).toBe(shared);
+    expect(await result(d, 'cancel-invite', { ...net, slot: resent.slot })).toMatchObject({
+      slot: resent.slot,
+      cancelled: true,
+    });
+    expect((await result(d, 'invites', net)).officer).toEqual([]);
+    expect(await refusal(d, 'cancel-invite', { ...net, slot: resent.slot })).toBe('slot-unknown');
+    expect(await refusal(d, 'accept-invite', { ...net, kind: 'officer', shareFile: asha })).toBe(
+      'no-longer-valid',
+    );
+    expect((await d.peer.storage.log()).length).toBe(shared);
+  } finally {
+    await d.stop('test');
+    s.done();
+  }
+});

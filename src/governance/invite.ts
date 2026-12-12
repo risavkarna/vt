@@ -41,6 +41,8 @@ import { toSecond } from './admin';
 export const INVITATION_SPAN_MS = 60 * 60 * 1000;
 /** Upstream's invite type for an officer invitation. */
 export const OFFICER_INVITE = 'of';
+/** Upstream's invite type for an authority invitation. */
+export const AUTHORITY_INVITE = 'au';
 
 type Body = Readonly<Record<string, unknown>>;
 const bodyOf = (r: Rec): Body => r.body as Body;
@@ -94,6 +96,25 @@ export function invitationRecord(i: InvitationInit): Rec {
   });
 }
 
+/** An invitation to another authority, as `invite-authority` writes it: a name, no title or scopes. */
+export function authorityInvitationRecord(i: Omit<InvitationInit, 'title' | 'scopes'>): Rec {
+  const authority = String(bodyOf(i.authority).id);
+  return record({
+    concept: key(INVITATION),
+    author: i.by,
+    stamp: i.at,
+    entity: `authority/${authority}/invitation/${i.inviteKey}`,
+    refs: [{ role: 'of', target: i.authority.id }],
+    body: {
+      authority,
+      type: AUTHORITY_INVITE,
+      name: i.name,
+      expiration: i.at + INVITATION_SPAN_MS,
+      inviteKey: i.inviteKey,
+    },
+  });
+}
+
 /** A resend: the same invitation again, superseding its head. It does not extend the expiry. */
 export function resendRecord(head: Rec, by: string, at: number): Rec {
   return record({
@@ -109,8 +130,16 @@ export function resendRecord(head: Rec, by: string, at: number): Rec {
   });
 }
 
-/** The invitee's answer, by the invitation key: an acceptance names the user who takes the place. */
-export function answerRecord(head: Rec, user: string | undefined, at: number): Rec {
+/**
+ * The invitee's answer, by the invitation key: an officer's acceptance names the user who takes the
+ * place; an authority's names no one, as upstream's answer carries no invoked id.
+ */
+export function answerRecord(
+  head: Rec,
+  user: string | undefined,
+  at: number,
+  accepted = user !== undefined,
+): Rec {
   const b = bodyOf(head);
   return record({
     concept: key(INVITATION_ANSWER),
@@ -120,7 +149,7 @@ export function answerRecord(head: Rec, user: string | undefined, at: number): R
     refs: [{ role: 'answers', target: head.id }],
     body:
       user === undefined
-        ? { authority: b.authority, accepted: false }
+        ? { authority: b.authority, accepted }
         : { authority: b.authority, accepted: true, user },
   });
 }
@@ -237,6 +266,34 @@ export function liveInvitations(records: readonly Rec[], authority: string, now:
     .map((c) => standingAt(records, c, now))
     .filter((s) => s.status === 'live')
     .map((s) => s.head!);
+}
+
+/** An authority invitation as `invites` lists it: every one made, with its answer if any. */
+export interface AuthorityInvite {
+  readonly name: string;
+  readonly answered: boolean;
+  readonly accepted: boolean | null;
+  readonly original: Rec;
+}
+
+/** Upstream's `getAuthorityInvites`: each authority invitation, answered or not, in record order. */
+export function authorityInvites(
+  records: readonly Rec[],
+  authority: string,
+  now: number,
+): AuthorityInvite[] {
+  return chainsOf(records, authority)
+    .filter((c) => bodyOf(c.versions[0]!).type === AUTHORITY_INVITE)
+    .map((c) => {
+      const a = countedAnswer(records, c, now);
+      return {
+        name: String(bodyOf(c.versions[0]!).name),
+        answered: a !== undefined,
+        accepted: a === undefined ? null : bodyOf(a).accepted === true,
+        original: c.versions[0]!,
+      };
+    })
+    .sort((x, y) => earlier(x.original, y.original));
 }
 
 export interface Invitee {

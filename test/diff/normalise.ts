@@ -14,15 +14,14 @@
  *   (also as `removed`) and a public tier's `cid` are named as ids, and
  *   the instants a registration was received, submitted or decided keep only their kind.
  * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`,
- *   `proposeMs`, `submitMs`, `detailMs`, `readMs`, `decideMs`, `publishMs`) and host measures
+ *   `proposeMs`, `submitMs`, `detailMs`, `readMs`, `decideMs`, `publishMs`,
+ *   `medianTimeToDecisionMs`) and host measures
  *   (`rssMb`, `heapUsedMb`, and `chars`, the length of a join code in its own wire form, deviation
  *   X8) keep only their kind.
  * - Wall-clock instants an answer names (`effectiveAt`, `cancelled`, a registrant's `expiration`)
  *   become `@1`, `@2`, ... in the
  *   order each side first shows them, so an administration change compares by which change it
  *   names, not by when the run made it. A list of `officers` that are id prefixes is named as ids.
- * - A secret file an answer names (`shareFile`) is in each side's own scratch directory: it
- *   compares as `<file>`.
  * - `invites` lists invitations in the order of their content ids, which neither side chooses: an
  *   invitation's `slot` compares as `<slot>` and the list as a set, sorted.
  * - `verbs` lists keep the built verbs only: a `todo` verb is compared once it is built.
@@ -81,10 +80,12 @@ const TIMES = new Set([
   'readMs',
   'decideMs',
   'publishMs',
+  'medianTimeToDecisionMs',
 ]);
-const FILES = new Set(['shareFile']);
 /** The lists of invitations `invites` answers. */
 const INVITATIONS = new Set(['officer', 'authority']);
+/** An invitation's slot and the one a resend superseded, which neither side chooses. */
+const SLOTS = new Set(['slot', 'previous']);
 const isRows = (x: unknown): x is Record<string, unknown>[] =>
   Array.isArray(x) && x.every((y) => typeof y === 'object' && y !== null && !Array.isArray(y));
 const MEASURES = new Set(['rssMb', 'heapUsedMb', 'chars']);
@@ -116,6 +117,7 @@ const IDS = new Set([
   'jointKeyTag',
   'cid',
   'removed',
+  'viewer8',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set([
@@ -144,7 +146,7 @@ export function normaliseValue(
     else if (MEASURES.has(k) && typeof x === 'number') out[k] = '<measure>';
     else if (IDS.has(k) && typeof x === 'string') out[k] = ids.name(x);
     else if (ORDERED_INSTANTS.has(k) && typeof x === 'string') out[k] = ids.instant(x);
-    else if (FILES.has(k) && typeof x === 'string') out[k] = '<file>';
+    else if (SLOTS.has(k) && typeof x === 'string') out[k] = '<slot>';
     else if (INVITATIONS.has(k) && isRows(x))
       out[k] = x
         .map((row) => ({ ...row, ...('slot' in row ? { slot: '<slot>' } : {}) }))

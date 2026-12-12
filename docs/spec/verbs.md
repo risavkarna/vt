@@ -21,13 +21,13 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 15 | 12 | 0 | 3 | 36 |
+| 1 network and officers | 51 | 21 | 18 | 0 | 3 | 30 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 46 | 46 | 0 | 0 | 2 |
 | 4 keys | 11 | 7 | 3 | 0 | 4 | 4 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 80 | 68 | 0 | 12 | 52 |
+| All | 132 | 86 | 74 | 0 | 12 | 46 |
 
 ## Verbs
 
@@ -43,11 +43,11 @@ moves a row updates it too.
 | officer | `task-sign` | Sign or reject a signature task: the ballot's (`--election --ballot`) or any kind by `--task <key>` | 1 network and officers | built |
 | officer | `tasks` | List every approval waiting on the officer: signature tasks (registrations included) with their `--task` key, and with `--authority` the device-change requests | 1 network and officers | built |
 | officer | `invite-officer` | Invite an officer (share written to a 0600 `--share-file`) | 1 network and officers | bisimilar |
-| officer | `invite-authority` | Invite another authority (share written to a 0600 `--share-file`) | 1 network and officers | todo |
+| officer | `invite-authority` | Invite another authority (share written to a 0600 `--share-file`) | 1 network and officers | bisimilar |
 | officer | `accept-invite` | Accept or `--decline` an officer or authority invitation from a share file | 1 network and officers | bisimilar |
 | officer | `invites` | List the live officer invitations and the authority invitations | 1 network and officers | bisimilar |
-| officer | `resend-invite` | Resend a live officer invitation | 1 network and officers | todo |
-| officer | `cancel-invite` | Withdraw a live officer invitation | 1 network and officers | todo |
+| officer | `resend-invite` | Resend a live officer invitation | 1 network and officers | bisimilar |
+| officer | `cancel-invite` | Withdraw a live officer invitation | 1 network and officers | bisimilar |
 | officer | `admin` | Read the administration: officers, thresholds, pending change, accepted invitees | 1 network and officers | bisimilar |
 | officer | `propose-admin` | Propose an administration change (add, edit or remove an officer, or thresholds) | 1 network and officers | bisimilar |
 | officer | `cancel-admin-change` | Cancel the pending administration change | 1 network and officers | bisimilar |
@@ -83,7 +83,7 @@ moves a row updates it too.
 | officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | todo |
 | officer | `registrants` | List the registrant roster | 3 registration | bisimilar |
 | officer | `registrant` | Read one registrant and its lifecycle actions (sealed tiers to a 0600 `--out-file`) | 3 registration | bisimilar |
-| officer | `access-history` | Read a registrant's access history | 1 network and officers | todo |
+| officer | `access-history` | Read a registrant's access history | 1 network and officers | bisimilar |
 | officer | `set-registrant-status` | Renew, reinstate, suspend or revoke a registrant | 3 registration | bisimilar |
 | officer | `associations` | List a registrant's device associations | 3 registration | bisimilar |
 | officer | `remove-association` | Remove a device association | 3 registration | bisimilar |
@@ -104,8 +104,8 @@ moves a row updates it too.
 | officer | `import-founding-bundle` | Import a founding bundle confirmed by a 0600 `--fingerprint-file` | 1 network and officers | todo |
 | officer | `paired-browsers` | List the dashboard browsers this peer paired | 1 network and officers | todo |
 | officer | `revoke-browser` | Revoke a paired browser | 1 network and officers | todo |
-| officer | `network-stats` | Read the network statistics | 1 network and officers | todo |
-| officer | `transparency-stats` | Read the registration transparency counts | 1 network and officers | todo |
+| officer | `network-stats` | Read the network statistics | 1 network and officers | bisimilar |
+| officer | `transparency-stats` | Read the registration transparency counts | 1 network and officers | bisimilar |
 | officer | `owners` | List the cadre owner keys | 1 network and officers | todo |
 | officer | `sync-status` | Read the sync state: commits no other member holds yet (the sync chip) | 1 network and officers | todo |
 | officer | `owner-key` | Write this peer's owner public key to a 0600 `--key-file` | 1 network and officers | todo |

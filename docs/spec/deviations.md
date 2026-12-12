@@ -15,7 +15,8 @@ ADR says which intent rows it touches.
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
 | X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter, officer and keyholder `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`), `disclosure-preview` | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
-| X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
+| X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, `resend-invite`, `cancel-invite`, then `elections`, `election`, `tasks`, `task-sign`, `invites` and `accept-invite` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
+| X10 | Invitation keys are Ed25519 (U: secp256k1), and an admin task's key is vt's own hash of its session and officer (U hashes a task row C does not store) | presentation | 0007 (amendments 2026-12-11, 2026-12-12) | `invite-officer`, `invite-authority`, `accept-invite`, `resend-invite`, `invite-keyholder`, keyholder `accept` and `decline`, `tasks`, `task-sign` | a share file is named as `<private file>` and each side accepts only its own shares; a slot is `<slot>` and a task key an id, so neither side's key bytes are compared |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
 
@@ -102,7 +103,9 @@ its intake key when `registrant --tier private|selective` writes them to the 060
 lifecycle action is a new `registrant` record that supersedes the head of its chain, and removing
 a challenge is a retraction of it. U records the private field names an officer opened as an
 access event signed by the officer; a C signature needs the token, which a read does not take, so
-C appends the event, field names only, to the officer peer's own `access.log`. Arguments, the
+C appends the event, field names only, to the officer peer's own `access.log`, and
+`access-history` reads that file back, numbering a registrant's events from 0 as U does. So the
+trail is this peer's alone: another officer's reads are not in it. Arguments, the
 order of checks, refusal codes and paging are U's: 25 rows a page, ordered by registrant id, the
 cursor the last id, and `total` only on a page without a cursor.
 
@@ -173,8 +176,7 @@ keep are recoverable from the intake secret anyway.
 
 *Open.* `bridge-sync` stays `todo`: U's only answers without a REST bridge are refusals (no URL, or
 the listing failed), and a served verb needs a recorded success. Above a `vrg` threshold of 1, U's approval opens a co-signed review; C's single officer
-decides, as everywhere else in track 3 until co-signed sessions reach the intake verbs. The
-access trail is not read yet (`access-history`, track 1).
+decides, as everywhere else in track 3 until co-signed sessions reach the intake verbs.
 **Officer and keyholder `join`** (written 2026-12-11, tracks 1 and 4). U's `authorityJoin` serves
 both roles over the same cadre join as the voter's; C's (`src/verbs/authority-join.ts`) does the
 same over the voter's join above. The code, the expected name, the expected fingerprint and the
