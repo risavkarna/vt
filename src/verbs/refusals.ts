@@ -20,6 +20,8 @@ export class Refusal extends VerbError {
     super(name, code);
   }
   override view(): ErrorView {
+    // A refusal with no code (upstream's `PairedBrowserRemoveError`) shows none.
+    if (this.code === '') return { name: this.name, message: this.text, chain: [...this.causes] };
     return { name: this.name, code: this.code, message: this.text, chain: [...this.causes] };
   }
 }

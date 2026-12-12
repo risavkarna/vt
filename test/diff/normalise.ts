@@ -140,6 +140,8 @@ const INSTANTS = new Set([
   'submittedAt',
   'decidedAt',
   'timestamp',
+  'mintedAt',
+  'lastSeenAt',
 ]);
 
 /** Where a user's key sorts when both sides name them: signing, then other, then recovery. */
