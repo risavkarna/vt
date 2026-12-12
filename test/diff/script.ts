@@ -1300,7 +1300,8 @@ const DECISIONS: Step[] = (() => {
  * its key; three voters register, cast once voting opens, and send together. A pool forms from the
  * three, the first voter writes the block and each signs its consent. A second send finds the vote
  * already in a block. The pause counts from `create-election`, whose lead upstream's DKG and three
- * ceremonies need.
+ * ceremonies need. Voting closes a minute later; once the keyholders release, the officer tallies
+ * and publishes, and every voter reads the same count of the pooled block.
  */
 const POOLED: Step[] = (() => {
   const call = (
@@ -1319,7 +1320,10 @@ const POOLED: Step[] = (() => {
   const n = ['--network', NET];
   const e = ['--election', ELECTION];
   const at = ['--network', NET, '--authority', AUTHORITY];
-  const kh = ['--network', OFFICER_NET, '--election', OFFICER_ELECTION, ...t, '--bound-ms', '1000'];
+  const khAt = ['--network', OFFICER_NET, '--election', OFFICER_ELECTION];
+  const kh = [...khAt, ...t, '--bound-ms', '1000'];
+  // The release window opens a few minutes after voting closes, past the client's default timeout.
+  const waiting = [...t, '--wait-ms', '420000', '--timeout-ms', '600000'];
   const khCode = secret('kh-code');
   const khFp = secret('kh-fp');
   const code = secret('vote-code');
@@ -1360,7 +1364,7 @@ const POOLED: Step[] = (() => {
     o('authority-id', '--network-hash', NET),
     o('mint', '--network-hash', NET, '--code-file', khCode, '--fingerprint-file', khFp),
     // Step 4: the pause below counts from here.
-    o('create-election', ...n, ...t, '--lead-ms', '300000', '--window-ms', '600000'),
+    o('create-election', ...n, ...t, '--lead-ms', '300000', '--window-ms', '60000'),
     o('ballot-submit', ...n, ...e, ...t),
     o('task-sign', ...n, ...e, '--ballot', BALLOT, ...t),
     o('invite-keyholder', ...n, ...e, ...t, '--name', 'kh-a'),
@@ -1386,6 +1390,18 @@ const POOLED: Step[] = (() => {
     ...voters.map((v): Step => ({ ...call(v, 'send', ...send), group: 'pool' })),
     // Sent already: the vote is in a block, and no prompt is made.
     ...voters.flatMap((v) => [call(v, 'send', ...send), call(v, 'readback')]),
+    // Counted: the results read refuses until the keys are released and the officer tallies.
+    call('v1', 'results', ...n),
+    call('v1', 'results', ...n, ...e, '--wait-ms', 'x'),
+    call('v1', 'results', ...n, ...e),
+    call('kh-a', 'release', ...khAt, ...waiting),
+    call('kh-b', 'release', ...khAt, ...waiting, '--await-count', '2'),
+    o('release-window', ...n, ...e, '--await-released', '2'),
+    o('tally', ...n, ...e, ...t),
+    call('v2', 'results', ...n, ...e),
+    o('publish', ...n, ...e, ...t),
+    ...voters.map((v) => call(v, 'results', ...n, ...e, '--require-published', 'true')),
+    o('results', ...n, ...e, '--require-published', 'true'),
   ];
 })();
 

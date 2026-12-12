@@ -31,6 +31,9 @@ import {
 } from '../concepts';
 import type { Role } from '../ctl/protocol';
 import { Door } from '../door';
+import { isCeremonyRequest } from '../election/ceremony';
+import { isReassociation } from '../election/reassociation';
+import { userIdOf } from '../governance/found';
 import { signatureRefusal, type Directory } from '../signing';
 import { deviceDirectoryOf, directoryOf } from '../verbs/officer';
 
@@ -79,6 +82,12 @@ export function arrivalDoor(
   storage: StorageBox,
   concepts: Concepts,
   member: (user: string) => boolean = () => false,
+  /**
+   * A member's peer (a voter's or a keyholder's) also knows each voter by the key its own
+   * registration or re-association request carries, as the officer's `peer-sync` does, and each
+   * associated device: so it can check the vote blocks and consents it counts (track 5).
+   */
+  asMember = false,
 ): Arrival {
   const at: { concepts: Concepts; directory: Directory | null } = { concepts, directory: null };
   const door = new Door(storage, at);
@@ -94,8 +103,29 @@ export function arrivalDoor(
       // wait among the pending for its block.
       const vote = (r: Rec): boolean =>
         r.concept === key(VOTE_BLOCK) || r.concept === key(VOTE_BLOCK_VOTER);
-      at.directory = offered.some(vote) ? deviceDirectoryOf(log) : directoryOf(log);
+      if (asMember) {
+        const dir = deviceDirectoryOf(log);
+        selfKeyed(dir, [...log.records(), ...offered]);
+        at.directory = dir;
+      } else at.directory = offered.some(vote) ? deviceDirectoryOf(log) : directoryOf(log);
     }
     await door.arrive(record);
   };
+}
+
+/** Adds the key each ceremony request carries, under the user id it names, as `peer-sync` does. */
+function selfKeyed(dir: Directory, records: readonly Rec[]): void {
+  for (const r of records) {
+    const b = bodyOf(r);
+    if (
+      (isCeremonyRequest(r) || isReassociation(r)) &&
+      typeof b.key === 'string' &&
+      r.author === userIdOf(b.key)
+    )
+      try {
+        dir.add(r.author, b.key, 'person');
+      } catch {
+        // a name the directory already holds keeps its key
+      }
+  }
 }

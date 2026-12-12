@@ -37,6 +37,7 @@ import { VOTER_CONTINUITY_VERBS } from './voter-continuity';
 import { VOTER_ELIGIBILITY_VERBS } from './voter-eligibility';
 import { VOTE_VERBS } from './vote';
 import { SEND_VERBS } from './send';
+import { VOTER_RESULTS_VERBS } from './voter-results';
 import { BRIDGE_SYNC_VERBS } from './bridge-sync';
 import { REGISTRANT_VERBS } from './registrants';
 import { STATS_VERBS } from './stats';
@@ -147,5 +148,6 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...VOTER_ELIGIBILITY_VERBS,
     ...VOTE_VERBS,
     ...SEND_VERBS,
+    ...VOTER_RESULTS_VERBS,
   },
 };
