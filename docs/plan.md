@@ -366,6 +366,16 @@ signature tasks, elections and election.
       proposes) and `certifications`, in the full election scenario. Proposals and co-signs are
       reserved, never signed by an agent key. E5 is kept by a seeded test and comes off the
       not-yet list. Validation records (E8) are open.)*
+      *(2026-12-12, through the daemons: officer `tally`, `publish` and `results` and keyholder
+      `results` are served, bisimilar on the `release` script's zero-vote election
+      (`src/election/results.ts`, `src/verbs/results.ts`). Every peer counts over all it holds: no
+      result before k good releases; blocks in id order; a block counts when every voter of it has
+      signed consent (VOTE_BLOCK_VOTER), its votes and voters agree in number and no voter of it is
+      already counted on the ballot (T8), else its votes are excluded; a vote that does not open to
+      answers is invalid. `publish` is one officer's RESULT_SEAL on the tally root, upstream's
+      published tally, and `results --require-published` waits for a seal on the root this peer
+      computes (F5). The roots are vt's own hashes, compared as ids. Counting real votes waits on
+      track 5's `send`, which writes the blocks and consents.)*
 
 ## Track 7: the stacks (ADR-0010)
 
