@@ -22,12 +22,12 @@ moves a row updates it too.
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 network and officers | 51 | 49 | 46 | 0 | 3 | 2 |
-| 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
+| 2 elections | 12 | 12 | 7 | 0 | 5 | 0 |
 | 3 registration | 48 | 48 | 48 | 0 | 0 | 0 |
 | 4 keys | 11 | 11 | 7 | 0 | 4 | 0 |
 | 5 vote | 4 | 2 | 2 | 0 | 0 | 2 |
 | 6 results | 6 | 6 | 6 | 0 | 0 | 0 |
-| All | 132 | 127 | 115 | 0 | 12 | 5 |
+| All | 132 | 128 | 116 | 0 | 12 | 4 |
 
 ## Verbs
 
@@ -80,7 +80,7 @@ moves a row updates it too.
 | officer | `set-attestation-policy` | Set whether attestation is required | 3 registration | bisimilar |
 | officer | `remove-attestation-policy` | Revert to the default attestation requirement | 3 registration | bisimilar |
 | officer | `certifications` | Every authority's certification of an election, certified or waiting for co-signers | 6 results | bisimilar |
-| officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | todo |
+| officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | bisimilar |
 | officer | `registrants` | List the registrant roster | 3 registration | bisimilar |
 | officer | `registrant` | Read one registrant and its lifecycle actions (sealed tiers to a 0600 `--out-file`) | 3 registration | bisimilar |
 | officer | `access-history` | Read a registrant's access history | 1 network and officers | bisimilar |

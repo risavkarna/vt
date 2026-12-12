@@ -135,6 +135,7 @@ const IDS = new Set([
   'tallyRoot8',
   'blockRoot8',
   'agreementSha256',
+  'tallyRoot',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set([
@@ -152,6 +153,7 @@ const INSTANTS = new Set([
   'mintedAt',
   'lastSeenAt',
   'publishedAt',
+  'certifiedAt',
 ]);
 
 /** Where a user's key sorts when both sides name them: signing, then other, then recovery. */

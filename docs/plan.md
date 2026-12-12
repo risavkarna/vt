@@ -376,6 +376,11 @@ signature tasks, elections and election.
       published tally, and `results --require-published` waits for a seal on the root this peer
       computes (F5). The roots are vt's own hashes, compared as ids. Counting real votes waits on
       track 5's `send`, which writes the blocks and consents.)*
+      *(2026-12-12, certification through the daemons: `certify-election` and `certifications` read
+      the published tally (an officer's RESULT_SEAL on the root the peer counts) and refuse as
+      upstream's engine does: `before-certification`, `no-tally`, `already-certified`,
+      `certification-pending`. Bisimilar on the `release` script, which now waits for
+      `certificationStarts`.)*
 
 ## Track 7: the stacks (ADR-0010)
 
