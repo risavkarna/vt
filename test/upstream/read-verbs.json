@@ -19846,6 +19846,2629 @@
    ]
   },
   {
+   "name": "pooled",
+   "script": [
+    {
+     "kind": "start",
+     "label": "officer",
+     "flags": [
+      "--accept-token-attestations"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "found",
+     "flags": [
+      "--name",
+      "River Town",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "authority-id",
+     "flags": [
+      "--network-hash",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "mint",
+     "flags": [
+      "--network-hash",
+      "$net",
+      "--code-file",
+      "$secret/kh-code",
+      "--fingerprint-file",
+      "$secret/kh-fp"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "create-election",
+     "flags": [
+      "--network",
+      "$net",
+      "--token-file",
+      "$token",
+      "--lead-ms",
+      "300000",
+      "--window-ms",
+      "600000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "ballot-submit",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "task-sign",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--ballot",
+      "$ballot",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "invite-keyholder",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--name",
+      "kh-a"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "invite-keyholder",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--name",
+      "kh-b"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "enable-intake",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "start",
+     "label": "kh-a"
+    },
+    {
+     "kind": "start",
+     "label": "kh-b"
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "keyholder",
+     "verb": "join",
+     "flags": [
+      "--code-file",
+      "$secret/kh-code",
+      "--expect-fingerprint-file",
+      "$secret/kh-fp",
+      "--network-hash",
+      "$net@officer",
+      "--expect-name",
+      "River Town",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "keyholder",
+     "verb": "accept",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--share-file",
+      "$share/seat-kh-a",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-b",
+     "role": "keyholder",
+     "verb": "join",
+     "flags": [
+      "--code-file",
+      "$secret/kh-code",
+      "--expect-fingerprint-file",
+      "$secret/kh-fp",
+      "--network-hash",
+      "$net@officer",
+      "--expect-name",
+      "River Town",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-b",
+     "role": "keyholder",
+     "verb": "accept",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--share-file",
+      "$share/seat-kh-b",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "keyholder",
+     "verb": "dkg",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--election",
+      "$election@officer",
+      "--token-file",
+      "$token",
+      "--bound-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-b",
+     "role": "keyholder",
+     "verb": "dkg",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--election",
+      "$election@officer",
+      "--token-file",
+      "$token",
+      "--bound-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "keyholder",
+     "verb": "dkg",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--election",
+      "$election@officer",
+      "--token-file",
+      "$token",
+      "--bound-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-b",
+     "role": "keyholder",
+     "verb": "dkg",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--election",
+      "$election@officer",
+      "--token-file",
+      "$token",
+      "--bound-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "keyholder",
+     "verb": "dkg",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--election",
+      "$election@officer",
+      "--token-file",
+      "$token",
+      "--bound-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-b",
+     "role": "keyholder",
+     "verb": "dkg",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--election",
+      "$election@officer",
+      "--token-file",
+      "$token",
+      "--bound-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "keyholder",
+     "verb": "dkg",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--election",
+      "$election@officer",
+      "--token-file",
+      "$token",
+      "--bound-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-b",
+     "role": "keyholder",
+     "verb": "dkg",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--election",
+      "$election@officer",
+      "--token-file",
+      "$token",
+      "--bound-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "keyholder",
+     "verb": "dkg-status",
+     "flags": [
+      "--network",
+      "$net@officer",
+      "--election",
+      "$election@officer"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "mint",
+     "flags": [
+      "--network-hash",
+      "$net",
+      "--code-file",
+      "$secret/vote-code",
+      "--fingerprint-file",
+      "$secret/vote-fp"
+     ]
+    },
+    {
+     "kind": "start",
+     "label": "v1"
+    },
+    {
+     "kind": "start",
+     "label": "v2"
+    },
+    {
+     "kind": "start",
+     "label": "v3"
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "join",
+     "flags": [
+      "--code-file",
+      "$secret/vote-code",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "register",
+     "flags": [
+      "--network",
+      "$net",
+      "--registrant-file",
+      "$file/registrant-full.json",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "stage-association",
+     "flags": [
+      "--network",
+      "$net",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "peer-sync",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "registrations",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "approve",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--request",
+      "$request-pending",
+      "--checklist",
+      "id",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "peer-sync",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "answer-challenge",
+     "flags": [
+      "--network",
+      "$net",
+      "--token-file",
+      "$token",
+      "--wait-ms",
+      "5000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "peer-sync",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "read-decision",
+     "flags": [
+      "--network",
+      "$net",
+      "--wait-for",
+      "registered",
+      "--wait-ms",
+      "5000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "join",
+     "flags": [
+      "--code-file",
+      "$secret/vote-code",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "register",
+     "flags": [
+      "--network",
+      "$net",
+      "--registrant-file",
+      "$file/registrant-full.json",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "stage-association",
+     "flags": [
+      "--network",
+      "$net",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "peer-sync",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "registrations",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "approve",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--request",
+      "$request-pending",
+      "--checklist",
+      "id",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "peer-sync",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "answer-challenge",
+     "flags": [
+      "--network",
+      "$net",
+      "--token-file",
+      "$token",
+      "--wait-ms",
+      "5000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "peer-sync",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "read-decision",
+     "flags": [
+      "--network",
+      "$net",
+      "--wait-for",
+      "registered",
+      "--wait-ms",
+      "5000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "join",
+     "flags": [
+      "--code-file",
+      "$secret/vote-code",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "register",
+     "flags": [
+      "--network",
+      "$net",
+      "--registrant-file",
+      "$file/registrant-full.json",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "stage-association",
+     "flags": [
+      "--network",
+      "$net",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "peer-sync",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "registrations",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "approve",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--request",
+      "$request-pending",
+      "--checklist",
+      "id",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "peer-sync",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "answer-challenge",
+     "flags": [
+      "--network",
+      "$net",
+      "--token-file",
+      "$token",
+      "--wait-ms",
+      "5000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "peer-sync",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "read-decision",
+     "flags": [
+      "--network",
+      "$net",
+      "--wait-for",
+      "registered",
+      "--wait-ms",
+      "5000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "send",
+     "flags": [
+      "--network",
+      "$net",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "send",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--probe-budget-ms",
+      "999"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "send",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--pool-quiet-ms",
+      "99999"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "send",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "pause",
+     "label": "v1",
+     "ms": 305000,
+     "since": 4
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "cast",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "cast",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "cast",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "send",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--probe-budget-ms",
+      "5000",
+      "--pool-quiet-ms",
+      "1000"
+     ],
+     "group": "pool"
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "send",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--probe-budget-ms",
+      "5000",
+      "--pool-quiet-ms",
+      "1000"
+     ],
+     "group": "pool"
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "send",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--probe-budget-ms",
+      "5000",
+      "--pool-quiet-ms",
+      "1000"
+     ],
+     "group": "pool"
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "send",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--probe-budget-ms",
+      "5000",
+      "--pool-quiet-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "readback",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "send",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--probe-budget-ms",
+      "5000",
+      "--pool-quiet-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v2",
+     "role": "voter",
+     "verb": "readback",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "send",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--probe-budget-ms",
+      "5000",
+      "--pool-quiet-ms",
+      "1000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v3",
+     "role": "voter",
+     "verb": "readback",
+     "flags": []
+    }
+   ],
+   "outcomes": [
+    {
+     "exit": 0,
+     "out": [
+      "VT-DAEMON-POSTURE party=cosys-diff-pooled posture=test",
+      "VT-DAEMON-READY role=officer peer=officer boot=1 readyMs=<time> recreated=false relayReadyMs=<time>"
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "networkHash": "#1",
+       "networkHash8": "#2",
+       "createMs": "<time>",
+       "recentHas": true,
+       "electionType": "o",
+       "posture": "test"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "networkHash8": "#2",
+       "authorityId8": "#3",
+       "count": 1
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "codeFile": "<private file>",
+       "fingerprintFile": "<private file>",
+       "v": 2,
+       "chars": "<measure>",
+       "members": "1+",
+       "memberAddrsCircuitOnly": true,
+       "expiresAtPresent": true,
+       "fingerprintEqual": true,
+       "networkName8": "River To"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "defaultQuestions": "written",
+       "authorityId8": "#5",
+       "title": "vt-election",
+       "threshold": 2,
+       "seats": 2,
+       "leadMs": 300000,
+       "windowMs": 600000,
+       "belowProvenDefaults": true,
+       "votingStartsAt": "<instant>",
+       "closedAt": "<instant>",
+       "electionCount": 1,
+       "signatures": 1,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "ballotId": "#6",
+       "questions": 1,
+       "options": 2,
+       "needleFile": "<private file>",
+       "locked": true,
+       "confirmed": false,
+       "ownTaskOpen": true,
+       "signatures": 0,
+       "proposeMs": "<time>",
+       "submitMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "ballotId": "#6",
+       "accepted": true,
+       "confirmed": true,
+       "signatures": 1,
+       "waitMs": "<time>",
+       "digestMs": "<time>",
+       "completeMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "name": "kh-a",
+       "expiryHours": 24,
+       "expiresAt": "<instant>",
+       "shareFile": "<private file>",
+       "inviteKey8": "#7",
+       "invitedSeats": 1,
+       "signatures": 1,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "name": "kh-b",
+       "expiryHours": 24,
+       "expiresAt": "<instant>",
+       "shareFile": "<private file>",
+       "inviteKey8": "#8",
+       "invitedSeats": 2,
+       "signatures": 1,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "state": "enabled",
+       "changed": true,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      "VT-DAEMON-POSTURE party=cosys-diff-pooled posture=production",
+      "VT-DAEMON-READY role=keyholder peer=kh-a boot=1 readyMs=<time> recreated=false relayReadyMs=<time>"
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      "VT-DAEMON-POSTURE party=cosys-diff-pooled posture=production",
+      "VT-DAEMON-READY role=keyholder peer=kh-b boot=1 readyMs=<time> recreated=false relayReadyMs=<time>"
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "networkHash8": "#2",
+       "outcome": "joined",
+       "admittedVia": "redeemed",
+       "joinMs": "<time>",
+       "steps": [
+        "admitting",
+        "syncing",
+        "verifying",
+        "done"
+       ],
+       "isJoinedNetwork": true,
+       "selfVouched": true,
+       "trustSaved": true,
+       "ownerTrust": "ok",
+       "posture": "production"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "accepted": true,
+       "userId8": "#9",
+       "election8": "election",
+       "acceptUnwraps": 0,
+       "attempts": 1,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "networkHash8": "#2",
+       "outcome": "joined",
+       "admittedVia": "redeemed",
+       "joinMs": "<time>",
+       "steps": [
+        "admitting",
+        "syncing",
+        "verifying",
+        "done"
+       ],
+       "isJoinedNetwork": true,
+       "selfVouched": true,
+       "trustSaved": true,
+       "ownerTrust": "ok",
+       "posture": "production"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "accepted": true,
+       "userId8": "#10",
+       "election8": "election",
+       "acceptUnwraps": 0,
+       "attempts": 1,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "KeyholderVerbError",
+        "code": "dkg-timeout",
+        "message": "keyholder dkg refused (dkg-timeout) unwraps=1",
+        "chain": [
+         "KeyholderVerbError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "KeyholderVerbError",
+        "code": "dkg-timeout",
+        "message": "keyholder dkg refused (dkg-timeout) unwraps=3",
+        "chain": [
+         "KeyholderVerbError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "KeyholderVerbError",
+        "code": "dkg-timeout",
+        "message": "keyholder dkg refused (dkg-timeout) unwraps=4",
+        "chain": [
+         "KeyholderVerbError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "KeyholderVerbError",
+        "code": "dkg-timeout",
+        "message": "keyholder dkg refused (dkg-timeout) unwraps=4",
+        "chain": [
+         "KeyholderVerbError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "KeyholderVerbError",
+        "code": "dkg-timeout",
+        "message": "keyholder dkg refused (dkg-timeout) unwraps=5",
+        "chain": [
+         "KeyholderVerbError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "phase": "complete",
+       "attempt": 1,
+       "drives": 1,
+       "advancing": 1,
+       "actions": 2,
+       "hasShare": true,
+       "threshold": 2,
+       "participants": 2,
+       "jointKeyTag": "#11",
+       "ownMessages": 5,
+       "dkgUnwraps": 4,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "phase": "complete",
+       "attempt": 1,
+       "drives": 1,
+       "advancing": 0,
+       "actions": 0,
+       "hasShare": true,
+       "threshold": 2,
+       "participants": 2,
+       "jointKeyTag": "#11",
+       "ownMessages": 5,
+       "dkgUnwraps": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "phase": "complete",
+       "attempt": 1,
+       "drives": 1,
+       "advancing": 0,
+       "actions": 0,
+       "hasShare": true,
+       "threshold": 2,
+       "participants": 2,
+       "jointKeyTag": "#11",
+       "ownMessages": 5,
+       "dkgUnwraps": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "phase": "complete",
+       "round": null,
+       "selfState": null,
+       "overdue": [],
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "codeFile": "<private file>",
+       "fingerprintFile": "<private file>",
+       "v": 2,
+       "chars": "<measure>",
+       "members": "1+",
+       "memberAddrsCircuitOnly": true,
+       "expiresAtPresent": true,
+       "fingerprintEqual": true,
+       "networkName8": "River To"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      "VT-DAEMON-POSTURE party=cosys-diff-pooled posture=production",
+      "VT-DAEMON-READY role=voter peer=v1 boot=1 readyMs=<time> recreated=false relayReadyMs=<time>"
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      "VT-DAEMON-POSTURE party=cosys-diff-pooled posture=production",
+      "VT-DAEMON-READY role=voter peer=v2 boot=1 readyMs=<time> recreated=false relayReadyMs=<time>"
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      "VT-DAEMON-POSTURE party=cosys-diff-pooled posture=production",
+      "VT-DAEMON-READY role=voter peer=v3 boot=1 readyMs=<time> recreated=false relayReadyMs=<time>"
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "joined": true,
+       "networkHash": "#1",
+       "outcome": "joined",
+       "admittedVia": "redeemed",
+       "fingerprintMatch": false,
+       "steps": 4,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "id": "#4",
+       "title": "vt-election",
+       "state": "Upcoming",
+       "keysTotal": 2,
+       "keysReleased": null,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "registrantId": "#12",
+       "electionId": "#4",
+       "milestone": "registration-staged",
+       "deviceKeyTag": "#13",
+       "steps": 6,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "registrantId": "#12",
+       "associationRequestId": "#14",
+       "milestone": "association-staged",
+       "deviceKeyTag": "#13",
+       "steps": 8,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "imported": 2,
+       "pending": 0,
+       "errors": 0,
+       "associations": {
+        "before": 0,
+        "after": 0
+       },
+       "challenges": 0,
+       "attestation": {
+        "posture": "token",
+        "token": {
+         "accepted": 0,
+         "refused": 0
+        },
+        "platform": {
+         "accepted": 0,
+         "refused": 0
+        }
+       },
+       "refusals": [],
+       "signingRefused": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "posture": "token",
+       "intake": "enabled",
+       "attestationRows": {
+        "elections": 0,
+        "skipping": 0
+       },
+       "counts": {
+        "pending": 1,
+        "approved": 0,
+        "rejected": 0,
+        "other": 0,
+        "challenges": 0,
+        "associations": 0
+       },
+       "rows": [
+        {
+         "requestId": "#12",
+         "status": "p",
+         "issuerType": "registrant",
+         "receivedAt": "<instant>",
+         "hasPriorRejections": false,
+         "payloadAccess": "opened",
+         "duplicateClosure": null
+        }
+       ],
+       "truncated": false,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "requestId": "#12",
+       "published": "published",
+       "readMs": "<time>",
+       "decideMs": "<time>",
+       "publishMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "imported": 0,
+       "pending": 0,
+       "errors": 0,
+       "associations": {
+        "before": 0,
+        "after": 0
+       },
+       "challenges": 1,
+       "attestation": {
+        "posture": "token",
+        "token": {
+         "accepted": 0,
+         "refused": 0
+        },
+        "platform": {
+         "accepted": 0,
+         "refused": 0
+        }
+       },
+       "refusals": [],
+       "signingRefused": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "registrantId": "#12",
+       "associationRequestId": "#14",
+       "outcome": "answered",
+       "challengeStatus": "c",
+       "deviceKeyTag": "#13",
+       "steps": 10,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "imported": 1,
+       "pending": 0,
+       "errors": 0,
+       "associations": {
+        "before": 0,
+        "after": 1
+       },
+       "challenges": 1,
+       "attestation": {
+        "posture": "token",
+        "token": {
+         "accepted": 1,
+         "refused": 0
+        },
+        "platform": {
+         "accepted": 0,
+         "refused": 0
+        }
+       },
+       "refusals": [],
+       "signingRefused": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "attempt": "stored",
+       "registrantId": "#12",
+       "associationRequestId": "#14",
+       "registrationDecision": "a",
+       "associationDecision": "a",
+       "status": "registered",
+       "deviceKeyTag": "#13",
+       "polls": 1,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "joined": true,
+       "networkHash": "#1",
+       "outcome": "joined",
+       "admittedVia": "redeemed",
+       "fingerprintMatch": false,
+       "steps": 4,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "id": "#4",
+       "title": "vt-election",
+       "state": "Upcoming",
+       "keysTotal": 2,
+       "keysReleased": null,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "registrantId": "#15",
+       "electionId": "#4",
+       "milestone": "registration-staged",
+       "deviceKeyTag": "#16",
+       "steps": 6,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "registrantId": "#15",
+       "associationRequestId": "#17",
+       "milestone": "association-staged",
+       "deviceKeyTag": "#16",
+       "steps": 8,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "imported": 2,
+       "pending": 0,
+       "errors": 0,
+       "associations": {
+        "before": 1,
+        "after": 1
+       },
+       "challenges": 1,
+       "attestation": {
+        "posture": "token",
+        "token": {
+         "accepted": 0,
+         "refused": 0
+        },
+        "platform": {
+         "accepted": 0,
+         "refused": 0
+        }
+       },
+       "refusals": [],
+       "signingRefused": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "posture": "token",
+       "intake": "enabled",
+       "attestationRows": {
+        "elections": 0,
+        "skipping": 0
+       },
+       "counts": {
+        "pending": 1,
+        "approved": 1,
+        "rejected": 0,
+        "other": 0,
+        "challenges": 1,
+        "associations": 1
+       },
+       "rows": [
+        {
+         "requestId": "#12",
+         "status": "a",
+         "issuerType": "registrant",
+         "receivedAt": "<instant>",
+         "hasPriorRejections": false,
+         "payloadAccess": "opened",
+         "duplicateClosure": null
+        },
+        {
+         "requestId": "#15",
+         "status": "p",
+         "issuerType": "registrant",
+         "receivedAt": "<instant>",
+         "hasPriorRejections": false,
+         "payloadAccess": "opened",
+         "duplicateClosure": null
+        }
+       ],
+       "truncated": false,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "requestId": "#15",
+       "published": "published",
+       "readMs": "<time>",
+       "decideMs": "<time>",
+       "publishMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "imported": 0,
+       "pending": 0,
+       "errors": 0,
+       "associations": {
+        "before": 1,
+        "after": 1
+       },
+       "challenges": 2,
+       "attestation": {
+        "posture": "token",
+        "token": {
+         "accepted": 0,
+         "refused": 0
+        },
+        "platform": {
+         "accepted": 0,
+         "refused": 0
+        }
+       },
+       "refusals": [],
+       "signingRefused": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "registrantId": "#15",
+       "associationRequestId": "#17",
+       "outcome": "answered",
+       "challengeStatus": "c",
+       "deviceKeyTag": "#16",
+       "steps": 10,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "imported": 1,
+       "pending": 0,
+       "errors": 0,
+       "associations": {
+        "before": 1,
+        "after": 2
+       },
+       "challenges": 2,
+       "attestation": {
+        "posture": "token",
+        "token": {
+         "accepted": 1,
+         "refused": 0
+        },
+        "platform": {
+         "accepted": 0,
+         "refused": 0
+        }
+       },
+       "refusals": [],
+       "signingRefused": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "attempt": "stored",
+       "registrantId": "#15",
+       "associationRequestId": "#17",
+       "registrationDecision": "a",
+       "associationDecision": "a",
+       "status": "registered",
+       "deviceKeyTag": "#16",
+       "polls": 1,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "joined": true,
+       "networkHash": "#1",
+       "outcome": "joined",
+       "admittedVia": "redeemed",
+       "fingerprintMatch": false,
+       "steps": 4,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "id": "#4",
+       "title": "vt-election",
+       "state": "Upcoming",
+       "keysTotal": 2,
+       "keysReleased": null,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "registrantId": "#18",
+       "electionId": "#4",
+       "milestone": "registration-staged",
+       "deviceKeyTag": "#19",
+       "steps": 6,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "registrantId": "#18",
+       "associationRequestId": "#20",
+       "milestone": "association-staged",
+       "deviceKeyTag": "#19",
+       "steps": 8,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "imported": 2,
+       "pending": 0,
+       "errors": 0,
+       "associations": {
+        "before": 2,
+        "after": 2
+       },
+       "challenges": 2,
+       "attestation": {
+        "posture": "token",
+        "token": {
+         "accepted": 0,
+         "refused": 0
+        },
+        "platform": {
+         "accepted": 0,
+         "refused": 0
+        }
+       },
+       "refusals": [],
+       "signingRefused": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "posture": "token",
+       "intake": "enabled",
+       "attestationRows": {
+        "elections": 0,
+        "skipping": 0
+       },
+       "counts": {
+        "pending": 1,
+        "approved": 2,
+        "rejected": 0,
+        "other": 0,
+        "challenges": 2,
+        "associations": 2
+       },
+       "rows": [
+        {
+         "requestId": "#12",
+         "status": "a",
+         "issuerType": "registrant",
+         "receivedAt": "<instant>",
+         "hasPriorRejections": false,
+         "payloadAccess": "opened",
+         "duplicateClosure": null
+        },
+        {
+         "requestId": "#15",
+         "status": "a",
+         "issuerType": "registrant",
+         "receivedAt": "<instant>",
+         "hasPriorRejections": false,
+         "payloadAccess": "opened",
+         "duplicateClosure": null
+        },
+        {
+         "requestId": "#18",
+         "status": "p",
+         "issuerType": "registrant",
+         "receivedAt": "<instant>",
+         "hasPriorRejections": false,
+         "payloadAccess": "opened",
+         "duplicateClosure": null
+        }
+       ],
+       "truncated": false,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "requestId": "#18",
+       "published": "published",
+       "readMs": "<time>",
+       "decideMs": "<time>",
+       "publishMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "imported": 0,
+       "pending": 0,
+       "errors": 0,
+       "associations": {
+        "before": 2,
+        "after": 2
+       },
+       "challenges": 3,
+       "attestation": {
+        "posture": "token",
+        "token": {
+         "accepted": 0,
+         "refused": 0
+        },
+        "platform": {
+         "accepted": 0,
+         "refused": 0
+        }
+       },
+       "refusals": [],
+       "signingRefused": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "registrantId": "#18",
+       "associationRequestId": "#20",
+       "outcome": "answered",
+       "challengeStatus": "c",
+       "deviceKeyTag": "#19",
+       "steps": 10,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "imported": 1,
+       "pending": 0,
+       "errors": 0,
+       "associations": {
+        "before": 2,
+        "after": 3
+       },
+       "challenges": 3,
+       "attestation": {
+        "posture": "token",
+        "token": {
+         "accepted": 1,
+         "refused": 0
+        },
+        "platform": {
+         "accepted": 0,
+         "refused": 0
+        }
+       },
+       "refusals": [],
+       "signingRefused": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "attempt": "stored",
+       "registrantId": "#18",
+       "associationRequestId": "#20",
+       "registrationDecision": "a",
+       "associationDecision": "a",
+       "status": "registered",
+       "deviceKeyTag": "#19",
+       "polls": 1,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "election-required",
+        "message": "voter verb refused (election-required)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "probe-budget-invalid",
+        "message": "voter verb refused (probe-budget-invalid)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "pool-quiet-invalid",
+        "message": "voter verb refused (pool-quiet-invalid)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "no-saved-vote",
+        "message": "voter verb refused (no-saved-vote)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 0,
+     "out": [],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "id": "#4",
+       "title": "vt-election",
+       "state": "Open",
+       "keysTotal": 2,
+       "keysReleased": null,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "electionRevision": 0,
+       "ballots": [
+        "#6"
+       ],
+       "savedAt": "<instant>",
+       "replacedStale": false,
+       "choiceFile": "<private file>",
+       "castUnwraps": 1,
+       "tokenReads": 3,
+       "castMs": "<time>",
+       "revealMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "id": "#4",
+       "title": "vt-election",
+       "state": "Open",
+       "keysTotal": 2,
+       "keysReleased": null,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "electionRevision": 0,
+       "ballots": [
+        "#6"
+       ],
+       "savedAt": "<instant>",
+       "replacedStale": false,
+       "choiceFile": "<private file>",
+       "castUnwraps": 1,
+       "tokenReads": 3,
+       "castMs": "<time>",
+       "revealMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "id": "#4",
+       "title": "vt-election",
+       "state": "Open",
+       "keysTotal": 2,
+       "keysReleased": null,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "electionRevision": 0,
+       "ballots": [
+        "#6"
+       ],
+       "savedAt": "<instant>",
+       "replacedStale": false,
+       "choiceFile": "<private file>",
+       "castUnwraps": 1,
+       "tokenReads": 3,
+       "castMs": "<time>",
+       "revealMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "ballots": [
+        {
+         "ballotId": "#6",
+         "phase": "sent"
+        }
+       ],
+       "committed": 1,
+       "tokenReads": 2,
+       "sendUnwraps": 1,
+       "sendMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "ballots": [
+        {
+         "ballotId": "#6",
+         "phase": "sent"
+        }
+       ],
+       "committed": 1,
+       "tokenReads": 2,
+       "sendUnwraps": 1,
+       "sendMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "ballots": [
+        {
+         "ballotId": "#6",
+         "phase": "sent"
+        }
+       ],
+       "committed": 1,
+       "tokenReads": 2,
+       "sendUnwraps": 1,
+       "sendMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "ballots": [
+        {
+         "ballotId": "#6",
+         "phase": "sent"
+        }
+       ],
+       "committed": 1,
+       "tokenReads": 1,
+       "sendUnwraps": 0,
+       "sendMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "role": "voter",
+       "label": "v1",
+       "peerId8": "#21",
+       "bootN": 1,
+       "recreated": false,
+       "circuitReady": true,
+       "circuitViaRelay": true,
+       "circuitAddrs": "1+",
+       "nonCircuitAddrs": 0,
+       "controlConnections": "1+",
+       "ownerSetTag": null,
+       "ownerTrust": null,
+       "recentCount": 1,
+       "recent0": "#2",
+       "rssMb": "<measure>",
+       "heapUsedMb": "<measure>",
+       "uptimeMs": "<time>",
+       "authPrompts": 13,
+       "acceptTokenAttestations": false
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "ballots": [
+        {
+         "ballotId": "#6",
+         "phase": "sent"
+        }
+       ],
+       "committed": 1,
+       "tokenReads": 1,
+       "sendUnwraps": 0,
+       "sendMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "role": "voter",
+       "label": "v2",
+       "peerId8": "#22",
+       "bootN": 1,
+       "recreated": false,
+       "circuitReady": true,
+       "circuitViaRelay": true,
+       "circuitAddrs": "1+",
+       "nonCircuitAddrs": 0,
+       "controlConnections": "1+",
+       "ownerSetTag": null,
+       "ownerTrust": null,
+       "recentCount": 1,
+       "recent0": "#2",
+       "rssMb": "<measure>",
+       "heapUsedMb": "<measure>",
+       "uptimeMs": "<time>",
+       "authPrompts": 13,
+       "acceptTokenAttestations": false
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "ballots": [
+        {
+         "ballotId": "#6",
+         "phase": "sent"
+        }
+       ],
+       "committed": 1,
+       "tokenReads": 1,
+       "sendUnwraps": 0,
+       "sendMs": "<time>",
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "role": "voter",
+       "label": "v3",
+       "peerId8": "#23",
+       "bootN": 1,
+       "recreated": false,
+       "circuitReady": true,
+       "circuitViaRelay": true,
+       "circuitAddrs": "1+",
+       "nonCircuitAddrs": 0,
+       "controlConnections": "1+",
+       "ownerSetTag": null,
+       "ownerTrust": null,
+       "recentCount": 1,
+       "recent0": "#2",
+       "rssMb": "<measure>",
+       "heapUsedMb": "<measure>",
+       "uptimeMs": "<time>",
+       "authPrompts": 13,
+       "acceptTokenAttestations": false
+      }
+     ],
+     "err": []
+    }
+   ]
+  },
+  {
    "name": "reassociated",
    "script": [
     {

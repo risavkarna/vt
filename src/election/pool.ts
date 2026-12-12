@@ -1,0 +1,168 @@
+/**
+ * The vote pool (ADR-0005 §4, laws F2 and B5): voters who cast find each other through the
+ * authority's rendezvous, three or more to a pool, and write one block in which the votes and the
+ * voters are kept apart.
+ *
+ * - **The rendezvous** runs on the officer's peer. It sees only throwaway pool keys, a topic per
+ *   ballot and sealed envelopes: it groups the keys present on a topic into a pool once the topic
+ *   has been quiet for the pool's quiet window and holds at least `POOL_MIN` of them, and keeps
+ *   each key's mailbox until its owner takes it. It never reads a body (`sealTo` under `POOL_INFO`).
+ * - **The former** is the pool's first key. Each member seals to it its sealed vote and its
+ *   registrant; the former answers each member with the block's body and its stamp.
+ * - **The block** is written by its first voter, the member whose registrant sorts first, as
+ *   `count.ts` `BlockBody` has it. Each member then signs its own consent, a `VOTE_BLOCK_VOTER` of
+ *   the block, with its device key. Every member computes the same block id from the body and the
+ *   stamp, so no member signs a block it has not seen in full.
+ * - **Ephemeral.** Pool keys, presences and mailboxes live in memory only and end with the pool
+ *   (law B5). Only the block and the consents are records.
+ *
+ * @module
+ */
+
+import type { Rec } from '@cosys/meta';
+
+import { VOTE_BLOCK, VOTE_BLOCK_VOTER, key } from '../concepts';
+import { record } from '../records';
+import { POOL_MAX, POOL_MIN, type BlockBody } from './count';
+
+export const POOL_INFO = 'cosys-vt/pool/1';
+
+/** Upstream's quiet-window bounds and default (vote-engine `POOL_QUIET_MS_*`). */
+export const POOL_QUIET_MS_MIN = 1_000;
+export const POOL_QUIET_MS_MAX = 60_000;
+export const POOL_QUIET_MS_DEFAULT = 10_000;
+/** A presence not renewed for this long is dropped from its topic. */
+export const PRESENCE_MS = 30_000;
+
+export interface BlockVoterBody {
+  readonly election: string;
+  readonly ballot: string;
+  readonly block: string;
+  readonly voter: string;
+}
+
+export const blockEntity = (election: string, ballot: string): string =>
+  `${election}/${ballot}/block`;
+export const blockVoterEntity = (
+  election: string,
+  ballot: string,
+  block: string,
+  voter: string,
+): string => `${election}/${ballot}/block/${block}/${voter}`;
+
+/** The block a pool writes: votes sorted, voters sorted, written by the first voter's device. */
+export function blockRecord(
+  election: string,
+  ballot: string,
+  entries: readonly { readonly vote: string; readonly voter: string }[],
+  author: string,
+  stamp: number,
+): Rec<BlockBody> {
+  return record({
+    concept: key(VOTE_BLOCK),
+    author,
+    stamp,
+    entity: blockEntity(election, ballot),
+    body: {
+      election,
+      ballot,
+      votes: entries.map((e) => e.vote).sort(),
+      voters: entries.map((e) => e.voter).sort(),
+    },
+  });
+}
+
+/** A member's consent that its vote is in the block. */
+export function consentRecord(
+  block: Rec<BlockBody>,
+  voter: string,
+  author: string,
+  stamp: number,
+): Rec<BlockVoterBody> {
+  const { election, ballot } = block.body;
+  return record({
+    concept: key(VOTE_BLOCK_VOTER),
+    author,
+    stamp,
+    entity: blockVoterEntity(election, ballot, block.id, voter),
+    refs: [{ role: 'of', target: block.id }],
+    body: { election, ballot, block: block.id, voter },
+  });
+}
+
+/** A pool the rendezvous formed: its members' pool keys, sorted, and when it formed. */
+export interface Formed {
+  readonly id: string;
+  readonly topic: string;
+  readonly members: readonly string[];
+  readonly at: number;
+}
+
+export type Presence =
+  | { readonly state: 'waiting'; readonly size: number }
+  | { readonly state: 'formed'; readonly pool: Formed };
+
+/**
+ * The rendezvous's state: who is present on each topic, which pools formed, and the mailboxes. It
+ * keeps no record and reads no envelope.
+ */
+export class Rendezvous {
+  private readonly present = new Map<
+    string,
+    Map<string, { readonly seen: number; readonly quietMs: number }>
+  >();
+  /** When each topic last gained a key. */
+  private readonly changed = new Map<string, number>();
+  private readonly pools = new Map<string, Formed>();
+  private readonly boxes = new Map<string, unknown[]>();
+  private formed = 0;
+
+  constructor(private readonly now: () => number) {}
+
+  /** Marks `poolKey` present on `topic` and answers whether its pool has formed. */
+  presence(topic: string, poolKey: string, quietMs: number): Presence {
+    const had = this.pools.get(poolKey);
+    if (had) return { state: 'formed', pool: had };
+    const at = this.now();
+    const here = this.present.get(topic) ?? new Map();
+    this.present.set(topic, here);
+    for (const [k, p] of here) if (at - p.seen > PRESENCE_MS) here.delete(k);
+    if (!here.has(poolKey)) this.changed.set(topic, at);
+    here.set(poolKey, { seen: at, quietMs });
+    const quiet = Math.max(...[...here.values()].map((p) => p.quietMs));
+    if (here.size >= POOL_MIN && at - (this.changed.get(topic) ?? at) >= quiet) {
+      // As few pools as the maximum allows, sizes as even as they can be.
+      const keys = [...here.keys()].sort();
+      const n = Math.ceil(keys.length / POOL_MAX);
+      for (let i = 0; i < n; i++) {
+        const members = keys.filter((_, j) => j % n === i);
+        const pool: Formed = { id: `p${++this.formed}`, topic, members, at };
+        for (const m of members) {
+          this.pools.set(m, pool);
+          here.delete(m);
+        }
+      }
+      return { state: 'formed', pool: this.pools.get(poolKey) as Formed };
+    }
+    return { state: 'waiting', size: here.size };
+  }
+
+  /** Leaves an envelope for a pool key. */
+  put(to: string, envelope: unknown): void {
+    this.boxes.set(to, [...(this.boxes.get(to) ?? []), envelope]);
+  }
+
+  /** Hands a pool key its envelopes and empties its mailbox. */
+  take(poolKey: string): unknown[] {
+    const got = this.boxes.get(poolKey) ?? [];
+    this.boxes.delete(poolKey);
+    return got;
+  }
+
+  /** Forgets a pool key: its presence, its pool and its mailbox. */
+  leave(poolKey: string): void {
+    for (const here of this.present.values()) here.delete(poolKey);
+    this.pools.delete(poolKey);
+    this.boxes.delete(poolKey);
+  }
+}
