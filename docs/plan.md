@@ -252,6 +252,11 @@ signature tasks, elections and election.
       `VOTE_BLOCK_VOTER` with its device key (ADR-0005, amendment of 2026-12-12; laws F2, F3, B5,
       H6). The harness gained voters `v2` and `v3`, calls that run together (`group`) and pauses
       counted from an earlier step.)*
+      *(2026-12-12, track 5 third slice: voter `results` is `bisimilar`; script `pooled` now runs
+      release, tally and publish and every voter reads the published result. A voter's or
+      keyholder's peer checks arriving blocks and consents against each voter's own request key and
+      associated devices, as the officer's `peer-sync` does, so every member counts the same three
+      ballots.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

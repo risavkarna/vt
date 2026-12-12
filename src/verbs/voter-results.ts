@@ -1,0 +1,41 @@
+/**
+ * The voter's `results` (plan track 5), upstream's `vote-cli` `verbs/voter/results.ts`
+ * `runVoterResults`, read at a8b3835: the officer's results read (`results.ts`, the same
+ * `readAgreedResults`) behind the voter's own argument checks and refusal message. It needs no
+ * token and no party, and its answer carries ids, counts, booleans, root prefixes and hashes only.
+ *
+ * Laws: F5 (every party reads the same count from the same records), H7 (no option code or key
+ * in the answer).
+ *
+ * @module
+ */
+
+import type { Answer } from '../ctl/protocol';
+import type { Peer, Registry } from '../daemon/peer';
+import { voterRefusal } from './join';
+import { Refusal } from './refusals';
+import { resultsVerb } from './results';
+import { networkArg, pick } from './voter-reads';
+
+const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
+const OPENS = new Set(['network-unknown', 'network-not-open', 'authority-unreadable']);
+const ARGS = ['network', 'election', 'waitMs', 'requirePublished', 'expectedFiles', 'needleFile'];
+
+async function results(peer: Peer, args: Answer): Promise<Answer> {
+  const a = pick(args, ARGS);
+  networkArg(a);
+  const e = a.election;
+  if (typeof e !== 'string' || e.length === 0) throw voterRefusal('election-required');
+  if (!ELECTION_ID.test(e)) throw voterRefusal('bad-arg');
+  try {
+    return await resultsVerb(peer, args);
+  } catch (x) {
+    // The same read and refusals as the officer's, as the voter names them.
+    // A network this peer cannot open is the voter's `network-not-open` (`openVoterNetwork`).
+    if (x instanceof Refusal && x.name === 'VerbRefusal')
+      throw voterRefusal(OPENS.has(x.code) ? 'network-not-open' : x.code);
+    throw x;
+  }
+}
+
+export const VOTER_RESULTS_VERBS: Registry = { results };
