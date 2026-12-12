@@ -152,7 +152,12 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   }
   const storage = store.box;
   const cadre = new Cadre(join(peerDir, 'cadre'), storage, sharedRegistry);
-  const door: Arrival = arrivalDoor(storage, CONCEPTS_FOR[role](), (u) => cadre.admitted(u));
+  const door: Arrival = arrivalDoor(
+    storage,
+    CONCEPTS_FOR[role](),
+    (u) => cadre.admitted(u),
+    role !== 'officer',
+  );
   let courierNow: CourierBox | null = null;
   const replicator = new Replicator(
     storage,

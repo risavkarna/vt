@@ -25,9 +25,9 @@ moves a row updates it too.
 | 2 elections | 12 | 12 | 12 | 0 | 0 | 0 |
 | 3 registration | 48 | 48 | 48 | 0 | 0 | 0 |
 | 4 keys | 11 | 11 | 11 | 0 | 0 | 0 |
-| 5 vote | 4 | 3 | 3 | 0 | 0 | 1 |
+| 5 vote | 4 | 4 | 4 | 0 | 0 | 0 |
 | 6 results | 6 | 6 | 6 | 0 | 0 | 0 |
-| All | 132 | 129 | 129 | 0 | 0 | 3 |
+| All | 132 | 130 | 130 | 0 | 0 | 2 |
 
 ## Verbs
 
@@ -150,7 +150,7 @@ moves a row updates it too.
 | voter | `read-decision` | Read the registration decision | 3 registration | bisimilar |
 | voter | `cast` | Build and sign the vote | 5 vote | bisimilar |
 | voter | `send` | Pool and send the vote | 5 vote | bisimilar |
-| voter | `results` | Read the election results | 5 vote | todo |
+| voter | `results` | Read the election results | 5 vote | bisimilar |
 | voter | `registration-code` | Write the registration code to a 0600 `--code-file` (registered device) | 3 registration | bisimilar |
 | voter | `reassociate` | Re-associate a new device with a code or identity file | 3 registration | bisimilar |
 | voter | `reassociate-advance` | Advance a pending re-association | 3 registration | bisimilar |
