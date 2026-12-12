@@ -34,7 +34,7 @@ const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const PRODUCTION_PARTY = 'votetorrent';
 
 /** Upstream's `NoElectionError`, as the voter's `election` read lets it through. */
-class NoElection extends VerbError {
+export class NoElection extends VerbError {
   constructor() {
     super('NoElectionError', '');
   }

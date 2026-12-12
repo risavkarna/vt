@@ -180,6 +180,10 @@ imports it, and a refusal C posts back carries no reason, since C keeps only its
 gaps to close, not deviations. Above a `vrg` threshold of 1, U's approval opens a co-signed review;
 C's single officer decides, as everywhere else in track 3 until co-signed sessions reach the intake
 verbs.
+Voter `eligibility` is compared while the window is closed, the only state the written-out
+scripts reach at the default lead. Its open-window checks (confirmed ballots, the selections, the
+device's registrant) follow U's order but are compared only once a script opens a window, with the
+vote track. Until `cast` keeps a saved vote, C never answers `already-saved`.
 **Officer and keyholder `join`** (written 2026-12-11, tracks 1 and 4). U's `authorityJoin` serves
 both roles over the same cadre join as the voter's; C's (`src/verbs/authority-join.ts`) does the
 same over the voter's join above. The code, the expected name, the expected fingerprint and the
