@@ -50,6 +50,7 @@ import { REGISTRIES } from '../verbs/common';
 import { Attempts } from '../attempts';
 import { Cadre } from '../cadre';
 import { sharedRegistry } from '../concepts';
+import { PoolWire } from '../pool-wire';
 import { CONCEPTS_FOR, arrivalDoor } from './arrival';
 import { Replicator } from '../replication';
 import { WITNESS_POLL_MS, stampDue } from './witness';
@@ -159,7 +160,9 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     cadre,
     sharedRegistry,
   );
+  const pool = new PoolWire(() => (stopping ? null : courierNow));
   const onArrival: Arrival = async (r) => {
+    if (await pool.take(r)) return;
     if (await cadre.take(r)) return;
     await door(r);
     // An officer's peer hands what one member wrote on to the others (law C6) before it acknowledges
@@ -260,6 +263,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     },
     owners: new Owners(peerDir),
     replicate: () => replicator.push(),
+    pool,
     // The reply is written before the daemon goes.
     stop: (reason) => void setTimeout(() => void stop(reason), 50),
   };

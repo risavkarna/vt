@@ -34,6 +34,7 @@ import {
   PRIVATE_FILE_PREFIX,
   writePrivateFile,
   REQUEST,
+  PENDING_REQUEST,
   NO_REQUEST,
   REGISTRANT,
   NO_REGISTRANT,
@@ -62,6 +63,7 @@ import {
   NO_ME8,
   NO_NET,
   PEERS,
+  groupAt,
   SHARE,
   REVISION,
   REVISION_FILE,
@@ -193,6 +195,7 @@ class Made {
   private readonly authorities = new Map<Label, string>();
   private readonly ballots = new Map<Label, string>();
   private readonly requests = new Map<Label, string>();
+  private readonly pendingRequests = new Map<Label, string>();
   private readonly registrants = new Map<Label, string>();
   private readonly devices = new Map<Label, string>();
   private readonly nonces = new Map<Label, string>();
@@ -261,34 +264,36 @@ class Made {
                           ? this.revisionFile()
                           : f === REQUEST
                             ? (this.requests.get(label) ?? NO_REQUEST)
-                            : f === REGISTRANT
-                              ? (this.registrants.get(label) ?? NO_REGISTRANT)
-                              : f === DEVICE
-                                ? (this.devices.get(label) ?? NO_DEVICE)
-                                : f === NONCE
-                                  ? (this.nonces.get(label) ?? NO_NONCE)
-                                  : f === REASSOCIATION
-                                    ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
-                                    : f === ADDED_KEY
-                                      ? (this.addedKeys.get(label) ?? NO_KEY)
-                                      : f === BROWSER
-                                        ? (this.browsers.get(label) ?? NO_BROWSER)
-                                        : f === SLOT
-                                          ? (this.slots.get(label) ?? NO_SLOT)
-                                          : f === NEW_SHARE
-                                            ? this.newShare(label)
-                                            : f === SHARE
-                                              ? ([...(this.shares.get(label) ?? [])]
-                                                  .reverse()
-                                                  .find((p) => existsSync(p)) ??
-                                                join(this.scratch, 'secrets', 'none.share'))
-                                              : f.startsWith(SECRET_PREFIX)
-                                                ? this.secret(f.slice(SECRET_PREFIX.length))
-                                                : f.startsWith(PRIVATE_FILE_PREFIX)
-                                                  ? this.privateFile(
-                                                      f.slice(PRIVATE_FILE_PREFIX.length),
-                                                    )
-                                                  : f,
+                            : f === PENDING_REQUEST
+                              ? (this.pendingRequests.get(label) ?? NO_REQUEST)
+                              : f === REGISTRANT
+                                ? (this.registrants.get(label) ?? NO_REGISTRANT)
+                                : f === DEVICE
+                                  ? (this.devices.get(label) ?? NO_DEVICE)
+                                  : f === NONCE
+                                    ? (this.nonces.get(label) ?? NO_NONCE)
+                                    : f === REASSOCIATION
+                                      ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
+                                      : f === ADDED_KEY
+                                        ? (this.addedKeys.get(label) ?? NO_KEY)
+                                        : f === BROWSER
+                                          ? (this.browsers.get(label) ?? NO_BROWSER)
+                                          : f === SLOT
+                                            ? (this.slots.get(label) ?? NO_SLOT)
+                                            : f === NEW_SHARE
+                                              ? this.newShare(label)
+                                              : f === SHARE
+                                                ? ([...(this.shares.get(label) ?? [])]
+                                                    .reverse()
+                                                    .find((p) => existsSync(p)) ??
+                                                  join(this.scratch, 'secrets', 'none.share'))
+                                                : f.startsWith(SECRET_PREFIX)
+                                                  ? this.secret(f.slice(SECRET_PREFIX.length))
+                                                  : f.startsWith(PRIVATE_FILE_PREFIX)
+                                                    ? this.privateFile(
+                                                        f.slice(PRIVATE_FILE_PREFIX.length),
+                                                      )
+                                                    : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -335,6 +340,11 @@ class Made {
     const first = Array.isArray(answer.rows) ? (answer.rows[0] as { requestId?: unknown }) : null;
     if (step.verb === 'registrations' && typeof first?.requestId === 'string')
       this.requests.set(step.label, first.requestId);
+    const pending = Array.isArray(answer.rows)
+      ? (answer.rows as { requestId?: unknown; status?: unknown }[]).find((r) => r.status === 'p')
+      : undefined;
+    if (step.verb === 'registrations' && typeof pending?.requestId === 'string')
+      this.pendingRequests.set(step.label, pending.requestId);
     const firstOf = (list: unknown, key: string): unknown =>
       Array.isArray(list) ? (list[0] as Record<string, unknown> | undefined)?.[key] : undefined;
     const browser = firstOf(answer.browsers, 'nonce');
@@ -381,9 +391,41 @@ export async function runScript(
     writeFileSync(join(scratch, 'relay.env'), `${line}\n`, { mode: 0o600 });
     mkdirSync(join(scratch, 'run', party), { recursive: true, mode: 0o700 });
     const results: Raw[] = [];
-    for (const step of script) {
+    const call = async (step: Extract<Step, { kind: 'call' }>): Promise<Raw> => {
+      const flags = made.resolve(
+        step.label,
+        step.flags.map((f) =>
+          f.startsWith(SHARE_PREFIX)
+            ? join(dir('officer'), 'secrets', `${f.slice(SHARE_PREFIX.length)}.share`)
+            : f,
+        ),
+      );
+      const argv = [step.role, step.verb, '--peer', dir(step.label), ...flags];
+      return side.call ? await side.call(argv) : await spawnCall(side.vt, argv);
+    };
+    const began: number[] = [];
+    for (let at = 0; at < script.length; at++) {
+      const step = script[at] as Step;
+      began[at] = Date.now();
+      // Calls of one group run at once (voters pooling together); each keeps its own outcome.
+      if (step.kind === 'call' && step.group !== undefined) {
+        const group = groupAt(script, at);
+        at += group.length - 1;
+        const raws = await Promise.all(group.map((s) => call(s)));
+        group.forEach((s, i) => made.saw(s, raws[i] as Raw));
+        if (process.env.VT_DIFF_TRACE)
+          group.forEach((s, i) =>
+            appendFileSync(
+              process.env.VT_DIFF_TRACE as string,
+              `${side.name} ${results.length + i} ${s.verb}@${s.label} exit=${raws[i]?.exit} ${raws[i]?.out.trim().slice(0, 400)} ${raws[i]?.err.trim().slice(0, 400)}\n`,
+            ),
+          );
+        results.push(...raws);
+        continue;
+      }
       if (step.kind === 'pause') {
-        await new Promise((r) => setTimeout(r, step.ms));
+        const from = step.since === undefined ? Date.now() : (began[step.since] ?? Date.now());
+        await new Promise((r) => setTimeout(r, Math.max(0, from + step.ms - Date.now())));
         results.push({ exit: 0, out: '', err: '' });
         continue;
       }
@@ -427,16 +469,7 @@ export async function runScript(
         results.push({ exit: code ?? 0, out: shown.join('\n'), err: '' });
         continue;
       }
-      const flags = made.resolve(
-        step.label,
-        step.flags.map((f) =>
-          f.startsWith(SHARE_PREFIX)
-            ? join(dir('officer'), 'secrets', `${f.slice(SHARE_PREFIX.length)}.share`)
-            : f,
-        ),
-      );
-      const argv = [step.role, step.verb, '--peer', dir(step.label), ...flags];
-      const raw = side.call ? await side.call(argv) : await spawnCall(side.vt, argv);
+      const raw = await call(step);
       made.saw(step, raw);
       results.push(raw);
       // `VT_DIFF_TRACE=<file>` appends each call as it ends, to watch a long script run.

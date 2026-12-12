@@ -36,6 +36,7 @@ import { liveInvitations } from '../../src/governance/invite';
 import { liveKeys } from '../../src/verbs/user-keys';
 import {
   AUTHORITY,
+  groupAt,
   ELECTION,
   FIXED,
   TOUR_SEED,
@@ -517,23 +518,34 @@ describe('doors', () => {
               (x.flags ?? []).includes('--accept-token-attestations'),
           ),
         );
-        for (const step of script) {
+        const began: number[] = [];
+        for (let at = 0; at < script.length; at++) {
+          const step = script[at] as Step;
+          began[at] = Date.now();
           // A pause waits for an election's clock, as the runner does (script `voted`).
           if (step.kind === 'pause') {
-            await new Promise((r) => setTimeout(r, step.ms));
+            const from = step.since === undefined ? Date.now() : (began[step.since] ?? Date.now());
+            await new Promise((r) => setTimeout(r, Math.max(0, from + step.ms - Date.now())));
             continue;
           }
           if (step.kind !== 'call' || step.verb === 'stop') continue;
-          const drawn: Drawn = {
-            peer: step.label,
-            role: step.role,
-            verb: step.verb,
-            flags: step.flags,
-          };
-          const cli = await through(await made(drawn, 'cli'));
-          const door = await through(await made(drawn, 'door'), inProcess);
-          expect(jsonEquals(cli, door), `script ${name}: ${step.verb}`).toBe(true);
-          if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(step.verb);
+          // Calls of one group run at once on each twin, as voters pooling together do.
+          const group = step.group === undefined ? [step] : groupAt(script, at);
+          at += group.length - 1;
+          const drawn = group.map((s): Drawn => ({
+            peer: s.label,
+            role: s.role,
+            verb: s.verb,
+            flags: s.flags,
+          }));
+          const cli = await Promise.all(drawn.map(async (d) => through(await made(d, 'cli'))));
+          const door = await Promise.all(
+            drawn.map(async (d) => through(await made(d, 'door'), inProcess)),
+          );
+          group.forEach((s, i) => {
+            expect(jsonEquals(cli[i], door[i]), `script ${name}: ${s.verb}`).toBe(true);
+            if ((cli[i] as { exit: number }).exit === EXIT.PASS) answered.add(s.verb);
+          });
         }
       }
       // The law has teeth only if the draws reached every verb's answer, not just its refusals.

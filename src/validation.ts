@@ -69,6 +69,7 @@ import {
   USER_ENCRYPTION_KEY,
   USER_KEY,
   VOTE_BLOCK,
+  VOTE_BLOCK_VOTER,
   WITNESS_STAMP,
   ELECTION_WITNESS,
   key,
@@ -77,6 +78,7 @@ import { deviceEntity, peerEntity } from './governance/authority-config';
 import { NONCE } from './governance/pairing';
 import { STATEMENT_MAX, type CosignBody, type ProposalBody } from './election/certify';
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
+import { blockVoterEntity, type BlockVoterBody } from './election/pool';
 import { ballotEntity, ballotRefusal, type BallotProposalBody } from './election/ballots';
 import { electionIn, electionRefusal, type ElectionBody } from './election/election';
 import {
@@ -141,6 +143,7 @@ import {
 import {
   REGISTRANT_STATUSES,
   associationRecordEntity,
+  liveAssociations,
   publicEntity,
   registrantEntity,
   type AssociationBody,
@@ -242,6 +245,12 @@ function named(r: Rec, role: string, held: PenLog, then: (t: Rec) => Verdict): V
   const t = held.get(ts[0]!);
   return t ? then(t) : { pending: `${ts[0]} is not held yet` };
 }
+
+/** Whether `author` is the user a live association of `registrant` names by its device key. */
+const signsFor = (held: PenLog, author: string, registrant: string): boolean =>
+  liveAssociations(held).some(
+    (a) => a.body.registrant === registrant && userIdOf(a.body.deviceKey) === author,
+  );
 
 const officer = (e: ElectionBody, r: Rec): Verdict =>
   ok(e.officers.includes(r.author), `${r.author} is not an officer of this election`);
@@ -1996,7 +2005,17 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
     shaped(r, ['election', 'ballot', 'votes', 'voters'], () => {
       const b = r.body as BlockBody;
       return election(held, b.election, (e, id) => {
-        const ballot = e.ballots.find((x) => x.id === b.ballot);
+        // An election a daemon seats lists no ballots: its ballots are its ballot proposals.
+        const proposed = held
+          .records()
+          .some(
+            (p) =>
+              p.concept === key(BALLOT_PROPOSAL) &&
+              (p.body as BallotProposalBody).election === id &&
+              (p.body as BallotProposalBody).ballot === b.ballot,
+          );
+        const ballot =
+          e.ballots.find((x) => x.id === b.ballot) ?? (proposed ? { id: b.ballot } : null);
         if (!ballot) return refused('it names no ballot of its election');
         const { votes, voters } = b;
         return all(
@@ -2009,7 +2028,12 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           () => ok(sorted(votes) && sorted(voters), 'votes and voters are each sorted'),
           () => ok(new Set(voters).size === voters.length, 'no voter twice'),
           // The pool writes a block once, as its first voter: another voter of it cannot write it again.
-          () => ok(voters[0] === r.author, 'its author is its first voter'),
+          // A daemon's voter is a registrant and signs as its associated device (`signsFor`).
+          () =>
+            ok(
+              voters[0] === r.author || signsFor(held, r.author, voters[0] as string),
+              'its author is its first voter',
+            ),
           () =>
             ok(
               r.entity === `${id}/${ballot.id}/block`,
@@ -2018,6 +2042,40 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           () => ok(r.refs.length === 0, 'a block names no record'),
         );
       });
+    }),
+
+  [key(VOTE_BLOCK_VOTER)]: (r, held) =>
+    shaped(r, ['election', 'ballot', 'block', 'voter'], () => {
+      const b = r.body as BlockVoterBody;
+      return all(
+        () =>
+          ok(
+            [b.election, b.ballot, b.block, b.voter].every(text),
+            'it names an election, a ballot, a block and a voter',
+          ),
+        () =>
+          ok(
+            r.author === b.voter || signsFor(held, r.author, b.voter),
+            'its author is its voter or a device of its voter',
+          ),
+        () =>
+          ok(
+            r.entity === blockVoterEntity(b.election, b.ballot, b.block, b.voter),
+            "a consent's entity is <election>/<ballot>/block/<block>/<voter>",
+          ),
+        () => ok(only(r, 'of', b.block), 'it is of its block alone'),
+        () =>
+          named(r, 'of', held, (t) => {
+            const k = t.body as BlockBody;
+            return ok(
+              t.concept === key(VOTE_BLOCK) &&
+                k.election === b.election &&
+                k.ballot === b.ballot &&
+                k.voters.includes(b.voter),
+              'it is of a block of its election and ballot that holds its voter',
+            );
+          }),
+      );
     }),
 
   [key(RESULT_SEAL)]: (r, held) =>

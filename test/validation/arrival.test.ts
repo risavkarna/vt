@@ -57,6 +57,8 @@ import {
   decideReassociation,
   reassociationRequest,
 } from '../../src/election/reassociation';
+import type { BlockBody } from '../../src/election/count';
+import { consentRecord } from '../../src/election/pool';
 import { declareWitness, stamp } from '../../src/election/witness';
 import {
   RAD,
@@ -398,16 +400,16 @@ async function election(): Promise<Signed[]> {
         await publish(k, await forge(r));
   await publish('t1', stamp('t1', id, 'drafts_close', 20));
   await publish('t1', stamp('t1', id, 'polls_closed', 30));
-  await publish(
-    'v1',
-    record({
-      concept: 'vote_block@1',
-      author: 'v1',
-      stamp: 30,
-      entity: `${id}/chair/block`,
-      body: { election: id, ballot: 'chair', votes: ['s1', 's2', 's3'], voters: VOTERS },
-    }),
-  );
+  const block = record({
+    concept: 'vote_block@1',
+    author: 'v1',
+    stamp: 30,
+    entity: `${id}/chair/block`,
+    body: { election: id, ballot: 'chair', votes: ['s1', 's2', 's3'], voters: VOTERS },
+  });
+  await publish('v1', block);
+  // Each voter's consent that its vote is in the block.
+  for (const v of VOTERS) await publish(v, consentRecord(block as Rec<BlockBody>, v, v, 30));
   for (const k of ['k2', 'k3']) await publish(k, w.keyholder(k, E, id).release(await w.log(k), 31));
   const tally = { counts: { chair: { asha: 1, bimal: 2 } }, disputed: [], excluded: [] };
   const sealed = signResult('o1', E, id, tally, 32);

@@ -86,6 +86,7 @@ const TIMES = new Set([
   'publishMs',
   'medianTimeToDecisionMs',
   'castMs',
+  'sendMs',
   'revealMs',
 ]);
 /** The lists of invitations `invites` answers. */

@@ -47,6 +47,7 @@ import {
   thresholdsOf,
   type RosterEntry,
 } from '../governance/admin';
+import { liveAssociations } from '../election/registrant';
 import { found as founding, userIdOf } from '../governance/found';
 import { acceptedInvitees, inviteeOf, type Invitee } from '../governance/invite';
 import { Directory, Signer } from '../signing';
@@ -125,6 +126,8 @@ export function directoryOf(log: PenLog, officer?: { id: string; key: string }):
       add(inviteeOf(k), k);
     }
   }
+  // A registrant's associated device signs as the user its key names: its consent to a vote block.
+  for (const a of liveAssociations(log)) add(userIdOf(a.body.deviceKey), a.body.deviceKey);
   return dir;
 }
 
