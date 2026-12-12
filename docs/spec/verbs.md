@@ -83,7 +83,7 @@ moves a row updates it too.
 | officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | todo |
 | officer | `registrants` | List the registrant roster | 3 registration | bisimilar |
 | officer | `registrant` | Read one registrant and its lifecycle actions (sealed tiers to a 0600 `--out-file`) | 3 registration | bisimilar |
-| officer | `access-history` | Read a registrant's access history | 1 network and officers | todo |
+| officer | `access-history` | Read a registrant's access history | 1 network and officers | bisimilar |
 | officer | `set-registrant-status` | Renew, reinstate, suspend or revoke a registrant | 3 registration | bisimilar |
 | officer | `associations` | List a registrant's device associations | 3 registration | bisimilar |
 | officer | `remove-association` | Remove a device association | 3 registration | bisimilar |
@@ -104,8 +104,8 @@ moves a row updates it too.
 | officer | `import-founding-bundle` | Import a founding bundle confirmed by a 0600 `--fingerprint-file` | 1 network and officers | todo |
 | officer | `paired-browsers` | List the dashboard browsers this peer paired | 1 network and officers | todo |
 | officer | `revoke-browser` | Revoke a paired browser | 1 network and officers | todo |
-| officer | `network-stats` | Read the network statistics | 1 network and officers | todo |
-| officer | `transparency-stats` | Read the registration transparency counts | 1 network and officers | todo |
+| officer | `network-stats` | Read the network statistics | 1 network and officers | bisimilar |
+| officer | `transparency-stats` | Read the registration transparency counts | 1 network and officers | bisimilar |
 | officer | `owners` | List the cadre owner keys | 1 network and officers | todo |
 | officer | `sync-status` | Read the sync state: commits no other member holds yet (the sync chip) | 1 network and officers | todo |
 | officer | `owner-key` | Write this peer's owner public key to a 0600 `--key-file` | 1 network and officers | todo |

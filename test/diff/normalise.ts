@@ -14,15 +14,14 @@
  *   (also as `removed`) and a public tier's `cid` are named as ids, and
  *   the instants a registration was received, submitted or decided keep only their kind.
  * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`,
- *   `proposeMs`, `submitMs`, `detailMs`, `readMs`, `decideMs`, `publishMs`) and host measures
+ *   `proposeMs`, `submitMs`, `detailMs`, `readMs`, `decideMs`, `publishMs`,
+ *   `medianTimeToDecisionMs`) and host measures
  *   (`rssMb`, `heapUsedMb`, and `chars`, the length of a join code in its own wire form, deviation
  *   X8) keep only their kind.
  * - Wall-clock instants an answer names (`effectiveAt`, `cancelled`, a registrant's `expiration`)
  *   become `@1`, `@2`, ... in the
  *   order each side first shows them, so an administration change compares by which change it
  *   names, not by when the run made it. A list of `officers` that are id prefixes is named as ids.
- * - A secret file an answer names (`shareFile`) is in each side's own scratch directory: it
- *   compares as `<file>`.
  * - `invites` lists invitations in the order of their content ids, which neither side chooses: an
  *   invitation's `slot` compares as `<slot>` and the list as a set, sorted.
  * - `verbs` lists keep the built verbs only: a `todo` verb is compared once it is built.
@@ -81,6 +80,7 @@ const TIMES = new Set([
   'readMs',
   'decideMs',
   'publishMs',
+  'medianTimeToDecisionMs',
 ]);
 /** The lists of invitations `invites` answers. */
 const INVITATIONS = new Set(['officer', 'authority']);
@@ -116,6 +116,7 @@ const IDS = new Set([
   'challengeNonce',
   'cid',
   'removed',
+  'viewer8',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set([
