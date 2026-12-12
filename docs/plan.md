@@ -306,6 +306,16 @@ signature tasks, elections and election.
       records name, as a peer's own writes are (C5); a user's first key is taken for a user that an
       acceptance signed with the invitation key names, or that the peer admitted. Authority records,
       drafts and final votes stay on their peer. DKG through the daemons comes next.)*
+- [ ] **4.3 Release.** Keyholder `release`, after polls closed are witnessed. *F6, X3.*
+      *(2026-12-12, first slice: keyholder `release` through the daemons (`src/verbs/release.ts`),
+      bisimilar in the written-out `release` script: arguments, seat, the timeline's
+      `releasingKeys` (`window-not-open` past `--wait-ms`), two key openings for a release and none
+      for a repeat, and `--await-count`. Before a share leaves, a TSA the election declares must
+      have stamped polls closed (X3). On a daemon that TSA is the officer's peer's own witness box
+      (`src/daemon/witness.ts`; Risav's choice, 12 Dec): a key in its `secrets/`, declared with each
+      election it makes (`election_witness`), stamping polls closed once its clock passes the
+      casting close. Upstream's release window opens a minute later, so the stamp is there first.
+      Still open: officer `release-window`, and an RFC 3161 TSA behind the same box.)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 

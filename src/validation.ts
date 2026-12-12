@@ -70,6 +70,7 @@ import {
   USER_KEY,
   VOTE_BLOCK,
   WITNESS_STAMP,
+  ELECTION_WITNESS,
   key,
 } from './concepts';
 import { deviceEntity, peerEntity } from './governance/authority-config';
@@ -1753,6 +1754,23 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         ),
       );
     }),
+
+  [key(ELECTION_WITNESS)]: (r, held) =>
+    shaped(r, ['election', 'tsa', 'key'], () =>
+      ofProposal(r, held, () => {
+        const b = r.body as { tsa: unknown; key: unknown };
+        return all(
+          () => ok(HASH.test(String(b.key)), 'its key is 32 bytes of hex'),
+          () => ok(b.tsa === userIdOf(String(b.key)), 'its TSA is named by its key'),
+          () =>
+            ok(
+              r.entity ===
+                `${String((r.body as { election: unknown }).election)}/witness/${String(b.tsa)}`,
+              "a declaration's entity is <election>/witness/<tsa>",
+            ),
+        );
+      }),
+    ),
 
   [key(WITNESS_STAMP)]: (r, held) =>
     shaped(r, ['event', 'at'], () => {

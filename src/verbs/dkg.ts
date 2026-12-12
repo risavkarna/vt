@@ -82,12 +82,12 @@ const STATUS_SPEC: Readonly<Record<string, Spec>> = {
 };
 
 /** Each daemon's keyholders, by election: their round secrets, for this boot. */
-const KEYHOLDERS = new WeakMap<Peer, Map<string, Keyholder>>();
+export const KEYHOLDERS = new WeakMap<Peer, Map<string, Keyholder>>();
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** The proposal's seats, by name, in the order it names them. */
-function proposalOf(log: PenLog, election: string): ElectionProposalBody | null {
+export function proposalOf(log: PenLog, election: string): ElectionProposalBody | null {
   const p = log
     .records()
     .filter((r) => r.concept === key(ELECTION_PROPOSAL))
@@ -97,7 +97,7 @@ function proposalOf(log: PenLog, election: string): ElectionProposalBody | null 
 }
 
 /** The users who accepted a seat of this election, by seat name. */
-function seatHolders(log: PenLog, election: string): Map<string, string> {
+export function seatHolders(log: PenLog, election: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const seat of log.records())
     if (

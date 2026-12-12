@@ -57,7 +57,7 @@ import {
   decideReassociation,
   reassociationRequest,
 } from '../../src/election/reassociation';
-import { stamp } from '../../src/election/witness';
+import { declareWitness, stamp } from '../../src/election/witness';
 import {
   RAD,
   cancellationRecord,
@@ -218,6 +218,17 @@ async function election(): Promise<Signed[]> {
   await publish('o1', electionProposal);
   const questions = defaultQuestions('o1', electionProposal, 2);
   for (const q of questions) await publish('o1', q);
+  // The TSA the officer's peer declares for its election (X3).
+  const witness = bytesToHex(signingPublicKey(hashed('officer witness')));
+  await publish(
+    'o1',
+    declareWitness(
+      'o1',
+      electionProposal,
+      { election: 'election-1000', tsa: userIdOf(witness), key: witness },
+      2,
+    ),
+  );
   // Its registration policy, changed as the officer's verbs change it: a question retracted, a
   // disclosure, and an attestation requirement superseded.
   await publish('o1', retract('o1', questions[2] as Rec, 3));

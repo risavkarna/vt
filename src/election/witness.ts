@@ -7,7 +7,7 @@
 
 import { sealCounts, targets, type Attestation, type PenLog, type Rec } from '@cosys/meta';
 
-import { WITNESS_STAMP, key } from '../concepts';
+import { ELECTION_WITNESS, WITNESS_STAMP, key } from '../concepts';
 import { record } from '../records';
 import { tsaRule, type ElectionBody } from './election';
 
@@ -60,3 +60,38 @@ export function witnessedAt(
   const out = sealCounts(tsaRule(election), attestations(log, electionId, event));
   return out.counts && out.at !== undefined ? out.at : null;
 }
+
+/** A TSA an officer declares for an election proposal, as the daemons' create-election writes it. */
+export interface WitnessBody {
+  readonly election: string;
+  /** The TSA's name: the id its key gives. */
+  readonly tsa: string;
+  /** Hex Ed25519 public key. */
+  readonly key: string;
+}
+
+export const declareWitness = (
+  officer: string,
+  proposal: Rec,
+  body: WitnessBody,
+  at: number,
+): Rec<WitnessBody> =>
+  record({
+    concept: key(ELECTION_WITNESS),
+    author: officer,
+    stamp: at,
+    entity: `${body.election}/witness/${body.tsa}`,
+    refs: [{ role: 'of', target: proposal.id }],
+    body,
+  });
+
+/** The TSAs declared for an election, by name, first declaration first. */
+export const declaredWitnesses = (log: PenLog, electionId: string): WitnessBody[] => {
+  const seen = new Map<string, WitnessBody>();
+  for (const r of log.records())
+    if (r.concept === key(ELECTION_WITNESS) && (r.body as WitnessBody).election === electionId) {
+      const b = r.body as WitnessBody;
+      if (!seen.has(b.tsa)) seen.set(b.tsa, b);
+    }
+  return [...seen.values()];
+};
