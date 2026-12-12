@@ -526,12 +526,9 @@ describe('doors', () => {
         [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort(),
       );
     },
-<<<<<<< HEAD
-    // Script `voted` waits 100 s for its election's window to open.
-=======
-    // The release script waits for its election's release window, about 4.5 minutes.
->>>>>>> origin/main
-    600_000,
+    // The release script waits for its election's release window, about 4.5 minutes, and script
+    // `voted` 100 s for its voting window.
+    900_000,
   );
 
   keeps(
