@@ -137,9 +137,11 @@ signature tasks, elections and election.
       election is one `ELECTION_PROPOSAL` of its authority with upstream's default registration
       questions, current at the `mel` threshold, checked on arrival with upstream's keyholder policy and timeline rules; ADR-0007's amendment of that day
       records the rules and what stays open. `ballot-submit` locks a ballot for confirmation.
-      Confirming (`task-sign`), revising, withdrawing and the core's `ELECTION` record come next.
       The differential runner's seed 0 is the officer's happy path, so each built verb's answer
-      is compared, not only its refusals.)*
+      is compared, not only its refusals. Then `election`, `certifications`, and, as private
+      drafts on the officer's peer (deviation X9), `revise-election`, `keyholder-policy` and
+      `withdraw-ballot`. Confirming and signing drafts (`task-sign`, `tasks`) and the core's
+      `ELECTION` record come next.)*
 
 ## Track 3: registration (verbs track 3)
 

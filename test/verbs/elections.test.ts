@@ -292,3 +292,120 @@ test('election reads one election with its keyholders, timeline and each ballot 
     done();
   }
 });
+
+test('certifications reads none before the daemon counts', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    expect(await result(d, 'certifications', { network: net, election: electionId })).toMatchObject(
+      { electionId, certifications: [] },
+    );
+    expect(await code(d, 'certifications', { network: net })).toBe('election-required');
+    expect(await code(d, 'certifications', { network: net, election: 'election-1' })).toBe(
+      'election-unknown',
+    );
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
+
+test('keyholder-policy and revise-election write private drafts that only this officer reads', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    const before = (await d.peer.storage.log()).length;
+    expect(
+      await result(d, 'keyholder-policy', { network: net, election: electionId }),
+    ).toMatchObject({
+      mode: 'read',
+      electionId,
+      revision: 0,
+      threshold: 2,
+      seats: 2,
+      invitedSeats: 0,
+    });
+    expect(
+      await result(d, 'keyholder-policy', { check: true, keyholders: 'kh-a,kh-b', threshold: '2' }),
+    ).toMatchObject({ mode: 'check', seats: 2, threshold: 2 });
+    expect(
+      await code(d, 'keyholder-policy', { check: true, keyholders: 'kh-a,KH-A', threshold: '2' }),
+    ).toBe('duplicate-keyholder-name');
+    expect(
+      await code(d, 'keyholder-policy', { network: net, election: electionId, tokenFile: token }),
+    ).toBe('bad-arg');
+    expect(
+      await result(d, 'keyholder-policy', {
+        network: net,
+        election: electionId,
+        keyholders: 'kh-a,kh-b,kh-c',
+        threshold: '3',
+      }),
+    ).toMatchObject({ mode: 'propose', electionId, proposedRevision: 1, threshold: 3, seats: 3 });
+
+    const root = join(d.peer.secretsDir, '..');
+    const file = join(root, 'revision.json');
+    writeFileSync(file, JSON.stringify({ tags: ['revised'], threshold: 2 }), { mode: 0o600 });
+    expect(
+      await result(d, 'revise-election', {
+        network: net,
+        election: electionId,
+        revisionFile: file,
+      }),
+    ).toMatchObject({ electionId, proposedRevision: 1, fields: ['threshold', 'tags'] });
+    expect(
+      await code(d, 'revise-election', {
+        network: net,
+        election: electionId,
+        revisionFile: 'r.json',
+      }),
+    ).toBe('secret-path-relative');
+    writeFileSync(file, JSON.stringify({ timeline: { closed: 1 } }), { mode: 0o600 });
+    expect(
+      await code(d, 'revise-election', { network: net, election: electionId, revisionFile: file }),
+    ).toBe('timeline-order');
+
+    // Nothing reached the shared store; the officer's own read lists the latest draft, unsigned.
+    expect((await d.peer.storage.log()).length).toBe(before);
+    expect((await d.peer.drafts.log()).length).toBe(2);
+    expect((await result(d, 'elections', { network: net })).proposed).toEqual([
+      { id: electionId, revision: 1, signers: 0 },
+    ]);
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
+
+test('withdraw-ballot unlocks the submitter’s ballot as a draft, and is a no-op after', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    await result(d, 'ballot-submit', {
+      network: net,
+      election: electionId,
+      tokenFile: token,
+      ballotId: 'chair',
+    });
+    const args = { network: net, election: electionId, ballot: 'chair' };
+    expect(await result(d, 'withdraw-ballot', args)).toMatchObject({
+      electionId,
+      ballotId: 'chair',
+      locked: false,
+      confirmed: false,
+    });
+    expect(await result(d, 'withdraw-ballot', args)).toMatchObject({ locked: false });
+    expect(await result(d, 'withdraw-ballot', { ...args, ballot: 'nope' })).toMatchObject({
+      locked: false,
+      confirmed: false,
+    });
+    expect(await code(d, 'withdraw-ballot', { ...args, ballot: 'bad id' })).toBe('ballot-required');
+    expect((await d.peer.drafts.log()).length).toBe(1);
+    expect((await result(d, 'election', { network: net, election: electionId })).ballots).toEqual([
+      { id: 'chair', locked: false, confirmed: false },
+    ]);
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});

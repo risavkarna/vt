@@ -20,15 +20,19 @@ import { fileURLToPath } from 'node:url';
 import { runCli } from '../../src/cli/cli';
 import {
   AUTHORITY,
+  BALLOT,
   SECRET_PREFIX,
   ELECTION,
   ME8,
   NET,
   NO_AUTHORITY,
+  NO_BALLOT,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
   PEERS,
+  REVISION,
+  REVISION_FILE,
   TOKEN,
   type Label,
   type Step,
@@ -151,8 +155,14 @@ class Made {
   private readonly me8s = new Map<Label, string>();
   private readonly elections = new Map<Label, string>();
   private readonly authorities = new Map<Label, string>();
+  private readonly ballots = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
+  }
+  revisionFile(): string {
+    const path = join(this.scratch, 'tokens', 'revision.json');
+    if (!existsSync(path)) writeFileSync(path, REVISION_FILE, { mode: 0o600, flag: 'wx' });
+    return path;
   }
   token(label: Label): string {
     const path = join(this.scratch, 'tokens', `${label}.token`);
@@ -178,9 +188,13 @@ class Made {
               ? (this.elections.get(label) ?? NO_ELECTION)
               : f === AUTHORITY
                 ? (this.authorities.get(label) ?? NO_AUTHORITY)
-                : f.startsWith(SECRET_PREFIX)
-                  ? this.secret(f.slice(SECRET_PREFIX.length))
-                  : f,
+                : f === BALLOT
+                  ? (this.ballots.get(label) ?? NO_BALLOT)
+                  : f === REVISION
+                    ? this.revisionFile()
+                    : f.startsWith(SECRET_PREFIX)
+                      ? this.secret(f.slice(SECRET_PREFIX.length))
+                      : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -191,6 +205,7 @@ class Made {
       electionId?: unknown;
       authorityId8?: unknown;
       id?: unknown;
+      ballotId?: unknown;
     };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
@@ -208,6 +223,8 @@ class Made {
     // A voter learns an election's id from its card.
     if (step.role === 'voter' && step.verb === 'election' && typeof answer.id === 'string')
       this.elections.set(step.label, answer.id);
+    if (step.verb === 'ballot-submit' && typeof answer.ballotId === 'string')
+      this.ballots.set(step.label, answer.ballotId);
   }
 }
 

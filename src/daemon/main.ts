@@ -36,7 +36,14 @@ import { dialRelay } from '../relay/client';
 import { readRelayEnv, relayMultiaddr } from '../relay/wire';
 import { Recents } from '../governance/recents';
 import { Vault } from '../vault';
-import { LOCK_FILE, PORT_FILE, STORE_FILE, TOKEN_FILE, type ExitCode } from '../ctl/protocol';
+import {
+  DRAFTS_FILE,
+  LOCK_FILE,
+  PORT_FILE,
+  STORE_FILE,
+  TOKEN_FILE,
+  type ExitCode,
+} from '../ctl/protocol';
 import { serveCtl } from '../ctl/server';
 import { REGISTRIES } from '../verbs/common';
 import { Cadre } from '../cadre';
@@ -124,9 +131,17 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   );
 
   let store: SqliteStorage;
+  let drafts: SqliteStorage;
   try {
     store = openSqliteStorage(join(peerDir, STORE_FILE));
   } catch {
+    unlock();
+    return fail('store');
+  }
+  try {
+    drafts = openSqliteStorage(join(peerDir, DRAFTS_FILE));
+  } catch {
+    store.close();
     unlock();
     return fail('store');
   }
@@ -138,6 +153,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   };
   /** A boot that fails after the store is open closes it and gives the lock back. */
   const release = (): void => {
+    drafts.close();
     store.close();
     unlock();
   };
@@ -186,6 +202,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     }
     await close();
     await courier.close();
+    drafts.close();
     store.close();
     deps.out(`VT-DAEMON-STOPPED role=${role} peer=${label} reason=${reason}`);
     resolveStopped(reason);
@@ -208,6 +225,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       posture: opts.posture,
     },
     storage,
+    drafts: drafts.box,
     courier,
     cadre,
     concepts: CONCEPTS_FOR[role](),

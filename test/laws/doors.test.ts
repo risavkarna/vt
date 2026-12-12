@@ -41,6 +41,11 @@ import {
   TOKEN,
   VERB_FLAGS,
   verbPool,
+  FLOW,
+  BALLOT,
+  NO_BALLOT,
+  REVISION,
+  REVISION_FILE,
 } from '../diff/script';
 
 const LABEL: Record<Role, string> = { officer: 'officer', keyholder: 'kh-a', voter: 'v1' };
@@ -51,6 +56,7 @@ const TWINS: readonly Twin[] = ['cli', 'door'];
 
 let scratch = '';
 let tokenFile = '';
+let revisionFile = '';
 const daemons = new Map<Twin, Map<Role, Daemon>>(TWINS.map((t) => [t, new Map()]));
 let closeRelay: () => void = () => {};
 
@@ -60,6 +66,8 @@ beforeAll(async () => {
   closeRelay = () => void stop();
   tokenFile = join(scratch, 'officer.token');
   writeFileSync(tokenFile, `${'ab'.repeat(32)}\n`, { mode: 0o600 });
+  revisionFile = join(scratch, 'revision.json');
+  writeFileSync(revisionFile, REVISION_FILE, { mode: 0o600 });
   const relayEnv = join(scratch, 'relay.env');
   writeFileSync(
     relayEnv,
@@ -180,6 +188,16 @@ async function lastAuthority(twin: Twin): Promise<string> {
   return typeof authority === 'string' ? authority.slice(0, 8) : NO_AUTHORITY;
 }
 
+/** A twin's officer's latest ballot, as its store holds it. */
+async function latestBallot(twin: Twin): Promise<string> {
+  const d = daemonOf('officer', twin);
+  const all = d ? await d.peer.storage.log() : [];
+  const last = all
+    .filter((r) => r.concept === 'ballot_proposal@1')
+    .sort((a, b) => b.stamp - a.stamp)[0];
+  return last ? String((last.body as { ballot: unknown }).ballot) : NO_BALLOT;
+}
+
 /**
  * A call as one twin gets it: its peer's directory, and `$token`, `$net`, `$me8`, `$election` and
  * `$authority` as that twin makes them: the officer's token file, its latest network, its officer's
@@ -188,6 +206,7 @@ async function lastAuthority(twin: Twin): Promise<string> {
 const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<string[]> => {
   const election = await latestElection(twin);
   const authority = await lastAuthority(twin);
+  const ballot = await latestBallot(twin);
   return [
     role,
     verb,
@@ -204,9 +223,13 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
               ? election
               : f === AUTHORITY
                 ? authority
-                : f.startsWith(SECRET_PREFIX)
-                  ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                  : f,
+                : f === BALLOT
+                  ? ballot
+                  : f === REVISION
+                    ? revisionFile
+                    : f.startsWith(SECRET_PREFIX)
+                      ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                      : f,
     ),
   ];
 };
@@ -217,6 +240,26 @@ describe('doors', () => {
     'the command line and the in-process door give the same answer for every call',
     async () => {
       const answered = new Set<string>();
+      // The happy path first, so the verbs that need an election answer through both doors too.
+      // Then a change that stays pending, so cancelling it answers too.
+      const path: (readonly [string, number])[] = [
+        ...FLOW.map((v) => [v, 0] as const),
+        ['propose-admin', 3],
+        ['cancel-admin-change', 0],
+      ];
+      for (const [verb, n] of path) {
+        const drawn: Drawn = {
+          peer: 'officer',
+          role: 'officer',
+          verb,
+          flags: VERB_FLAGS[verb]?.[n] ?? [],
+        };
+        const cli = await through(await made(drawn, 'cli'));
+        if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(verb);
+        expect(jsonEquals(cli, await through(await made(drawn, 'door'), inProcess)), verb).toBe(
+          true,
+        );
+      }
       const runs = await forAllAsync(
         'C3 doors agree',
         calls,

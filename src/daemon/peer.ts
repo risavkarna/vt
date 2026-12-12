@@ -45,6 +45,11 @@ export interface Peer {
   readonly info: PeerInfo;
   /** Where this peer's records are held (ADR-0010 §1). */
   readonly storage: StorageBox;
+  /**
+   * The officer's private drafts: upstream's unsigned writes, kept on this peer alone until a person
+   * signs them (ADR-0007, amendment of 2026-12-11; deviation X9). No courier reads this box.
+   */
+  readonly drafts: StorageBox;
   /** How this peer reaches other parties (ADR-0010 §1). */
   readonly courier: CourierBox;
   /** The concepts this peer's role holds: what its own writes may be (law H3). */

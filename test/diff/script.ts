@@ -62,6 +62,14 @@ export const TOKEN = '$token';
 export const NET = '$net';
 /** A flag value each side makes: the id of the election the peer created last. */
 export const ELECTION = '$election';
+/** A flag value each side makes: the id of the ballot the peer submitted last. */
+export const BALLOT = '$ballot';
+/** The ballot id a call names before its peer has submitted one. */
+export const NO_BALLOT = 'ballot-0';
+/** A flag value each side makes: a 0600 revision file for `revise-election` (`REVISION_FILE`). */
+export const REVISION = '$revision-file';
+/** What the revision file holds: two fields laid over the current revision. */
+export const REVISION_FILE = `${JSON.stringify({ tags: ['revised'], instructions: '# revised' })}\n`;
 /** The election id a call names before its peer has created one. */
 export const NO_ELECTION = 'election-0';
 /** A flag value each side makes: the 8-character id `authority-id` answered last. */
@@ -290,6 +298,41 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     [...AT_AUTHORITY, '--token-file', TOKEN],
     ['--network', NET, '--token-file', TOKEN],
     [...AT_AUTHORITY],
+  ],
+  'keyholder-policy': [
+    ['--network', NET, '--election', ELECTION],
+    [
+      '--network',
+      NET,
+      '--election',
+      ELECTION,
+      '--threshold',
+      '2',
+      '--keyholders',
+      'kh-a,kh-b,kh-c',
+    ],
+    ['--check', '--keyholders', 'kh-a,kh-b', '--threshold', '2'],
+    ['--check', '--keyholders', 'kh-a,KH-A', '--threshold', '2'],
+    ['--network', NET, '--election', ELECTION, '--threshold', '5'],
+    ['--network', NET, '--election', ELECTION, '--token-file', TOKEN],
+    ['--network', NET],
+  ],
+  'revise-election': [
+    ['--network', NET, '--election', ELECTION, '--revision-file', REVISION],
+    ['--network', NET, '--election', ELECTION, '--revision-file', 'r.json'],
+    ['--network', NET, '--election', ELECTION],
+    ['--network', NET, '--election', 'election-1', '--revision-file', REVISION],
+  ],
+  'withdraw-ballot': [
+    ['--network', NET, '--election', ELECTION, '--ballot', BALLOT],
+    ['--network', NET, '--election', ELECTION, '--ballot', 'nope'],
+    ['--network', NET, '--election', ELECTION, '--ballot', 'bad id'],
+    ['--network', NET, '--election', ELECTION],
+  ],
+  certifications: [
+    ['--network', NET, '--election', ELECTION],
+    ['--network', NET, '--election', 'election-1'],
+    ['--network', NET],
   ],
 };
 
@@ -642,6 +685,12 @@ export const FLOW: readonly string[] = [
   'elections',
   'ballot-submit',
   'election',
+  'certifications',
+  'keyholder-policy',
+  'revise-election',
+  'elections',
+  'withdraw-ballot',
+  'election',
 ];
 
 function flowScript(built: readonly string[]): Step[] {
@@ -655,6 +704,7 @@ function flowScript(built: readonly string[]): Step[] {
         verb,
         flags: VERB_FLAGS[verb]?.[0] ?? [],
       });
+  steps.push({ kind: 'call', label: 'officer', role: 'officer', verb: 'readback', flags: [] });
   steps.push({ kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] });
   // Every role answers its common verbs.
   for (const label of ['kh-a', 'v1'] as const) {

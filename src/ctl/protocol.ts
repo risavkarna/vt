@@ -27,6 +27,8 @@ export const TOKEN_FILE = 'ctl.token';
 export const LOCK_FILE = 'daemon.lock';
 /** The daemon's storage box: a SQLite file whose tables refuse every update and delete (plan 1.2). */
 export const STORE_FILE = 'store.sqlite';
+/** The officer's private drafts (ADR-0007, amendment of 2026-12-11): read by no courier. */
+export const DRAFTS_FILE = 'drafts.sqlite';
 
 export const EXIT = { PASS: 0, FAIL: 1, USAGE: 2, UNREACHABLE: 3 } as const;
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT];
