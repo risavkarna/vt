@@ -55,6 +55,7 @@ const INFO = {
   check: utf8('cosys-vt/vault/1/token-check'),
   kek: utf8('cosys-vt/vault/1/key-sealing'),
   aad: utf8('cosys-vt/vault/1/officer'),
+  recovery: utf8('cosys-vt/vault/1/recovery'),
 };
 
 /** The token in a private file, or `null` if the file is not one or holds no token. */
@@ -145,6 +146,41 @@ export class Vault {
       if (e instanceof TokenRefused) throw e;
       throw new TokenRefused(operation);
     } finally {
+      token.fill(0);
+    }
+  }
+
+  /**
+   * The public half of the officer's recovery key (upstream's `vt.authority.recovery` alias), read
+   * with no token; `null` before `add-key --recovery` makes one.
+   */
+  recoveryPublicKey(): string | null {
+    const pub = readIfThere(this.path('recovery.pub'));
+    return pub === null ? null : new TextDecoder().decode(pub).trim();
+  }
+
+  /**
+   * Makes the recovery key, sealed under the same token as the signing key, which must be held
+   * first. Its secret half never leaves the vault: nothing signs with it yet.
+   */
+  provisionRecovery(source: string | Uint8Array): string {
+    if (this.recoveryPublicKey() !== null) throw new Error('the recovery key exists');
+    const { secret: officer } = this.key(source);
+    officer.fill(0);
+    const token = typeof source === 'string' ? readTokenFile(source) : Uint8Array.from(source);
+    if (token === null) throw new TokenRefused('hold');
+    const secret = generateSigningKey();
+    try {
+      const kek = hmacSha256(token, INFO.kek);
+      const nonce = randomNonce();
+      const sealed = seal(kek, nonce, secret, INFO.recovery);
+      const once = { mode: 0o600, flag: 'wx' } as const;
+      writeFileSync(this.path('recovery.key'), Buffer.concat([nonce, sealed]), once);
+      const pub = bytesToHex(signingPublicKey(secret));
+      writeFileSync(this.path('recovery.pub'), `${pub}\n`, once);
+      return pub;
+    } finally {
+      secret.fill(0);
       token.fill(0);
     }
   }

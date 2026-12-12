@@ -21,13 +21,13 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 18 | 15 | 0 | 3 | 33 |
+| 1 network and officers | 51 | 36 | 33 | 0 | 3 | 15 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 47 | 47 | 0 | 0 | 1 |
 | 4 keys | 11 | 7 | 3 | 0 | 4 | 4 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 84 | 72 | 0 | 12 | 48 |
+| All | 132 | 102 | 90 | 0 | 12 | 30 |
 
 ## Verbs
 
@@ -43,11 +43,11 @@ moves a row updates it too.
 | officer | `task-sign` | Sign or reject a signature task: the ballot's (`--election --ballot`) or any kind by `--task <key>` | 1 network and officers | built |
 | officer | `tasks` | List every approval waiting on the officer: signature tasks (registrations included) with their `--task` key, and with `--authority` the device-change requests | 1 network and officers | built |
 | officer | `invite-officer` | Invite an officer (share written to a 0600 `--share-file`) | 1 network and officers | bisimilar |
-| officer | `invite-authority` | Invite another authority (share written to a 0600 `--share-file`) | 1 network and officers | todo |
+| officer | `invite-authority` | Invite another authority (share written to a 0600 `--share-file`) | 1 network and officers | bisimilar |
 | officer | `accept-invite` | Accept or `--decline` an officer or authority invitation from a share file | 1 network and officers | bisimilar |
 | officer | `invites` | List the live officer invitations and the authority invitations | 1 network and officers | bisimilar |
-| officer | `resend-invite` | Resend a live officer invitation | 1 network and officers | todo |
-| officer | `cancel-invite` | Withdraw a live officer invitation | 1 network and officers | todo |
+| officer | `resend-invite` | Resend a live officer invitation | 1 network and officers | bisimilar |
+| officer | `cancel-invite` | Withdraw a live officer invitation | 1 network and officers | bisimilar |
 | officer | `admin` | Read the administration: officers, thresholds, pending change, accepted invitees | 1 network and officers | bisimilar |
 | officer | `propose-admin` | Propose an administration change (add, edit or remove an officer, or thresholds) | 1 network and officers | bisimilar |
 | officer | `cancel-admin-change` | Cancel the pending administration change | 1 network and officers | bisimilar |
@@ -56,18 +56,18 @@ moves a row updates it too.
 | officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | built |
 | officer | `resend-network-revision` | Re-propose the proposed network revision | 2 elections | built |
 | officer | `apply-network-revision` | Sign and apply the proposed network revision (single approver) | 2 elections | built |
-| officer | `authorities` | List pinned authorities and search authorities by name | 1 network and officers | todo |
-| officer | `pin-authority` | Pin an authority | 1 network and officers | todo |
-| officer | `unpin-authority` | Unpin an authority | 1 network and officers | todo |
-| officer | `authority-peers` | List the authority's peers (last 8 chars), whether each is this peer, reachable or not, and the presence warning | 1 network and officers | todo |
-| officer | `add-authority-peer` | Add an authority peer from a 0600 `--peer-id-file` | 1 network and officers | todo |
-| officer | `remove-authority-peer` | Remove an authority peer | 1 network and officers | todo |
-| officer | `polling-devices` | List the in-person polling-device whitelist | 1 network and officers | todo |
-| officer | `add-polling-device` | Whitelist a polling device by its sha256 device hash | 1 network and officers | todo |
-| officer | `remove-polling-device` | Remove a whitelisted polling device | 1 network and officers | todo |
-| officer | `served-authorities` | List the authorities this officer can serve from this peer ('cap') and whether it does | 1 network and officers | todo |
-| officer | `serve-authority` | List this peer in an authority's peers (Settings > Serve) | 1 network and officers | todo |
-| officer | `unserve-authority` | Remove this peer from an authority's peers | 1 network and officers | todo |
+| officer | `authorities` | List pinned authorities and search authorities by name | 1 network and officers | bisimilar |
+| officer | `pin-authority` | Pin an authority | 1 network and officers | bisimilar |
+| officer | `unpin-authority` | Unpin an authority | 1 network and officers | bisimilar |
+| officer | `authority-peers` | List the authority's peers (last 8 chars), whether each is this peer, reachable or not, and the presence warning | 1 network and officers | bisimilar |
+| officer | `add-authority-peer` | Add an authority peer from a 0600 `--peer-id-file` | 1 network and officers | bisimilar |
+| officer | `remove-authority-peer` | Remove an authority peer | 1 network and officers | bisimilar |
+| officer | `polling-devices` | List the in-person polling-device whitelist | 1 network and officers | bisimilar |
+| officer | `add-polling-device` | Whitelist a polling device by its sha256 device hash | 1 network and officers | bisimilar |
+| officer | `remove-polling-device` | Remove a whitelisted polling device | 1 network and officers | bisimilar |
+| officer | `served-authorities` | List the authorities this officer can serve from this peer ('cap') and whether it does | 1 network and officers | bisimilar |
+| officer | `serve-authority` | List this peer in an authority's peers (Settings > Serve) | 1 network and officers | bisimilar |
+| officer | `unserve-authority` | Remove this peer from an authority's peers | 1 network and officers | bisimilar |
 | officer | `elections` | Read current, proposed and past elections | 2 elections | bisimilar |
 | officer | `revise-election` | Propose an election revision from a JSON `--revision-file` | 2 elections | bisimilar |
 | officer | `withdraw-ballot` | Withdraw a ballot from confirmation | 2 elections | bisimilar |
@@ -93,9 +93,9 @@ moves a row updates it too.
 | officer | `reassociation-review` | Review one re-association request | 3 registration | bisimilar |
 | officer | `approve-reassociation` | Approve a re-association request | 3 registration | bisimilar |
 | officer | `reject-reassociation` | Reject a re-association request | 3 registration | bisimilar |
-| officer | `user` | Read this officer's user record and keys | 1 network and officers | todo |
-| officer | `add-key` | Add a key (`--recovery` for a vault-held recovery key) | 1 network and officers | todo |
-| officer | `revoke-key` | Revoke a key | 1 network and officers | todo |
+| officer | `user` | Read this officer's user record and keys | 1 network and officers | bisimilar |
+| officer | `add-key` | Add a key (`--recovery` for a vault-held recovery key) | 1 network and officers | bisimilar |
+| officer | `revoke-key` | Revoke a key | 1 network and officers | bisimilar |
 | officer | `revise-user` | Revise the user's name, signed over the engine digest | 2 elections | built |
 | officer | `replace-signing-key` | Replace the signing key under the recovery key and renew the intake key | 1 network and officers | todo |
 | officer | `renew-intake-key` | Renew a stranded officer intake key | 3 registration | bisimilar |
