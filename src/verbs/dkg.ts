@@ -41,6 +41,7 @@ import {
 } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
+import { keepShare } from '../daemon/shares';
 import { seatedElection, type ElectionBody } from '../election/election';
 import { KEYHOLDER_INVITE } from '../election/keyholders';
 import { Keyholder, keyPhase, type KeyPhase } from '../election/keys';
@@ -304,6 +305,8 @@ async function drive(
         all = all.append(r);
       }
       for (const r of records) await peer.storage.append(r);
+      // The share outlives this daemon: release may come after a restart.
+      keepShare(peer, election, holder);
       taken++;
     } finally {
       secret.fill(0);

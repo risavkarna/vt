@@ -31,6 +31,8 @@ export const PEERS = {
   v3: 'voter',
   /** A second keyholder, for the written-out scripts only: drawn scripts run the first three. */
   'kh-b': 'keyholder',
+  /** A second officer, for the written-out scripts only. */
+  'officer-b': 'officer',
 } as const satisfies Record<string, Role>;
 export type Label = keyof typeof PEERS;
 const LABELS: readonly Label[] = ['officer', 'kh-a', 'v1'];
@@ -1915,6 +1917,9 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       ...seat('kh-a'),
       ...seat('kh-b'),
       ...turns,
+      // A keyholder's daemon restarts between the ceremony and the release: its share is kept.
+      k('kh-b', 'stop'),
+      { kind: 'start', label: 'kh-b' },
       k('kh-a', 'release', '--network', OFFICER_NET, '--token-file', TOKEN),
       k('kh-a', 'release', ...at, '--token-file', TOKEN, '--x', '1'),
       k('kh-a', 'release', ...at, '--token-file', TOKEN, '--await-count', '17'),
@@ -1993,6 +1998,13 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       '--network-hash',
       OFFICER_NET,
     ];
+    const ob = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer-b',
+      role: 'officer',
+      verb,
+      flags,
+    });
     return [
       { kind: 'start', label: 'officer' },
       o('found', '--name', 'River Town', '--token-file', TOKEN),
@@ -2048,8 +2060,15 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
         TOKEN,
       ),
       k('readback'),
+      // A second officer's device joins the network through the same code.
+      { kind: 'start', label: 'officer-b' },
+      ob('join', ...join, '--expect-name', 'River Town'),
+      ob('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      ob('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      ob('readback'),
       o('stop'),
       k('stop'),
+      ob('stop'),
     ];
   })(),
 };

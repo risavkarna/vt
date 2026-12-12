@@ -352,6 +352,24 @@ export class Keyholder {
     return this.#share !== null;
   }
 
+  /** The share this keyholder holds and the attempt it belongs to, for its device to keep. */
+  get kept(): { readonly share: KeyShare; readonly attempt: number } | null {
+    return this.#share ? { share: this.#share, attempt: this.#keyAttempt } : null;
+  }
+
+  /** A keyholder its device restored after a restart, holding the share it kept. */
+  static restored(
+    name: string,
+    election: ElectionBody,
+    electionId: string,
+    kept: { readonly share: KeyShare; readonly attempt: number },
+  ): Keyholder {
+    const h = new Keyholder(name, election, electionId);
+    h.#share = kept.share;
+    h.#keyAttempt = kept.attempt;
+    return h;
+  }
+
   /**
    * The round this keyholder would post next, without posting it: `null` when nothing is due, so a
    * caller can learn there is nothing to sign before it asks for the key that signs.

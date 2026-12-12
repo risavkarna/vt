@@ -18,6 +18,7 @@ import { bytesToHex, signingPublicKey } from '@cosys/crypto';
 import type { PenLog, Rec } from '@cosys/meta';
 
 import { INVITATION_ANSWER, KEY_RELEASE, key } from '../concepts';
+import { keptHolder } from '../daemon/shares';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import { electionIn } from '../election/election';
@@ -144,8 +145,9 @@ async function publish(
   tokenFile: string | undefined,
 ): Promise<void> {
   const e = electionIn(log, election);
-  const holder = KEYHOLDERS.get(peer)?.get(election);
-  // The share lives in the daemon that ran the ceremony (plan 4.1, open: not kept across a restart).
+  // The share is in the daemon that ran the ceremony, or kept on this device across a restart.
+  const holder =
+    KEYHOLDERS.get(peer)?.get(election) ?? (e ? keptHolder(peer, me, e, election) : null);
   if (!e || !holder?.hasShare) throw keyholderRefusal('release', 'identity-not-found');
   if (tokenFile === undefined) throw keyholderRefusal('release', 'auth-denied');
   peer.authPrompts += RELEASE_OPENINGS;
