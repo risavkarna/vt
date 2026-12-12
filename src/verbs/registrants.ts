@@ -12,7 +12,7 @@
  * @module
  */
 
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
@@ -201,10 +201,12 @@ async function registrant(peer: Peer, args: Answer): Promise<Answer> {
  * the token, which a read does not take, so the trail stays on the officer's peer, unsigned and
  * append-only (deviation X8). It names fields, never their values.
  */
+const accessLog = (peer: Peer): string => join(dirname(peer.secretsDir), 'access.log');
+
 function recordAccess(peer: Peer, registrantId: string, fields: readonly string[]): void {
   const viewer = userIdOf(peer.vault.publicKey() ?? '');
   appendFileSync(
-    join(dirname(peer.secretsDir), 'access.log'),
+    accessLog(peer),
     `${JSON.stringify({ registrantId, viewer, fields, at: Date.now() })}\n`,
     { mode: 0o600 },
   );
@@ -430,7 +432,37 @@ async function disclosurePreview(peer: Peer, args: Answer): Promise<Answer> {
   };
 }
 
+interface AccessLine {
+  readonly registrantId: string;
+  readonly viewer: string;
+}
+
+/**
+ * `access-history`: a registrant's access trail, newest first. Upstream numbers each registrant's
+ * events from 0; the trail here is this peer's `access.log`, so the numbering is the line's place
+ * among that registrant's lines.
+ */
+async function accessHistory(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  const a = base(peer, args, ['registrant']);
+  const id = idArg(a, 'registrant');
+  await resolve(peer, String(a.network), String(a.authority));
+  const path = accessLog(peer);
+  const lines = existsSync(path)
+    ? readFileSync(path, 'utf8')
+        .split('\n')
+        .filter((l) => l !== '')
+        .map((l) => JSON.parse(l) as AccessLine)
+    : [];
+  const events = lines
+    .filter((l) => l.registrantId === id)
+    .map((l, sequence) => ({ viewer8: l.viewer.slice(0, 8), sequence }))
+    .reverse();
+  return { events, ms: ms(began) };
+}
+
 export const REGISTRANT_VERBS: Registry = {
+  'access-history': accessHistory,
   registrants,
   registrant,
   'set-registrant-status': setRegistrantStatus,

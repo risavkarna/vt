@@ -14,7 +14,8 @@
  *   (also as `removed`) and a public tier's `cid` are named as ids, and
  *   the instants a registration was received, submitted or decided keep only their kind.
  * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`,
- *   `proposeMs`, `submitMs`, `detailMs`, `readMs`, `decideMs`, `publishMs`) and host measures
+ *   `proposeMs`, `submitMs`, `detailMs`, `readMs`, `decideMs`, `publishMs`,
+ *   `medianTimeToDecisionMs`) and host measures
  *   (`rssMb`, `heapUsedMb`, and `chars`, the length of a join code in its own wire form, deviation
  *   X8) keep only their kind.
  * - Wall-clock instants an answer names (`effectiveAt`, `cancelled`, a registrant's `expiration`)
@@ -77,6 +78,7 @@ const TIMES = new Set([
   'readMs',
   'decideMs',
   'publishMs',
+  'medianTimeToDecisionMs',
 ]);
 const MEASURES = new Set(['rssMb', 'heapUsedMb', 'chars']);
 const ORDERED_INSTANTS = new Set(['effectiveAt', 'cancelled', 'expiration']);
@@ -106,6 +108,7 @@ const IDS = new Set([
   'challengeNonce',
   'cid',
   'removed',
+  'viewer8',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set([

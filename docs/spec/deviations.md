@@ -102,7 +102,9 @@ its intake key when `registrant --tier private|selective` writes them to the 060
 lifecycle action is a new `registrant` record that supersedes the head of its chain, and removing
 a challenge is a retraction of it. U records the private field names an officer opened as an
 access event signed by the officer; a C signature needs the token, which a read does not take, so
-C appends the event, field names only, to the officer peer's own `access.log`. Arguments, the
+C appends the event, field names only, to the officer peer's own `access.log`, and
+`access-history` reads that file back, numbering a registrant's events from 0 as U does. So the
+trail is this peer's alone: another officer's reads are not in it. Arguments, the
 order of checks, refusal codes and paging are U's: 25 rows a page, ordered by registrant id, the
 cursor the last id, and `total` only on a page without a cursor.
 
