@@ -21,13 +21,13 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 49 | 46 | 0 | 3 | 2 |
-| 2 elections | 12 | 12 | 7 | 0 | 5 | 0 |
+| 1 network and officers | 51 | 49 | 48 | 0 | 1 | 2 |
+| 2 elections | 12 | 12 | 12 | 0 | 0 | 0 |
 | 3 registration | 48 | 48 | 48 | 0 | 0 | 0 |
-| 4 keys | 11 | 11 | 7 | 0 | 4 | 0 |
+| 4 keys | 11 | 11 | 11 | 0 | 0 | 0 |
 | 5 vote | 4 | 2 | 2 | 0 | 0 | 2 |
 | 6 results | 6 | 6 | 6 | 0 | 0 | 0 |
-| All | 132 | 128 | 116 | 0 | 12 | 4 |
+| All | 132 | 128 | 127 | 0 | 1 | 4 |
 
 ## Verbs
 
@@ -38,10 +38,10 @@ moves a row updates it too.
 | officer | `mint` | Mint a voter join code | 1 network and officers | bisimilar |
 | officer | `create-election` | Create the election | 2 elections | bisimilar |
 | officer | `keyholder-policy` | Set the keyholder policy | 4 keys | bisimilar |
-| officer | `invite-keyholder` | Invite keyholders to their seats | 4 keys | built |
+| officer | `invite-keyholder` | Invite keyholders to their seats | 4 keys | bisimilar |
 | officer | `ballot-submit` | Propose and submit the ballot | 2 elections | bisimilar |
-| officer | `task-sign` | Sign or reject a signature task: the ballot's (`--election --ballot`) or any kind by `--task <key>` | 1 network and officers | built |
-| officer | `tasks` | List every approval waiting on the officer: signature tasks (registrations included) with their `--task` key, and with `--authority` the device-change requests | 1 network and officers | built |
+| officer | `task-sign` | Sign or reject a signature task: the ballot's (`--election --ballot`) or any kind by `--task <key>` | 1 network and officers | bisimilar |
+| officer | `tasks` | List every approval waiting on the officer: signature tasks (registrations included) with their `--task` key, and with `--authority` the device-change requests | 1 network and officers | bisimilar |
 | officer | `invite-officer` | Invite an officer (share written to a 0600 `--share-file`) | 1 network and officers | bisimilar |
 | officer | `invite-authority` | Invite another authority (share written to a 0600 `--share-file`) | 1 network and officers | bisimilar |
 | officer | `accept-invite` | Accept or `--decline` an officer or authority invitation from a share file | 1 network and officers | bisimilar |
@@ -52,10 +52,10 @@ moves a row updates it too.
 | officer | `propose-admin` | Propose an administration change (add, edit or remove an officer, or thresholds) | 1 network and officers | bisimilar |
 | officer | `cancel-admin-change` | Cancel the pending administration change | 1 network and officers | bisimilar |
 | officer | `network` | Read the network: name, relay count, policies, proposed revision | 1 network and officers | bisimilar |
-| officer | `propose-network-revision` | Propose a network revision (new relays only from a 0600 `--relays-file`) | 2 elections | built |
-| officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | built |
-| officer | `resend-network-revision` | Re-propose the proposed network revision | 2 elections | built |
-| officer | `apply-network-revision` | Sign and apply the proposed network revision (single approver) | 2 elections | built |
+| officer | `propose-network-revision` | Propose a network revision (new relays only from a 0600 `--relays-file`) | 2 elections | bisimilar |
+| officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | bisimilar |
+| officer | `resend-network-revision` | Re-propose the proposed network revision | 2 elections | bisimilar |
+| officer | `apply-network-revision` | Sign and apply the proposed network revision (single approver) | 2 elections | bisimilar |
 | officer | `authorities` | List pinned authorities and search authorities by name | 1 network and officers | bisimilar |
 | officer | `pin-authority` | Pin an authority | 1 network and officers | bisimilar |
 | officer | `unpin-authority` | Unpin an authority | 1 network and officers | bisimilar |
@@ -96,7 +96,7 @@ moves a row updates it too.
 | officer | `user` | Read this officer's user record and keys | 1 network and officers | bisimilar |
 | officer | `add-key` | Add a key (`--recovery` for a vault-held recovery key) | 1 network and officers | bisimilar |
 | officer | `revoke-key` | Revoke a key | 1 network and officers | bisimilar |
-| officer | `revise-user` | Revise the user's name, signed over the engine digest | 2 elections | built |
+| officer | `revise-user` | Revise the user's name, signed over the engine digest | 2 elections | bisimilar |
 | officer | `replace-signing-key` | Replace the signing key under the recovery key and renew the intake key | 1 network and officers | todo |
 | officer | `renew-intake-key` | Renew a stranded officer intake key | 3 registration | bisimilar |
 | officer | `export-founding-bundle` | Export the founding bundle and its fingerprint to 0600 `--bundle-file` / `--fingerprint-file` | 1 network and officers | bisimilar |
@@ -133,11 +133,11 @@ moves a row updates it too.
 | officer | `registrations` | Read the registration queue | 3 registration | bisimilar |
 | officer | `readback` | Read peer readiness and memory use | 1 network and officers | bisimilar |
 | officer | `stop` | Stop this peer daemon | 1 network and officers | bisimilar |
-| keyholder | `join` | Join the officer's network | 4 keys | built |
-| keyholder | `accept` | Accept the seat invitation | 4 keys | built |
+| keyholder | `join` | Join the officer's network | 4 keys | bisimilar |
+| keyholder | `accept` | Accept the seat invitation | 4 keys | bisimilar |
 | keyholder | `dkg` | Drive the distributed key generation | 4 keys | bisimilar |
 | keyholder | `release` | Release the key share | 4 keys | bisimilar |
-| keyholder | `decline` | Decline the seat invitation from its share file | 4 keys | built |
+| keyholder | `decline` | Decline the seat invitation from its share file | 4 keys | bisimilar |
 | keyholder | `dkg-status` | Read the DKG phase, this seat's state and overdue keyholders | 4 keys | bisimilar |
 | keyholder | `results` | Read results for peer agreement | 6 results | bisimilar |
 | keyholder | `capability` | Read the shared voter-invite capability | 4 keys | bisimilar |
