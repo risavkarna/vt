@@ -193,21 +193,21 @@ class Made {
           ? (this.nets.get(label) ?? NO_NET)
           : f === OFFICER_NET
             ? (this.nets.get('officer') ?? NO_NET)
-          : f === ME8
-            ? (this.me8s.get(label) ?? NO_ME8)
-            : f === ELECTION
-              ? (this.elections.get(label) ?? NO_ELECTION)
-              : f === AUTHORITY
-                ? (this.authorities.get(label) ?? NO_AUTHORITY)
-                : f === BALLOT
-                  ? (this.ballots.get(label) ?? NO_BALLOT)
-                  : f === RELAYS
-                    ? this.relaysFile()
-                    : f === REVISION
-                      ? this.revisionFile()
-                      : f.startsWith(SECRET_PREFIX)
-                        ? this.secret(f.slice(SECRET_PREFIX.length))
-                        : f,
+            : f === ME8
+              ? (this.me8s.get(label) ?? NO_ME8)
+              : f === ELECTION
+                ? (this.elections.get(label) ?? NO_ELECTION)
+                : f === AUTHORITY
+                  ? (this.authorities.get(label) ?? NO_AUTHORITY)
+                  : f === BALLOT
+                    ? (this.ballots.get(label) ?? NO_BALLOT)
+                    : f === RELAYS
+                      ? this.relaysFile()
+                      : f === REVISION
+                        ? this.revisionFile()
+                        : f.startsWith(SECRET_PREFIX)
+                          ? this.secret(f.slice(SECRET_PREFIX.length))
+                          : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {

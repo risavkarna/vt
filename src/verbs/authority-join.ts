@@ -153,7 +153,8 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
     posture: peer.info.posture,
   });
   if (await founded(peer, code, me)) throw networkVerbError('join-founder-cannot-join');
-  if (await holds(peer, code)) return answer('already-joined', 'already-member', ['admitting', 'syncing', 'done']);
+  if (await holds(peer, code))
+    return answer('already-joined', 'already-member', ['admitting', 'syncing', 'done']);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const joined = await Promise.race([
     peer.cadre.join(code, me, timeoutMs),
@@ -175,7 +176,6 @@ const AUTHORITY_USERS = new WeakSet<Peer>();
 /** Keys that would carry a secret inline; the keyholder verbs refuse them before anything else. */
 const INLINE_SECRET_KEYS = ['share', 'shareText', 'token', 'code', 'seat', 'invitePrivate'];
 const ARG_NAME = /^[A-Za-z][A-Za-z0-9]{0,40}$/;
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const NETWORK_ARG = /^[A-Za-z0-9_-]{8,128}$/;
 

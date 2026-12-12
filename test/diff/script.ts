@@ -686,7 +686,14 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
     });
     const code = secret('kh-code');
     const fp = secret('kh-fp');
-    const join = ['--code-file', code, '--expect-fingerprint-file', fp, '--network-hash', OFFICER_NET];
+    const join = [
+      '--code-file',
+      code,
+      '--expect-fingerprint-file',
+      fp,
+      '--network-hash',
+      OFFICER_NET,
+    ];
     return [
       { kind: 'start', label: 'officer' },
       o('found', '--name', 'River Town', '--token-file', TOKEN),
@@ -713,10 +720,34 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a'), '--share', 'x'),
       k('decline', '--network', OFFICER_NET, '--share-file', share('seat-kh-b')),
       k('decline', '--network', OFFICER_NET, '--share-file', share('seat-kh-b')),
-      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-b'), '--token-file', TOKEN),
+      k(
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share('seat-kh-b'),
+        '--token-file',
+        TOKEN,
+      ),
       k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a')),
-      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a'), '--token-file', TOKEN),
-      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a'), '--token-file', TOKEN),
+      k(
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share('seat-kh-a'),
+        '--token-file',
+        TOKEN,
+      ),
+      k(
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share('seat-kh-a'),
+        '--token-file',
+        TOKEN,
+      ),
       k('readback'),
       o('stop'),
       k('stop'),

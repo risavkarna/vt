@@ -19,19 +19,9 @@ import { PenLog } from '@cosys/meta';
 import { expect, test } from 'vitest';
 
 import { MemoryHub } from '../../src/boxes/courier';
-import { memoryStorage } from '../../src/boxes/storage';
-import { Cadre } from '../../src/cadre';
-import { sharedRegistry } from '../../src/concepts';
 import type { Answer, Reply } from '../../src/ctl/protocol';
 import { runDaemon, type Daemon } from '../../src/daemon/main';
 import { handle } from '../../src/daemon/peer';
-import {
-  VOTER_INVITE_LIFETIME_MS,
-  decodeJoinCode,
-  encodeJoinCode,
-  foundingOf,
-  type JoinCode,
-} from '../../src/governance/join-code';
 
 const RELAY = '/ip4/127.0.0.1/tcp/1/p2p/relaytest';
 
