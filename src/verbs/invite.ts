@@ -22,13 +22,18 @@ import type { Answer } from '../ctl/protocol';
 import type { Peer } from '../daemon/peer';
 import { currentAdmin, officersOf } from '../governance/admin';
 import {
+  AUTHORITY_INVITE,
   OFFICER_INVITE,
   answerRecord,
+  authorityInvitationRecord,
+  authorityInvites,
   chainsOf,
   invitationRecord,
   inviteKeyPair,
   liveInvitations,
+  resendRecord,
   standingAt,
+  withdrawalRecord,
 } from '../governance/invite';
 import { sha256 } from '../records';
 import { Signer } from '../signing';
@@ -49,6 +54,17 @@ type Body = Readonly<Record<string, unknown>>;
 const bodyOf = (r: Rec): Body => r.body as Body;
 
 const INVITE_ARGS = ['network', 'name', 'title', 'scopes', 'shareFile', ...APPROVAL_ARGS];
+const AUTHORITY_INVITE_ARGS = ['network', 'name', 'shareFile', ...APPROVAL_ARGS];
+/** Upstream's `SLOT_CID_RE`. */
+const SLOT = /^[A-Za-z0-9]{8,128}$/;
+
+/**
+ * What this peer reads of the invitations: the shared records and the officer's own drafts, the
+ * resends and withdrawals upstream writes unsigned (deviation X9).
+ */
+async function withDrafts(peer: Peer, records: readonly Rec[]): Promise<Rec[]> {
+  return [...records, ...(await peer.drafts.log())];
+}
 const ACCEPT_ARGS = ['network', 'kind', 'shareFile', 'decline', 'lookupTimeoutMs'];
 const LOOKUP_TIMEOUT = /^\d{1,6}$/;
 const HEX64 = /^[0-9a-f]{64}$/i;
@@ -68,6 +84,17 @@ export function plainUtc(ms: number): string {
 function shareText(invitation: Rec, secret: Uint8Array): string {
   const b = bodyOf(invitation);
   const expiration = plainUtc(b.expiration as number);
+  if (b.type === AUTHORITY_INVITE) {
+    const digest = hexToBytes(sha256([b.type, b.name, expiration].join('|')));
+    return JSON.stringify({
+      invitePrivate: bytesToHex(secret),
+      inviteKey: b.inviteKey,
+      inviteSignature: bytesToHex(sign(digest, secret)),
+      expiration,
+      type: b.type,
+      name: b.name,
+    });
+  }
   const offered = [b.name, b.title, JSON.stringify(b.scopes), b.type, expiration, b.inviteKey];
   const digest = hexToBytes(sha256(offered.join('|')));
   return JSON.stringify({
@@ -186,6 +213,7 @@ function resolveShare(
   authority: string,
   text: string,
   type: string,
+  shared_: ReadonlySet<string>,
 ): {
   readonly head: Rec;
   readonly share: Share;
@@ -205,8 +233,11 @@ function resolveShare(
     throw shareError(code);
   };
   switch (standing?.status) {
-    case 'live':
-      return { head: standing.head!, share };
+    case 'live': {
+      // A resend still a draft is answered on the newest version the network holds.
+      const shared = chains[0]!.versions.filter((v) => shared_.has(v.id));
+      return { head: shared[shared.length - 1] ?? standing.head!, share };
+    }
     case 'answered':
       return fail('already-answered');
     case 'no-longer-valid':
@@ -233,12 +264,14 @@ async function acceptInvite(peer: Peer, args: Answer): Promise<Answer> {
 
   const { log, net, me } = await openNetwork(peer, args['network']);
   const authority = String(bodyOf(net).authority);
-  // Only officer invitations are made yet, so an authority share is never found.
-  const type = kind === 'officer' ? OFFICER_INVITE : 'au';
-  const { head, share } = resolveShare(log.records(), authority, text, type);
+  const type = kind === 'officer' ? OFFICER_INVITE : AUTHORITY_INVITE;
+  const records = await withDrafts(peer, log.records());
+  const shared = new Set(log.records().map((r) => r.id));
+  const { head, share } = resolveShare(records, authority, text, type, shared);
   try {
+    const user = decline || kind === 'authority' ? undefined : me;
     const answer = inviteKeyPair(share.secret).signer.sign(
-      answerRecord(head, decline ? undefined : me, Date.now()),
+      answerRecord(head, user, Date.now(), !decline),
     );
     const all = await held(peer);
     const v = validate(answer, all, {
@@ -259,15 +292,99 @@ async function invites(peer: Peer, args: Answer): Promise<Answer> {
   pickArgs(args, ['network']);
   assertTestParty(peer);
   const { log, net } = await openNetwork(peer, args['network']);
+  const records = await withDrafts(peer, log.records());
+  const authority = String(bodyOf(net).authority);
+  const now = Date.now();
   // Upstream lists them in content id order, and names no title for an officer invitation.
-  const officer = liveInvitations(log.records(), String(bodyOf(net).authority), Date.now())
+  const officer = liveInvitations(records, authority, now)
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .map((r) => ({ slot: r.id, name: bodyOf(r).name, title: '', answered: false }));
-  return { officer, authority: [], ms: Math.round(performance.now() - began) };
+  const others = authorityInvites(records, authority, now).map((i) => ({
+    name: i.name,
+    answered: i.answered,
+    accepted: i.accepted,
+  }));
+  return { officer, authority: others, ms: Math.round(performance.now() - began) };
+}
+
+/** Upstream's `invite-authority`: an invitation to another authority, signed by an `iad` officer. */
+async function inviteAuthority(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  pickArgs(args, AUTHORITY_INVITE_ARGS);
+  assertTestParty(peer);
+  const { name } = args;
+  if (typeof name !== 'string' || !PERSON_TEXT.test(name)) throw verbRefusal('name-required');
+  if (typeof args['shareFile'] !== 'string') throw verbRefusal('share-file-required');
+  const shareFile = assertSecretTarget(args['shareFile']);
+  const token = approvalOf(args);
+  const { log, me } = await openNetwork(peer, args['network']);
+  const secret = officerKey(peer, token);
+  const inviteSecret = generateSigningKey();
+  try {
+    const authority = log.records().find((r) => r.concept === key(AUTHORITY));
+    if (!authority) throw adminNotFound();
+    const invitation = authorityInvitationRecord({
+      authority,
+      name,
+      inviteKey: inviteKeyPair(inviteSecret).inviteKey,
+      by: me,
+      at: Date.now(),
+    });
+    await write(peer, [invitation], new Signer(me, 'person', secret));
+    writeSecretFile(shareFile, shareText(invitation, inviteSecret));
+    return { shareFile, signatures: 1, ms: Math.round(performance.now() - began) };
+  } finally {
+    secret.fill(0);
+    inviteSecret.fill(0);
+  }
+}
+
+/**
+ * Upstream's `liveSlot`: the slot must be one of the authority's live officer invitations, as this
+ * peer reads them. Neither verb takes a token, so a token argument is `bad-arg`.
+ */
+async function liveSlot(
+  peer: Peer,
+  args: Answer,
+): Promise<{ head: Rec; me: string; records: Rec[] }> {
+  pickArgs(args, ['network', 'slot']);
+  assertTestParty(peer);
+  const slot = args['slot'];
+  if (typeof slot !== 'string' || !SLOT.test(slot)) throw verbRefusal('slot-required');
+  const { log, net, me } = await openNetwork(peer, args['network']);
+  const records = await withDrafts(peer, log.records());
+  const head = liveInvitations(records, String(bodyOf(net).authority), Date.now()).find(
+    (r) => r.id === slot,
+  );
+  if (!head) throw verbRefusal('slot-unknown');
+  return { head, me, records };
+}
+
+/**
+ * Upstream's `resend-invite`: the invitation again, a new version that supersedes the head, kept as
+ * the officer's draft (X9) since upstream writes it unsigned.
+ */
+async function resendInvite(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  const { head, me } = await liveSlot(peer, args);
+  const next = resendRecord(head, me, Math.max(Date.now(), head.stamp + 1));
+  await peer.drafts.append(next);
+  return { slot: next.id, previous: head.id, ms: Math.round(performance.now() - began) };
+}
+
+/** Upstream's `cancel-invite`: the invitation withdrawn, as the officer's draft (X9). */
+async function cancelInvite(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  const { head, me } = await liveSlot(peer, args);
+  await peer.drafts.append(withdrawalRecord(head, me, Math.max(Date.now(), head.stamp)));
+  return { slot: head.id, cancelled: true, ms: Math.round(performance.now() - began) };
 }
 
 export const INVITE_VERBS = {
   'invite-officer': inviteOfficer,
+  'invite-authority': inviteAuthority,
+  'resend-invite': resendInvite,
+  'cancel-invite': cancelInvite,
   'accept-invite': acceptInvite,
   invites,
 };

@@ -156,7 +156,13 @@ import {
   toSecond,
 } from './governance/admin';
 import { ALL_SCOPES, MEMBER_KEY, userIdOf } from './governance/found';
-import { INVITATION_SPAN_MS, OFFICER_INVITE, chainOf, inviteeOf } from './governance/invite';
+import {
+  AUTHORITY_INVITE,
+  INVITATION_SPAN_MS,
+  OFFICER_INVITE,
+  chainOf,
+  inviteeOf,
+} from './governance/invite';
 import { KEYHOLDER_INVITE, presetExpiry, seatEntity } from './election/keyholders';
 import { canonicalOf } from './translation/network';
 import { signatureRefusal, type Directory } from './signing';
@@ -522,6 +528,37 @@ const ofProposal = (r: Rec, held: PenLog, then: (p: Rec) => Verdict): Verdict =>
     );
   });
 
+/**
+ * An invitation to another authority, as `invite-authority` writes it: by an `iad` officer of the
+ * current administration, as upstream saves it signed under `iad`. It is never resent.
+ */
+const authorityInvitation = (r: Rec, held: PenLog): Verdict =>
+  shaped(r, ['authority', 'type', 'name', 'expiration', 'inviteKey'], () => {
+    const b = bodyOf(r);
+    return all(
+      () => ok(text(b.authority) && b.type === AUTHORITY_INVITE, 'it is an authority invitation'),
+      () => ok(typeof b.name === 'string' && PERSON_TEXT.test(b.name), 'it offers a name'),
+      () =>
+        ok(typeof b.inviteKey === 'string' && HASH.test(b.inviteKey), 'its key is 32 bytes of hex'),
+      () =>
+        ok(
+          int(b.expiration) && b.expiration === r.stamp + INVITATION_SPAN_MS,
+          'it expires an hour after it is made',
+        ),
+      () =>
+        ok(
+          r.entity === `authority/${String(b.authority)}/invitation/${String(b.inviteKey)}`,
+          'its entity',
+        ),
+      () => ok(r.refs.length === 1, 'it names its authority alone'),
+      () => namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => 'valid'),
+      () =>
+        currentAt(held, b.authority, r.stamp, (g) =>
+          ok(holdersIn(g, 'iad').includes(r.author), 'it is sent by an iad officer'),
+        ),
+    );
+  });
+
 /** Whether `user` accepted an officer invitation of `authority` before `at` (law D1). */
 const acceptedBefore = (held: PenLog, authority: unknown, user: string, at: number): boolean =>
   held.records().some((a) => {
@@ -777,18 +814,28 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
     }),
 
   [key(INVITATION)]: (r, held) =>
-    bodyOf(r).type === KEYHOLDER_INVITE ? seatInvitation(r, held) : officerInvitation(r, held),
+    bodyOf(r).type === KEYHOLDER_INVITE
+      ? seatInvitation(r, held)
+      : bodyOf(r).type === AUTHORITY_INVITE
+        ? authorityInvitation(r, held)
+        : officerInvitation(r, held),
 
   [key(INVITATION_ANSWER)]: (r, held) => {
     const accepted = bodyOf(r).accepted === true;
     return shaped(
       r,
-      accepted ? ['authority', 'accepted', 'user'] : ['authority', 'accepted'],
+      accepted && bodyOf(r).user !== undefined
+        ? ['authority', 'accepted', 'user']
+        : ['authority', 'accepted'],
       () => {
         const b = bodyOf(r);
         return all(
           () => ok(text(b.authority) && typeof b.accepted === 'boolean', 'its fields are named'),
-          () => ok(!accepted || text(b.user), 'an acceptance names its user'),
+          () =>
+            ok(
+              !accepted || text(b.user) || b.user === undefined,
+              'an acceptance names its user, if any',
+            ),
           () => ok(r.refs.length === 1, 'it names what it answers alone'),
           () =>
             named(r, 'answers', held, (inv) =>
@@ -804,6 +851,11 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
                     'it is written by the holder of the invitation key',
                   ),
                 () => ok(r.entity === `${inv.entity}/answer`, 'its entity'),
+                () =>
+                  ok(
+                    !accepted || (bodyOf(inv).type === AUTHORITY_INVITE) === (b.user === undefined),
+                    'an officer acceptance names its user, an authority acceptance none',
+                  ),
                 () => ok(r.stamp >= inv.stamp, 'it answers a version made before it'),
                 () =>
                   ok(
@@ -812,6 +864,7 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
                   ),
                 () =>
                   !accepted ||
+                  b.user === undefined ||
                   held.records().some((u) => u.concept === key(USER) && bodyOf(u).id === b.user)
                     ? 'valid'
                     : { pending: `user ${String(b.user)} is not held yet` },

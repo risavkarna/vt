@@ -21,13 +21,13 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 15 | 12 | 0 | 3 | 36 |
+| 1 network and officers | 51 | 18 | 15 | 0 | 3 | 33 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 46 | 46 | 0 | 0 | 2 |
 | 4 keys | 11 | 7 | 3 | 0 | 4 | 4 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 80 | 68 | 0 | 12 | 52 |
+| All | 132 | 83 | 71 | 0 | 12 | 49 |
 
 ## Verbs
 
@@ -43,11 +43,11 @@ moves a row updates it too.
 | officer | `task-sign` | Sign or reject a signature task: the ballot's (`--election --ballot`) or any kind by `--task <key>` | 1 network and officers | built |
 | officer | `tasks` | List every approval waiting on the officer: signature tasks (registrations included) with their `--task` key, and with `--authority` the device-change requests | 1 network and officers | built |
 | officer | `invite-officer` | Invite an officer (share written to a 0600 `--share-file`) | 1 network and officers | bisimilar |
-| officer | `invite-authority` | Invite another authority (share written to a 0600 `--share-file`) | 1 network and officers | todo |
+| officer | `invite-authority` | Invite another authority (share written to a 0600 `--share-file`) | 1 network and officers | bisimilar |
 | officer | `accept-invite` | Accept or `--decline` an officer or authority invitation from a share file | 1 network and officers | bisimilar |
 | officer | `invites` | List the live officer invitations and the authority invitations | 1 network and officers | bisimilar |
-| officer | `resend-invite` | Resend a live officer invitation | 1 network and officers | todo |
-| officer | `cancel-invite` | Withdraw a live officer invitation | 1 network and officers | todo |
+| officer | `resend-invite` | Resend a live officer invitation | 1 network and officers | bisimilar |
+| officer | `cancel-invite` | Withdraw a live officer invitation | 1 network and officers | bisimilar |
 | officer | `admin` | Read the administration: officers, thresholds, pending change, accepted invitees | 1 network and officers | bisimilar |
 | officer | `propose-admin` | Propose an administration change (add, edit or remove an officer, or thresholds) | 1 network and officers | bisimilar |
 | officer | `cancel-admin-change` | Cancel the pending administration change | 1 network and officers | bisimilar |
