@@ -35,6 +35,7 @@ import { openSqliteStorage, type SqliteStorage } from '../boxes/sqlite';
 import { dialRelay } from '../relay/client';
 import { readRelayEnv, relayMultiaddr } from '../relay/wire';
 import { Recents } from '../governance/recents';
+import { Owners } from '../owners';
 import { Vault } from '../vault';
 import {
   DRAFTS_FILE,
@@ -257,7 +258,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     get recentNetworks() {
       return recents.list();
     },
-    owners: [],
+    owners: new Owners(peerDir),
     replicate: () => replicator.push(),
     // The reply is written before the daemon goes.
     stop: (reason) => void setTimeout(() => void stop(reason), 50),

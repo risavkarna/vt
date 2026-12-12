@@ -165,9 +165,8 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
     throw networkVerbError(REASON.test(joined.reason) ? `join-${joined.reason}` : 'join-failed');
   peer.recents.opened(code.networkHash);
   // Upstream's owner set gains the node this device joined through: two keyholders admitted by the
-  // same officer's peer read the same owner set.
-  for (const party of peer.cadre.parties())
-    if (!peer.owners.includes(party)) peer.owners.push(party);
+  // same officer's peer read the same owner set (the release script's readbacks).
+  for (const party of peer.cadre.parties()) peer.owners.add(party, null);
   return answer(joined.outcome, joined.admittedVia, ['admitting', 'syncing', 'verifying', 'done']);
 }
 

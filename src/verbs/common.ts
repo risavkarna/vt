@@ -31,6 +31,7 @@ import { TASK_VERBS } from './tasks';
 import { INTAKE_CEREMONY_VERBS } from './intake-ceremony';
 import { VOTER_CEREMONY_VERBS } from './voter-ceremony';
 import { VOTER_CONTINUITY_VERBS } from './voter-continuity';
+import { VOTER_ELIGIBILITY_VERBS } from './voter-eligibility';
 import { BRIDGE_SYNC_VERBS } from './bridge-sync';
 import { REGISTRANT_VERBS } from './registrants';
 import { STATS_VERBS } from './stats';
@@ -38,6 +39,9 @@ import { REASSOCIATION_VERBS } from './reassociations';
 import { INVITE_VERBS } from './invite';
 import { AUTHORITY_CONFIG_VERBS } from './authority-config';
 import { USER_KEY_VERBS } from './user-keys';
+import { FOUNDING_BUNDLE_VERBS } from './founding-bundle';
+import { SYNC_VERBS } from './sync-status';
+import { CAPABILITY_VERBS, OWNER_VERBS } from './owners';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
 
@@ -66,7 +70,7 @@ function readback(peer: Peer, args: Answer): Answer {
     nonCircuitAddrs: at.directAddrs,
     controlConnections: at.connections,
     // Owner trust is `ok` while every owner key is one this peer pinned; with none, trivially.
-    ownerSetTag: authority(info.role) ? ownerSetTag(peer.owners) : null,
+    ownerSetTag: authority(info.role) ? ownerSetTag(peer.owners.keys()) : null,
     ownerTrust: authority(info.role) ? 'ok' : null,
     recentCount: peer.recentNetworks.length,
     recent0: peer.recentNetworks[0]?.slice(0, 8) ?? null,
@@ -95,6 +99,10 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...INVITE_VERBS,
     ...AUTHORITY_CONFIG_VERBS,
     ...USER_KEY_VERBS,
+    ...FOUNDING_BUNDLE_VERBS,
+    ...SYNC_VERBS,
+    ...OWNER_VERBS,
+    ...CAPABILITY_VERBS,
     ...ELECTION_VERBS,
     ...REGISTRATION_POLICY_VERBS,
     ...INTAKE_VERBS,
@@ -116,6 +124,7 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...COMMON,
     ...KEYHOLDER_JOIN_VERBS,
     ...KEYHOLDER_SEAT_VERBS,
+    ...CAPABILITY_VERBS,
     ...DKG_VERBS,
     ...RELEASE_VERBS,
   },
@@ -125,5 +134,6 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...VOTER_READ_VERBS,
     ...VOTER_CEREMONY_VERBS,
     ...VOTER_CONTINUITY_VERBS,
+    ...VOTER_ELIGIBILITY_VERBS,
   },
 };

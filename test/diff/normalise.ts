@@ -62,6 +62,8 @@ const PRIVATE_FILES = new Set([
   'fingerprintFile',
   'shareFile',
   'outFile',
+  'keyFile',
+  'bundleFile',
 ]);
 const EMPTY_OWNER_SET = 'e3b0c442:0';
 const TIMES = new Set([
@@ -135,7 +137,12 @@ const INSTANTS = new Set([
   'receivedAt',
   'submittedAt',
   'decidedAt',
+  'timestamp',
 ]);
+
+/** Where a user's key sorts when both sides name them: signing, then other, then recovery. */
+const keyRank = (row: Record<string, unknown>): number =>
+  row.signing === true ? 0 : row.recovery === true ? 2 : 1;
 
 export function normaliseValue(
   v: unknown,
@@ -160,6 +167,12 @@ export function normaliseValue(
         .map((row) => (row.presence === 'this-phone' ? { ...row, peer8: '<self>' } : row))
         .map((row) => normaliseValue(row, ids, built))
         .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+    // A user's keys: upstream reads them in public-key order, which neither side chooses. They
+    // are named in an order both sides share instead: the signing key, other keys, then recovery.
+    else if (k === 'keys' && isRows(x) && x.every((row) => 'key8' in row))
+      out[k] = [...x]
+        .sort((a, b) => keyRank(a) - keyRank(b))
+        .map((row) => normaliseValue(row, ids, built));
     else if (INVITATIONS.has(k) && isRows(x))
       out[k] = x
         .map((row) => ({ ...row, ...('slot' in row ? { slot: '<slot>' } : {}) }))
