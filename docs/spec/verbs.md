@@ -21,13 +21,13 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 36 | 33 | 0 | 3 | 15 |
+| 1 network and officers | 51 | 47 | 44 | 0 | 3 | 4 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 46 | 46 | 0 | 0 | 2 |
 | 4 keys | 11 | 8 | 4 | 0 | 4 | 3 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 101 | 89 | 0 | 12 | 31 |
+| All | 132 | 113 | 101 | 0 | 12 | 19 |
 
 ## Verbs
 
