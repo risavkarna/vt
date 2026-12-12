@@ -23,6 +23,7 @@ import { describe, expect, test } from 'vitest';
 import { ROLES } from '../src/ctl/protocol';
 import { REGISTRIES } from '../src/verbs/common';
 import { builtVerbs, lawIds, notYet, statedTally, tallyOf, verbRows } from './support/catalogue';
+import { sayWhySkipped, testRecorded } from './support/recording';
 import type { Transcript } from './diff/read-verbs.test';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -110,7 +111,8 @@ describe('ratchet: verbs', () => {
       expect(Object.keys(REGISTRIES[role]).sort()).toEqual(builtVerbs(role, rows));
   });
 
-  test('a bisimilar verb has an answer in the recorded upstream transcript', () => {
+  sayWhySkipped('"a bisimilar verb has an answer in the recorded upstream transcript"');
+  testRecorded('a bisimilar verb has an answer in the recorded upstream transcript', () => {
     const t = JSON.parse(
       readFileSync(join(HERE, 'upstream', 'read-verbs.json'), 'utf8'),
     ) as Transcript;
