@@ -22,12 +22,12 @@ moves a row updates it too.
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 network and officers | 51 | 49 | 46 | 0 | 3 | 2 |
-| 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
+| 2 elections | 12 | 12 | 7 | 0 | 5 | 0 |
 | 3 registration | 48 | 48 | 48 | 0 | 0 | 0 |
 | 4 keys | 11 | 11 | 7 | 0 | 4 | 0 |
 | 5 vote | 4 | 3 | 3 | 0 | 0 | 1 |
-| 6 results | 6 | 2 | 2 | 0 | 0 | 4 |
-| All | 132 | 124 | 112 | 0 | 12 | 8 |
+| 6 results | 6 | 6 | 6 | 0 | 0 | 0 |
+| All | 132 | 129 | 117 | 0 | 12 | 3 |
 
 ## Verbs
 
@@ -80,7 +80,7 @@ moves a row updates it too.
 | officer | `set-attestation-policy` | Set whether attestation is required | 3 registration | bisimilar |
 | officer | `remove-attestation-policy` | Revert to the default attestation requirement | 3 registration | bisimilar |
 | officer | `certifications` | Every authority's certification of an election, certified or waiting for co-signers | 6 results | bisimilar |
-| officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | todo |
+| officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | bisimilar |
 | officer | `registrants` | List the registrant roster | 3 registration | bisimilar |
 | officer | `registrant` | Read one registrant and its lifecycle actions (sealed tiers to a 0600 `--out-file`) | 3 registration | bisimilar |
 | officer | `access-history` | Read a registrant's access history | 1 network and officers | bisimilar |
@@ -123,9 +123,9 @@ moves a row updates it too.
 | officer | `refuse` | Refuse a registration (negative control) | 3 registration | bisimilar |
 | officer | `peer-sync` | Sync peer registrations | 3 registration | bisimilar |
 | officer | `release-window` | Open the release window | 6 results | bisimilar |
-| officer | `tally` | Tally the votes | 6 results | todo |
-| officer | `publish` | Publish the tally | 6 results | todo |
-| officer | `results` | Read the election results | 6 results | todo |
+| officer | `tally` | Tally the votes | 6 results | bisimilar |
+| officer | `publish` | Publish the tally | 6 results | bisimilar |
+| officer | `results` | Read the election results | 6 results | bisimilar |
 | officer | `dashboard-code` | Mint a dashboard pairing code | 1 network and officers | bisimilar |
 | officer | `capability` | Read the shared voter-invite capability | 1 network and officers | bisimilar |
 | officer | `owner-setup` | Set up the network owner | 1 network and officers | bisimilar |
@@ -139,7 +139,7 @@ moves a row updates it too.
 | keyholder | `release` | Release the key share | 4 keys | bisimilar |
 | keyholder | `decline` | Decline the seat invitation from its share file | 4 keys | built |
 | keyholder | `dkg-status` | Read the DKG phase, this seat's state and overdue keyholders | 4 keys | bisimilar |
-| keyholder | `results` | Read results for peer agreement | 6 results | todo |
+| keyholder | `results` | Read results for peer agreement | 6 results | bisimilar |
 | keyholder | `capability` | Read the shared voter-invite capability | 4 keys | bisimilar |
 | keyholder | `readback` | Read peer readiness and memory use | 4 keys | bisimilar |
 | keyholder | `stop` | Stop this peer daemon | 4 keys | bisimilar |

@@ -25,6 +25,7 @@ import { KEYHOLDER_VERBS } from './keyholders';
 import { DKG_VERBS } from './dkg';
 import { RELEASE_VERBS } from './release';
 import { RELEASE_WINDOW_VERBS } from './release-window';
+import { KEYHOLDER_RESULTS_VERBS, OFFICER_RESULTS_VERBS } from './results';
 import { KEYHOLDER_SEAT_VERBS } from './keyholder-seat';
 import { NETWORK_REVISION_VERBS } from './network-revision';
 import { REVISION_VERBS } from './revisions';
@@ -102,6 +103,7 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...ADMIN_CHANGE_VERBS,
     ...INVITE_VERBS,
     ...RELEASE_WINDOW_VERBS,
+    ...OFFICER_RESULTS_VERBS,
     ...AUTHORITY_CONFIG_VERBS,
     ...USER_KEY_VERBS,
     ...FOUNDING_BUNDLE_VERBS,
@@ -134,6 +136,7 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...CAPABILITY_VERBS,
     ...DKG_VERBS,
     ...RELEASE_VERBS,
+    ...KEYHOLDER_RESULTS_VERBS,
   },
   voter: {
     ...COMMON,
