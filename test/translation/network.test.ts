@@ -10,6 +10,8 @@ import {
   commutes,
   forAll,
   gen,
+  injectiveLaw,
+  lensLaws,
   roundTrips,
   translate,
   translateLog,
@@ -201,6 +203,12 @@ describe('T on the network family (plan 1.4)', () => {
       seed: 10,
       runs: RUNS,
     });
+  });
+
+  it('L2: T is a well-behaved lens on whole logs (GetPut and PutGet), and keeps rows apart', () => {
+    const logs = (r: () => number) => upstreamLog(states(r));
+    lensLaws(NETWORK_T, logs, { seed: 11, runs: RUNS });
+    injectiveLaw(NETWORK_T, logs, { seed: 12, runs: RUNS });
   });
 
   it('G1: every relation lands on the translated record it named', () => {
