@@ -56,6 +56,8 @@ import {
   NO_KEY,
   NO_SLOT,
   SLOT,
+  BROWSER,
+  NO_BROWSER,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
@@ -198,6 +200,7 @@ class Made {
   private made = 0;
   private readonly slots = new Map<Label, string>();
   private readonly addedKeys = new Map<Label, string>();
+  private readonly browsers = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
     mkdirSync(join(scratch, 'secrets'), { recursive: true, mode: 0o700 });
@@ -268,22 +271,24 @@ class Made {
                                     ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
                                     : f === ADDED_KEY
                                       ? (this.addedKeys.get(label) ?? NO_KEY)
-                                      : f === SLOT
-                                        ? (this.slots.get(label) ?? NO_SLOT)
-                                        : f === NEW_SHARE
-                                          ? this.newShare(label)
-                                          : f === SHARE
-                                            ? ([...(this.shares.get(label) ?? [])]
-                                                .reverse()
-                                                .find((p) => existsSync(p)) ??
-                                              join(this.scratch, 'secrets', 'none.share'))
-                                            : f.startsWith(SECRET_PREFIX)
-                                              ? this.secret(f.slice(SECRET_PREFIX.length))
-                                              : f.startsWith(PRIVATE_FILE_PREFIX)
-                                                ? this.privateFile(
-                                                    f.slice(PRIVATE_FILE_PREFIX.length),
-                                                  )
-                                                : f,
+                                      : f === BROWSER
+                                        ? (this.browsers.get(label) ?? NO_BROWSER)
+                                        : f === SLOT
+                                          ? (this.slots.get(label) ?? NO_SLOT)
+                                          : f === NEW_SHARE
+                                            ? this.newShare(label)
+                                            : f === SHARE
+                                              ? ([...(this.shares.get(label) ?? [])]
+                                                  .reverse()
+                                                  .find((p) => existsSync(p)) ??
+                                                join(this.scratch, 'secrets', 'none.share'))
+                                              : f.startsWith(SECRET_PREFIX)
+                                                ? this.secret(f.slice(SECRET_PREFIX.length))
+                                                : f.startsWith(PRIVATE_FILE_PREFIX)
+                                                  ? this.privateFile(
+                                                      f.slice(PRIVATE_FILE_PREFIX.length),
+                                                    )
+                                                  : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -302,6 +307,7 @@ class Made {
       requestId?: unknown;
       officer?: unknown;
       added?: unknown;
+      browsers?: unknown;
     };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
@@ -331,6 +337,9 @@ class Made {
       this.requests.set(step.label, first.requestId);
     const firstOf = (list: unknown, key: string): unknown =>
       Array.isArray(list) ? (list[0] as Record<string, unknown> | undefined)?.[key] : undefined;
+    const browser = firstOf(answer.browsers, 'nonce');
+    if (step.verb === 'paired-browsers' && typeof browser === 'string')
+      this.browsers.set(step.label, browser);
     const registrant = firstOf(answer.rows, 'registrantId');
     if (step.verb === 'registrants' && typeof registrant === 'string')
       this.registrants.set(step.label, registrant);

@@ -21,13 +21,13 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 46 | 43 | 0 | 3 | 5 |
+| 1 network and officers | 51 | 49 | 46 | 0 | 3 | 2 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 48 | 48 | 0 | 0 | 0 |
 | 4 keys | 11 | 10 | 6 | 0 | 4 | 1 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 116 | 104 | 0 | 12 | 16 |
+| All | 132 | 119 | 107 | 0 | 12 | 13 |
 
 ## Verbs
 
@@ -102,8 +102,8 @@ moves a row updates it too.
 | officer | `export-founding-bundle` | Export the founding bundle and its fingerprint to 0600 `--bundle-file` / `--fingerprint-file` | 1 network and officers | bisimilar |
 | officer | `inspect-founding-bundle` | Inspect a founding bundle file | 1 network and officers | bisimilar |
 | officer | `import-founding-bundle` | Import a founding bundle confirmed by a 0600 `--fingerprint-file` | 1 network and officers | bisimilar |
-| officer | `paired-browsers` | List the dashboard browsers this peer paired | 1 network and officers | todo |
-| officer | `revoke-browser` | Revoke a paired browser | 1 network and officers | todo |
+| officer | `paired-browsers` | List the dashboard browsers this peer paired | 1 network and officers | bisimilar |
+| officer | `revoke-browser` | Revoke a paired browser | 1 network and officers | bisimilar |
 | officer | `network-stats` | Read the network statistics | 1 network and officers | bisimilar |
 | officer | `transparency-stats` | Read the registration transparency counts | 1 network and officers | bisimilar |
 | officer | `owners` | List the cadre owner keys | 1 network and officers | bisimilar |
@@ -126,7 +126,7 @@ moves a row updates it too.
 | officer | `tally` | Tally the votes | 6 results | todo |
 | officer | `publish` | Publish the tally | 6 results | todo |
 | officer | `results` | Read the election results | 6 results | todo |
-| officer | `dashboard-code` | Mint a dashboard pairing code | 1 network and officers | todo |
+| officer | `dashboard-code` | Mint a dashboard pairing code | 1 network and officers | bisimilar |
 | officer | `capability` | Read the shared voter-invite capability | 1 network and officers | bisimilar |
 | officer | `owner-setup` | Set up the network owner | 1 network and officers | bisimilar |
 | officer | `authority-id` | Read the authority id | 1 network and officers | bisimilar |

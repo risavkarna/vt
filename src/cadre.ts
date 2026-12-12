@@ -168,8 +168,12 @@ export class Cadre {
     }
   }
 
-  /** A new voter pass for a network, held by this peer. */
-  mint(networkHash: string): {
+  /** A new pass for a network, held by this peer: a voter's by default, or one of `uses` uses. */
+  mint(
+    networkHash: string,
+    uses: number = VOTER_INVITE_USES,
+    lifetimeMs: number = VOTER_INVITE_LIFETIME_MS,
+  ): {
     readonly key: string;
     readonly secret: string;
     readonly expiresAt: number;
@@ -180,8 +184,8 @@ export class Cadre {
     const pass: Pass = {
       networkHash,
       key: passKey,
-      expiresAt: this.now() + VOTER_INVITE_LIFETIME_MS,
-      uses: VOTER_INVITE_USES,
+      expiresAt: this.now() + lifetimeMs,
+      uses,
     };
     this.write(join(this.dir, 'invites', `${passKey}.json`), pass);
     const out = {
