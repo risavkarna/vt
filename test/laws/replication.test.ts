@@ -66,9 +66,30 @@ const sharedIds = async (d: Daemon): Promise<string[]> =>
     .map((r) => r.id)
     .sort();
 
-/** Waits until the in-flight forwards settle: every replicator push runs in order. */
+/** How many shared records each peer holds, in the order given. */
+const counts = async (ds: readonly Daemon[]): Promise<number[]> =>
+  Promise.all(ds.map(async (d) => (await sharedIds(d)).length));
+
+/** Rounds after which replication that has not settled is a failure of its own. */
+const MAX_ROUNDS = 50;
+
+/**
+ * Waits until the in-flight forwards settle: every replicator push runs in order, round after
+ * round, until a round adds no shared record to any peer. A fixed number of rounds passed alone
+ * and failed under the pre-push hook's load (2026-12-12), with a peer three records short; the
+ * law is unchanged, and only how long the test waits for it is.
+ */
 const settled = async (...ds: Daemon[]): Promise<void> => {
-  for (let i = 0; i < 3; i++) for (const d of ds) await d.peer.replicate?.();
+  let before = await counts(ds);
+  for (let round = 1; round <= MAX_ROUNDS; round++) {
+    for (const d of ds) await d.peer.replicate?.();
+    const after = await counts(ds);
+    if (after.every((n, i) => n === before[i])) return;
+    before = after;
+  }
+  throw new Error(
+    `replication still adding records after ${MAX_ROUNDS} rounds: ${before.join(', ')} shared records`,
+  );
 };
 
 keeps(
