@@ -1402,6 +1402,11 @@ const POOLED: Step[] = (() => {
     o('publish', ...n, ...e, ...t),
     ...voters.map((v) => call(v, 'results', ...n, ...e, '--require-published', 'true')),
     o('results', ...n, ...e, '--require-published', 'true'),
+    // Certification opens five minutes after voting closes (upstream's timeline): the counted tally.
+    o('certifications', ...n, ...e),
+    { kind: 'pause', label: 'officer', ms: 670_000, since: 4 },
+    o('certify-election', ...n, ...e, '--outcome', 'positive', '--statement', 'counted', ...t),
+    o('certifications', ...n, ...e),
   ];
 })();
 

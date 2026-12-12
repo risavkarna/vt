@@ -135,10 +135,10 @@ describe('differential: vt answers the read verbs as upstream vt does', () => {
   }
 
   for (const [name, script] of Object.entries(FIXED)) {
-    // The release script waits about 4.5 minutes for its election's release window, on either side.
+    // The release and pooled scripts wait on their elections' clocks (up to 11 minutes) on each side.
     test(
       `script ${name}`,
-      { timeout: LIVE || name === 'release' || name === 'pooled' ? 1_200_000 : 120_000 },
+      { timeout: LIVE ? 2_400_000 : name === 'release' || name === 'pooled' ? 1_200_000 : 120_000 },
       async () => {
         await check(
           name,
