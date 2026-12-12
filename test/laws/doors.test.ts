@@ -23,6 +23,7 @@ import { userIdOf } from '../../src/governance/found';
 import { startRelay } from '../../src/relay/server';
 import { builtVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
+import { routeBridgeHere } from '../diff/bridge';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
 import { isCeremonyRequest } from '../../src/election/ceremony';
 import { isReassociation } from '../../src/election/reassociation';
@@ -87,8 +88,11 @@ let relaysFile = '';
 const daemons = new Map<Twin, Map<Role, Daemon>>(TWINS.map((t) => [t, new Map()]));
 let closeRelay: () => void = () => {};
 let generation = 0;
+let unrouteBridge: () => void = () => {};
 
 beforeAll(async () => {
+  // The daemons run here, so this process's calls to a script's bridge go to the fake bridges.
+  unrouteBridge = await routeBridgeHere();
   scratch = mkdtempSync(join(tmpdir(), 'vt-doors-'));
   const { address, stop } = await startRelay('doorsrelay0000000000', 0);
   closeRelay = () => void stop();
@@ -145,6 +149,7 @@ async function rebootAll(acceptTokenAttestations = false): Promise<void> {
 afterAll(async () => {
   for (const twin of daemons.values()) for (const d of twin.values()) await d.stop('test');
   closeRelay();
+  unrouteBridge();
   rmSync(scratch, { recursive: true, force: true });
 });
 

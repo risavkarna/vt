@@ -41,3 +41,22 @@ export function serveBridge(): Promise<string> {
   });
   return started;
 }
+
+/**
+ * Sends this process's own calls to an `.example` host to the fake bridges, as the shim does in a
+ * daemon process: for a test whose daemons run in process. Returns the undo.
+ */
+export async function routeBridgeHere(): Promise<() => void> {
+  const target = await serveBridge();
+  const real = globalThis.fetch;
+  globalThis.fetch = (input, init) => {
+    const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const url = new URL(href);
+    return url.hostname.endsWith('.example')
+      ? real(`${target}${url.pathname}${url.search}`, init)
+      : real(input, init);
+  };
+  return () => {
+    globalThis.fetch = real;
+  };
+}

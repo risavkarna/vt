@@ -23,11 +23,11 @@ moves a row updates it too.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 network and officers | 51 | 18 | 15 | 0 | 3 | 33 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
-| 3 registration | 48 | 46 | 46 | 0 | 0 | 2 |
+| 3 registration | 48 | 47 | 47 | 0 | 0 | 1 |
 | 4 keys | 11 | 7 | 3 | 0 | 4 | 4 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 83 | 71 | 0 | 12 | 49 |
+| All | 132 | 84 | 72 | 0 | 12 | 48 |
 
 ## Verbs
 
