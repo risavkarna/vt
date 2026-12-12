@@ -177,9 +177,6 @@ async function createElection(peer: Peer, args: Answer): Promise<Answer> {
     const signer = new Signer(me, 'person', secret);
     const proposal = proposeElection(me, authorityRecord.id, body, now);
     const unsigned: Rec[] = [proposal, ...defaultQuestions(me, proposal, now)];
-    // The batch's signature is a second prompt after the preflight's: upstream's token signer
-    // unseals the key again to sign, so `create-election` counts two prompts and one signature.
-    peer.authPrompts++;
     const signed = unsigned.map((r) => signer.sign(r));
     // Upstream's vault opens the key once for the preflight and once for the batched signature.
     peer.authPrompts++;

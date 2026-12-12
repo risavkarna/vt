@@ -359,20 +359,20 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                                   ? newShare(twin)
                                   : f === SHARE
                                     ? lastShare(twin)
-                                : f.startsWith(SECRET_PREFIX)
-                                  ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                                  : f.startsWith(SHARE_PREFIX)
-                                    ? join(
-                                        dirOf('officer', twin),
-                                        'secrets',
-                                        `${f.slice(SHARE_PREFIX.length)}.share`,
-                                      )
-                                    : f.startsWith(PRIVATE_FILE_PREFIX)
-                                      ? writePrivateFile(
-                                          secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
-                                          f.slice(PRIVATE_FILE_PREFIX.length),
-                                        )
-                                      : f,
+                                    : f.startsWith(SECRET_PREFIX)
+                                      ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                                      : f.startsWith(SHARE_PREFIX)
+                                        ? join(
+                                            dirOf('officer', twin),
+                                            'secrets',
+                                            `${f.slice(SHARE_PREFIX.length)}.share`,
+                                          )
+                                        : f.startsWith(PRIVATE_FILE_PREFIX)
+                                          ? writePrivateFile(
+                                              secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
+                                              f.slice(PRIVATE_FILE_PREFIX.length),
+                                            )
+                                          : f,
     ),
   ];
 };

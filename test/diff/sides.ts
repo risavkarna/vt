@@ -251,13 +251,15 @@ class Made {
                                   : f === NEW_SHARE
                                     ? this.newShare(label)
                                     : f === SHARE
-                                      ? ([...(this.shares.get(label) ?? [])].reverse().find((p) => existsSync(p)) ??
+                                      ? ([...(this.shares.get(label) ?? [])]
+                                          .reverse()
+                                          .find((p) => existsSync(p)) ??
                                         join(this.scratch, 'secrets', 'none.share'))
-                                  : f.startsWith(SECRET_PREFIX)
-                                    ? this.secret(f.slice(SECRET_PREFIX.length))
-                                    : f.startsWith(PRIVATE_FILE_PREFIX)
-                                      ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
-                                      : f,
+                                      : f.startsWith(SECRET_PREFIX)
+                                        ? this.secret(f.slice(SECRET_PREFIX.length))
+                                        : f.startsWith(PRIVATE_FILE_PREFIX)
+                                          ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
+                                          : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {

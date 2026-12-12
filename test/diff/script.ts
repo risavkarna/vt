@@ -318,12 +318,6 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET],
     ['--network', 'abc'],
   ],
-  tasks: [
-    ['--network', NET],
-    ['--network', NET, '--authority', AUTHORITY],
-    ['--network', NET, '--authority', NO_ME8],
-    ['--network', NET, '--authority', 'x'],
-  ],
   'registration-policy': [
     [...IN_ELECTION],
     [...IN_ELECTION, '--json'],
@@ -503,6 +497,9 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET],
     ['--network', NET, '--json'],
     ['--network', NET, '--x', '1'],
+    ['--network', NET, '--authority', AUTHORITY],
+    ['--network', NET, '--authority', NO_ME8],
+    ['--network', NET, '--authority', 'x'],
   ],
   certifications: [
     ['--network', NET, '--election', ELECTION],
