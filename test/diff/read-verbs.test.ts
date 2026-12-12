@@ -29,6 +29,12 @@ import { cosys, readTranscript, runScript, upstream, type Raw } from './sides';
 export const SEEDS = [0, 1, 2, 3, 4, 5, 6, 7];
 const LIVE = process.env.VT_DIFF_LIVE === '1';
 const RECORD = process.env.VT_DIFF_RECORD === '1';
+/**
+ * With `VT_DIFF_CHANGED=1`, a live run asks upstream only for the scripts whose steps differ from
+ * the recording, and keeps the recorded answers of the rest. Record in full after a change to the
+ * normaliser or to upstream, since kept answers are not normalised again.
+ */
+const CHANGED_ONLY = process.env.VT_DIFF_CHANGED === '1';
 const PATH = fileURLToPath(new URL('../upstream/read-verbs.json', import.meta.url));
 
 export interface Transcript {
@@ -100,7 +106,10 @@ async function check(
     const root = process.env.VT_UPSTREAM;
     if (!root)
       throw new Error('VT_DIFF_LIVE needs VT_UPSTREAM, the path to a built upstream clone');
-    want = normaliseAll(await runScript(upstream(root), script, party));
+    want =
+      CHANGED_ONLY && run !== undefined && jsonEquals(run.script, script)
+        ? run.outcomes
+        : normaliseAll(await runScript(upstream(root), script, party));
     keep(want);
   } else {
     if (!run)

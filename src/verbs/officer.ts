@@ -24,6 +24,7 @@ import {
   AUTHORITY,
   COSIGN,
   ELECTION_PROPOSAL,
+  INVITATION,
   NETWORK,
   OFFICER,
   SIGNING_SESSION,
@@ -42,6 +43,7 @@ import {
   type RosterEntry,
 } from '../governance/admin';
 import { found as founding, userIdOf } from '../governance/found';
+import { inviteeOf } from '../governance/invite';
 import { Directory, Signer } from '../signing';
 import { canonicalOf, h16 } from '../translation/network';
 import { validate } from '../validation';
@@ -110,6 +112,9 @@ export function directoryOf(log: PenLog, officer?: { id: string; key: string }):
   if (officer) add(officer.id, officer.key);
   for (const r of log.records())
     if (r.concept === key(USER_KEY)) add(String(bodyOf(r).user), String(bodyOf(r).key));
+    // An invitation's one-time key signs its answer.
+    else if (r.concept === key(INVITATION))
+      add(inviteeOf(String(bodyOf(r).inviteKey)), String(bodyOf(r).inviteKey));
   return dir;
 }
 
@@ -285,7 +290,8 @@ export async function openNetwork(peer: Peer, hash: unknown): Promise<OpenNetwor
 async function network(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   const { log, net, hash } = await openOfficerNetwork(peer, args);
-  const view = networkView.of(log.records());
+  // This officer's own proposals are private drafts until applied (deviation X9).
+  const view = networkView.of([...log.records(), ...(await peer.drafts.log())]);
   if (!view) throw verbRefusal('network-not-open');
   const n = bodyOf(net);
   const authority = log.records().find((r) => r.concept === key(AUTHORITY));

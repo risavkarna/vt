@@ -67,6 +67,8 @@ export const FLAGS: readonly (readonly string[])[] = [
 export const TOKEN = '$token';
 /** A flag value each side makes: the hash of the network the peer founded last. */
 export const NET = '$net';
+/** The network the officer founded, named by a peer that has not founded one (a joining keyholder). */
+export const OFFICER_NET = '$net@officer';
 /** A flag value each side makes: the id of the election the peer created last. */
 export const ELECTION = '$election';
 /** A flag value each side makes: the id of the ballot the peer submitted last. */
@@ -76,6 +78,10 @@ export const NO_BALLOT = 'ballot-0';
 /** A flag value each side makes: a 0600 revision file for `revise-election` (`REVISION_FILE`). */
 export const REVISION = '$revision-file';
 /** What the revision file holds: two fields laid over the current revision. */
+/** A flag value each side makes: a 0600 file of one relay address (`RELAYS_FILE`). */
+export const RELAYS = '$relays-file';
+export const RELAYS_FILE =
+  '/dns4/relay.example/tcp/4001/p2p/12D3KooWDpJ7As7BWAwRMfu1VU2WCqNjvq387JEYKDBj4kx6nXTN\n';
 export const REVISION_FILE = `${JSON.stringify({ tags: ['revised'], instructions: '# revised' })}\n`;
 /** The election id a call names before its peer has created one. */
 export const NO_ELECTION = 'election-0';
@@ -101,6 +107,9 @@ export const NONCE = '$nonce';
 export const REASSOCIATION = '$reassociation';
 export const NO_REASSOCIATION = '00000000-0000-4000-8000-0000000000ra';
 export const NO_NONCE = 'no-such-nonce';
+/** A flag value naming a seat share the officer's `invite-keyholder` wrote in its peer's `secrets/`. */
+export const SHARE_PREFIX = '$share/';
+export const share = (name: string): string => `${SHARE_PREFIX}${name}`;
 export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
 /**
  * A flag value each side makes: the path of a 0600 file in that side's `secrets` directory, written
@@ -360,6 +369,28 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     [...AT_AUTHORITY, '--token-file', TOKEN],
     ['--network', NET, '--token-file', TOKEN],
     [...AT_AUTHORITY],
+  ],
+  'propose-network-revision': [
+    ['--network', NET, '--name', 'Hill Town'],
+    ['--network', NET, '--relays-file', RELAYS, '--tsa-count', '0'],
+    ['--network', NET, '--election-type', 'a', '--image-url', 'https://example.org/a.png'],
+    ['--network', NET],
+    ['--network', NET, '--name', '<x>'],
+    ['--network', NET, '--election-type', 'x'],
+    ['--network', NET, '--tsa', 'not a url'],
+    ['--network', NET, '--relays-file', 'rel/relays'],
+  ],
+  'cancel-network-revision': [
+    ['--network', NET],
+    ['--network', 'bad'],
+  ],
+  'resend-network-revision': [
+    ['--network', NET],
+    ['--network', 'bad'],
+  ],
+  'apply-network-revision': [
+    ['--network', NET, '--token-file', TOKEN],
+    ['--network', NET],
   ],
   'revise-user': [
     ['--network', NET, '--name', 'Asha K', '--token-file', TOKEN],
@@ -1281,6 +1312,90 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
   associated: ASSOCIATED,
   reassociated: REASSOCIATED,
   disclosed: DISCLOSED,
+  'authority-join': (() => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const k = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'kh-a',
+      role: 'keyholder',
+      verb,
+      flags,
+    });
+    const code = secret('kh-code');
+    const fp = secret('kh-fp');
+    const join = [
+      '--code-file',
+      code,
+      '--expect-fingerprint-file',
+      fp,
+      '--network-hash',
+      OFFICER_NET,
+    ];
+    return [
+      { kind: 'start', label: 'officer' },
+      o('found', '--name', 'River Town', '--token-file', TOKEN),
+      o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', fp),
+      o('join', ...join, '--expect-name', 'River Town'),
+      o('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      o('join', ...join),
+      o('create-election', '--network', NET, '--token-file', TOKEN),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-b'),
+      { kind: 'start', label: 'kh-a' },
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a')),
+      k('join', ...join),
+      k('join', ...join, '--expect-name', 'River Town', '--code', 'x'),
+      k('join', ...join, '--expect-name', 'River Town', '--x', '1'),
+      k('join', ...join, '--expect-name', 'River Town', '--args-json', '{"timeoutMs":"5"}'),
+      k('join', ...join, '--expect-name', 'Other Town', '--token-file', TOKEN),
+      k('join', ...join, '--expect-name', 'River Town'),
+      k('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      k('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      k('accept', '--network', OFFICER_NET),
+      k('accept', '--network', OFFICER_NET, '--share-file', 'rel/share'),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-none')),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a'), '--share', 'x'),
+      k('decline', '--network', OFFICER_NET, '--share-file', share('seat-kh-b')),
+      k('decline', '--network', OFFICER_NET, '--share-file', share('seat-kh-b')),
+      k(
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share('seat-kh-b'),
+        '--token-file',
+        TOKEN,
+      ),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a')),
+      k(
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share('seat-kh-a'),
+        '--token-file',
+        TOKEN,
+      ),
+      k(
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share('seat-kh-a'),
+        '--token-file',
+        TOKEN,
+      ),
+      k('readback'),
+      o('stop'),
+      k('stop'),
+    ];
+  })(),
 };
 
 /** Flag sets that parse to no verb arguments, so a `stop` with them stops the peer. */
@@ -1381,6 +1496,13 @@ export const FLOW: readonly string[] = [
   'election',
   'invite-keyholder',
   'keyholder-policy',
+  'propose-network-revision',
+  'network',
+  'resend-network-revision',
+  'cancel-network-revision',
+  'propose-network-revision',
+  'apply-network-revision',
+  'network',
   'revise-user',
   'admin',
 ];

@@ -14,7 +14,7 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`), `disclosure-preview` | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter, officer and keyholder `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`), `disclosure-preview` | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
 | X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
@@ -175,3 +175,15 @@ keep are recoverable from the intake secret anyway.
 the listing failed), and a served verb needs a recorded success. Above a `vrg` threshold of 1, U's approval opens a co-signed review; C's single officer
 decides, as everywhere else in track 3 until co-signed sessions reach the intake verbs. The
 access trail is not read yet (`access-history`, track 1).
+**Officer and keyholder `join`** (written 2026-12-11, tracks 1 and 4). U's `authorityJoin` serves
+both roles over the same cadre join as the voter's; C's (`src/verbs/authority-join.ts`) does the
+same over the voter's join above. The code, the expected name, the expected fingerprint and the
+network hash are checked before anything is touched, a token file is required, and a peer that
+founded a network may not join one (U's founder guard, `join-founder-cannot-join`). The keyholder's
+verb checks its arguments first, in U's `parseKeyholderArgs` order and codes.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `steps` | U's join steps, `admitting`, `syncing`, `verifying`, `done` | equal |
+| `isJoinedNetwork`, `selfVouched`, `trustSaved`, `ownerTrust` | the peer holds the network and was admitted by its own pass; C has no owner trust store, so these state what a completed join leaves | equal |
+| `joinMs` | how long the join took | kind only |

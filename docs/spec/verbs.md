@@ -16,7 +16,7 @@ daemon serves it, and the runner compares it from the first build.
 | Role | Verb | Upstream meaning | Track | Status |
 | --- | --- | --- | --- | --- |
 | officer | `found` | Found the network | 1 network and officers | bisimilar |
-| officer | `join` | Join a second officer's network (registered, not used by a one-officer run) | 1 network and officers | todo |
+| officer | `join` | Join a second officer's network (registered, not used by a one-officer run) | 1 network and officers | built |
 | officer | `mint` | Mint a voter join code | 1 network and officers | bisimilar |
 | officer | `create-election` | Create the election | 2 elections | bisimilar |
 | officer | `keyholder-policy` | Set the keyholder policy | 4 keys | bisimilar |
@@ -34,10 +34,10 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `propose-admin` | Propose an administration change (add, edit or remove an officer, or thresholds) | 1 network and officers | bisimilar |
 | officer | `cancel-admin-change` | Cancel the pending administration change | 1 network and officers | bisimilar |
 | officer | `network` | Read the network: name, relay count, policies, proposed revision | 1 network and officers | bisimilar |
-| officer | `propose-network-revision` | Propose a network revision (new relays only from a 0600 `--relays-file`) | 2 elections | todo |
-| officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | todo |
-| officer | `resend-network-revision` | Re-propose the proposed network revision | 2 elections | todo |
-| officer | `apply-network-revision` | Sign and apply the proposed network revision (single approver) | 2 elections | todo |
+| officer | `propose-network-revision` | Propose a network revision (new relays only from a 0600 `--relays-file`) | 2 elections | built |
+| officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | built |
+| officer | `resend-network-revision` | Re-propose the proposed network revision | 2 elections | built |
+| officer | `apply-network-revision` | Sign and apply the proposed network revision (single approver) | 2 elections | built |
 | officer | `authorities` | List pinned authorities and search authorities by name | 1 network and officers | todo |
 | officer | `pin-authority` | Pin an authority | 1 network and officers | todo |
 | officer | `unpin-authority` | Unpin an authority | 1 network and officers | todo |
@@ -115,11 +115,11 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `registrations` | Read the registration queue | 3 registration | bisimilar |
 | officer | `readback` | Read peer readiness and memory use | 1 network and officers | bisimilar |
 | officer | `stop` | Stop this peer daemon | 1 network and officers | bisimilar |
-| keyholder | `join` | Join the officer's network | 4 keys | todo |
-| keyholder | `accept` | Accept the seat invitation | 4 keys | todo |
+| keyholder | `join` | Join the officer's network | 4 keys | built |
+| keyholder | `accept` | Accept the seat invitation | 4 keys | built |
 | keyholder | `dkg` | Drive the distributed key generation | 4 keys | todo |
 | keyholder | `release` | Release the key share | 4 keys | todo |
-| keyholder | `decline` | Decline the seat invitation from its share file | 4 keys | todo |
+| keyholder | `decline` | Decline the seat invitation from its share file | 4 keys | built |
 | keyholder | `dkg-status` | Read the DKG phase, this seat's state and overdue keyholders | 4 keys | todo |
 | keyholder | `results` | Read results for peer agreement | 6 results | todo |
 | keyholder | `capability` | Read the shared voter-invite capability | 4 keys | todo |

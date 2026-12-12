@@ -142,7 +142,9 @@ signature tasks, elections and election.
       drafts on the officer's peer (deviation X9), `revise-election`, `keyholder-policy` and
       `withdraw-ballot`. `task-sign` and `tasks` confirm a ballot through a `ceb` signing
       session. Signing revision drafts and the core's `ELECTION` record come next.)*
-      *(Same day: `revise-user`, a user record that supersedes the officer's own.)*
+      *(Same day: the network revision verbs, proposals as private drafts (X9) and applying as a
+      signed `network` record that supersedes the live one, and `revise-user`, a user record
+      that supersedes the officer's own.)*
 
 ## Track 3: registration (verbs track 3)
 
@@ -257,6 +259,14 @@ signature tasks, elections and election.
       valid for one of upstream's presets (1, 12, 24, 72 or 168 hours). The private half of the seat
       key goes only into the share, a new 0600 file in the peer's `secrets/`. `keyholder-policy`
       counts these seats. Next: the keyholder's answer to the share, through `join` and `accept`.)*
+      *(Same day, second slice: officer and keyholder `join` share one body, upstream's
+      `authorityJoin` (`src/verbs/authority-join.ts`), over the voter's join through the code's
+      members (X8); the keyholder's verb checks its arguments as upstream's `parseKeyholderArgs`
+      does first. A peer that founded a network may not join one (upstream's founder guard).
+      `decline` answers a seat no with the share's one-time key; `accept` writes the keyholder's
+      user and key records, then the answer naming that user, signed with the share's key. The
+      peers do not yet replicate records after the join, so an answer stays on the keyholder's
+      peer until the daemons replicate; DKG waits on that too.)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 

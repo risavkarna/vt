@@ -34,9 +34,11 @@ import {
   NO_NONCE,
   REASSOCIATION,
   NO_REASSOCIATION,
+  SHARE_PREFIX,
   ELECTION,
   ME8,
   NET,
+  OFFICER_NET,
   NO_AUTHORITY,
   NO_BALLOT,
   NO_ELECTION,
@@ -45,6 +47,8 @@ import {
   PEERS,
   REVISION,
   REVISION_FILE,
+  RELAYS,
+  RELAYS_FILE,
   TOKEN,
   type Label,
   type Step,
@@ -181,6 +185,11 @@ class Made {
     if (!existsSync(path)) writeFileSync(path, REVISION_FILE, { mode: 0o600, flag: 'wx' });
     return path;
   }
+  relaysFile(): string {
+    const path = join(this.scratch, 'tokens', 'relays.txt');
+    if (!existsSync(path)) writeFileSync(path, RELAYS_FILE, { mode: 0o600, flag: 'wx' });
+    return path;
+  }
   token(label: Label): string {
     const path = join(this.scratch, 'tokens', `${label}.token`);
     if (!existsSync(path))
@@ -203,31 +212,35 @@ class Made {
         ? this.token(label)
         : f === NET
           ? (this.nets.get(label) ?? NO_NET)
-          : f === ME8
-            ? (this.me8s.get(label) ?? NO_ME8)
-            : f === ELECTION
-              ? (this.elections.get(label) ?? NO_ELECTION)
-              : f === AUTHORITY
-                ? (this.authorities.get(label) ?? NO_AUTHORITY)
-                : f === BALLOT
-                  ? (this.ballots.get(label) ?? NO_BALLOT)
-                  : f === REVISION
-                    ? this.revisionFile()
-                    : f === REQUEST
-                      ? (this.requests.get(label) ?? NO_REQUEST)
-                      : f === REGISTRANT
-                        ? (this.registrants.get(label) ?? NO_REGISTRANT)
-                        : f === DEVICE
-                          ? (this.devices.get(label) ?? NO_DEVICE)
-                          : f === NONCE
-                            ? (this.nonces.get(label) ?? NO_NONCE)
-                            : f === REASSOCIATION
-                              ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
-                              : f.startsWith(SECRET_PREFIX)
-                                ? this.secret(f.slice(SECRET_PREFIX.length))
-                                : f.startsWith(PRIVATE_FILE_PREFIX)
-                                  ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
-                                  : f,
+          : f === OFFICER_NET
+            ? (this.nets.get('officer') ?? NO_NET)
+            : f === ME8
+              ? (this.me8s.get(label) ?? NO_ME8)
+              : f === ELECTION
+                ? (this.elections.get(label) ?? NO_ELECTION)
+                : f === AUTHORITY
+                  ? (this.authorities.get(label) ?? NO_AUTHORITY)
+                  : f === BALLOT
+                    ? (this.ballots.get(label) ?? NO_BALLOT)
+                    : f === RELAYS
+                      ? this.relaysFile()
+                      : f === REVISION
+                        ? this.revisionFile()
+                        : f === REQUEST
+                          ? (this.requests.get(label) ?? NO_REQUEST)
+                          : f === REGISTRANT
+                            ? (this.registrants.get(label) ?? NO_REGISTRANT)
+                            : f === DEVICE
+                              ? (this.devices.get(label) ?? NO_DEVICE)
+                              : f === NONCE
+                                ? (this.nonces.get(label) ?? NO_NONCE)
+                                : f === REASSOCIATION
+                                  ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
+                                  : f.startsWith(SECRET_PREFIX)
+                                    ? this.secret(f.slice(SECRET_PREFIX.length))
+                                    : f.startsWith(PRIVATE_FILE_PREFIX)
+                                      ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
+                                      : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -336,7 +349,14 @@ export async function runScript(
         results.push({ exit: code ?? 0, out: shown.join('\n'), err: '' });
         continue;
       }
-      const flags = made.resolve(step.label, step.flags);
+      const flags = made.resolve(
+        step.label,
+        step.flags.map((f) =>
+          f.startsWith(SHARE_PREFIX)
+            ? join(dir('officer'), 'secrets', `${f.slice(SHARE_PREFIX.length)}.share`)
+            : f,
+        ),
+      );
       const argv = [step.role, step.verb, '--peer', dir(step.label), ...flags];
       const raw = side.call ? await side.call(argv) : await spawnCall(side.vt, argv);
       made.saw(step, raw);

@@ -314,6 +314,15 @@ const namedOf = (
 const SCOPES: ReadonlySet<string> = new Set(ALL_SCOPES);
 /** Upstream's `PERSON_TEXT_RE`: a name or title an invitation offers. */
 const PERSON_TEXT = /^[\p{L}\p{N} .,'()&-]{1,80}$/u;
+const NETWORK_FIELDS = [
+  ['id', 'authority', 'name', 'relays', 'tsas', 'tsaNeed', 'electionType'],
+  ['id', 'authority', 'name', 'image', 'relays', 'tsas', 'tsaNeed', 'electionType'],
+];
+/** A network's TSAs: upstream's `{ url }` entries. */
+const tsaList = (x: unknown): boolean =>
+  Array.isArray(x) && x.every((t) => fields(t, ['url']) && typeof (t as Body).url === 'string');
+const imageRef = (x: unknown): boolean =>
+  fields(x, ['url']) && typeof (x as Body).url === 'string' && (x as Body).url !== '';
 /** Upstream's keyholder seat name (`invite-keyholder` `NAME_RE`). */
 const SEAT_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/;
 
@@ -934,11 +943,17 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
     }),
 
   [key(NETWORK)]: (r, held) =>
-    shaped(r, ['id', 'authority', 'name', 'relays', 'tsas', 'tsaNeed', 'electionType'], () => {
+    shaped(r, NETWORK_FIELDS[Object.hasOwn(bodyOf(r), 'image') ? 1 : 0]!, () => {
       const b = bodyOf(r);
+      const revised = targets(r, 'supersedes').length > 0;
       return all(
         () => ok(text(b.id) && text(b.authority) && text(b.name), 'its fields are named'),
-        () => ok(strings(b.relays) && strings(b.tsas), 'its relays and TSAs are listed'),
+        () => ok(strings(b.relays) && tsaList(b.tsas), 'its relays and TSAs are listed'),
+        () =>
+          ok(
+            !Object.hasOwn(b, 'image') || (revised && imageRef(b.image)),
+            'a revision may name an image by its url',
+          ),
         () =>
           ok(
             int(b.tsaNeed) && b.tsaNeed >= 0 && b.tsaNeed <= (b.tsas as string[]).length,
@@ -946,7 +961,42 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
           ),
         () => ok(b.electionType === 'o' || b.electionType === 'a', 'its elections are o or a'),
         () => ok(r.entity === `network/${String(b.id)}`, 'its entity'),
-        () => namedOf(r, held, key(AUTHORITY), { id: b.authority }, (a) => byFounder(r, a)),
+        () =>
+          ok(r.refs.length === (revised ? 2 : 1), 'it names its authority, and what it revises'),
+        () =>
+          namedOf(r, held, key(AUTHORITY), { id: b.authority }, (a) =>
+            revised ? 'valid' : byFounder(r, a),
+          ),
+        () =>
+          revised
+            ? named(r, 'supersedes', held, (prev) =>
+                all(
+                  () =>
+                    ok(
+                      prev.concept === r.concept &&
+                        prev.entity === r.entity &&
+                        bodyOf(prev).authority === b.authority,
+                      'it revises its own network',
+                    ),
+                  () => ok(prev.stamp < r.stamp, 'it is made after what it revises'),
+                  () =>
+                    currentAt(held, b.authority, r.stamp, (g) =>
+                      all(
+                        () =>
+                          ok(
+                            holdersIn(g, 'rn').includes(r.author),
+                            'it is signed by an rn officer of the current administration',
+                          ),
+                        () =>
+                          ok(
+                            thresholdOf(g.admin, 'rn') === 1,
+                            'one officer may revise the network alone',
+                          ),
+                      ),
+                    ),
+                ),
+              )
+            : 'valid',
       );
     }),
 };

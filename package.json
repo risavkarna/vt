@@ -14,7 +14,8 @@
     "views-addon": "node scripts/build-views-addon.mjs",
     "test": "vitest run --config vitest.config.mts",
     "diff:live": "VT_DIFF_LIVE=1 vitest run --config vitest.config.mts test/diff",
-    "diff:record": "VT_DIFF_LIVE=1 VT_DIFF_RECORD=1 vitest run --config vitest.config.mts test/diff"
+    "diff:record": "VT_DIFF_LIVE=1 VT_DIFF_RECORD=1 vitest run --config vitest.config.mts test/diff",
+    "diff:record-changed": "VT_DIFF_LIVE=1 VT_DIFF_RECORD=1 VT_DIFF_CHANGED=1 vitest run --config vitest.config.mts test/diff"
   },
   "dependencies": {
     "@cosys/cbor": "0.0.0",
