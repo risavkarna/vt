@@ -174,9 +174,13 @@ discloses nothing (`null`), as U's missing row does. The file holds C's leaves, 
 so the shared stores that replicate the arrival law's election refuse it, and the salts it would
 keep are recoverable from the intake secret anyway.
 
-*Open.* `bridge-sync` stays `todo`: U's only answers without a REST bridge are refusals (no URL, or
-the listing failed), and a served verb needs a recorded success. Above a `vrg` threshold of 1, U's approval opens a co-signed review; C's single officer
-decides, as everywhere else in track 3 until co-signed sessions reach the intake verbs.
+*Open.* `bridge-sync` is compared against the runner's fake bridges (`test/diff/bridge.ts`): one
+that stages nothing and one that fails. A staged request is a document U signed in its own form,
+which C's records cannot hold yet, so C counts each one not already held as an error item where U
+imports it, and a refusal C posts back carries no reason, since C keeps only its digest. Both are
+gaps to close, not deviations. Above a `vrg` threshold of 1, U's approval opens a co-signed review;
+C's single officer decides, as everywhere else in track 3 until co-signed sessions reach the intake
+verbs.
 **Officer and keyholder `join`** (written 2026-12-11, tracks 1 and 4). U's `authorityJoin` serves
 both roles over the same cadre join as the voter's; C's (`src/verbs/authority-join.ts`) does the
 same over the voter's join above. The code, the expected name, the expected fingerprint and the

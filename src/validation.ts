@@ -27,6 +27,7 @@ import {
   ANCHOR,
   ATTESTATION_POLICY,
   AUTHORITY,
+  AUTHORITY_PEER,
   BALLOT_PROPOSAL,
   CERTIFICATION,
   CERTIFICATION_PROPOSAL,
@@ -48,6 +49,7 @@ import {
   KEY_RELEASE,
   NETWORK,
   OFFICER,
+  POLLING_DEVICE,
   REGISTRATION_DECISION,
   REGISTRANT,
   REGISTRANT_PUBLIC,
@@ -69,6 +71,7 @@ import {
   WITNESS_STAMP,
   key,
 } from './concepts';
+import { deviceEntity, peerEntity } from './governance/authority-config';
 import { STATEMENT_MAX, type CosignBody, type ProposalBody } from './election/certify';
 import type { AnchorBody, BlockBody, ResultBody } from './election/count';
 import { ballotEntity, ballotRefusal, type BallotProposalBody } from './election/ballots';
@@ -212,6 +215,8 @@ const fields = (b: unknown, names: readonly string[]): boolean =>
   obj(b) && JSON.stringify(Object.keys(b).sort()) === JSON.stringify([...names].sort());
 const sorted = (xs: readonly string[]): boolean => xs.every((x, i) => i === 0 || xs[i - 1]! <= x);
 const HASH = /^[0-9a-f]{64}$/;
+/** Upstream's `add-authority-peer` peer id. */
+const PEER_ID = /^[A-Za-z0-9]{16,128}$/;
 const json = (x: unknown): string => JSON.stringify(x);
 const only = (r: Rec, role: string, target: string): boolean =>
   json(r.refs) === json([{ role, target }]);
@@ -595,7 +600,64 @@ const senderOrRad = (r: Rec, held: PenLog, version: Rec, authority: unknown): Ve
   );
 };
 
+/**
+ * An entry of an authority's configuration (`src/governance/authority-config.ts`): of the authority
+ * it names, by an officer of the administration current when it is made. Upstream writes it under a
+ * `cap` or `vrg` signing session, whose row checks only that its author is an officer.
+ */
+const configEntry =
+  (fields: readonly string[], entity: (b: Body) => string, shape: (b: Body) => boolean) =>
+  (r: Rec, held: PenLog): Verdict =>
+    shaped(r, fields, () => {
+      const b = bodyOf(r);
+      return all(
+        () => ok(text(b.authority) && shape(b), 'its fields are named'),
+        () => ok(r.entity === entity(b), 'its entity'),
+        () => ok(r.refs.length === 1, 'it names its authority alone'),
+        () => namedOf(r, held, key(AUTHORITY), { id: b.authority }, () => 'valid'),
+        () =>
+          currentAt(held, b.authority, r.stamp, (g) =>
+            ok(usersOf(g).includes(r.author), 'it is written by an officer'),
+          ),
+      );
+    });
+
+/** A key revoked: by the user whose key it is. */
+const keyRevocation = (r: Rec, t: Rec): Verdict =>
+  all(
+    () => ok(r.entity === `${t.entity}/retraction`, "a retraction's entity"),
+    () => ok(r.stamp >= t.stamp, 'it revokes a key added before it'),
+    () => ok(r.author === bodyOf(t).user, 'a user revokes its own key'),
+  );
+
+/** The removal of a configuration entry: by an officer, as upstream's signing session checks. */
+const configRetraction = (r: Rec, t: Rec, held: PenLog): Verdict => {
+  const b = bodyOf(t);
+  return all(
+    () => ok(r.entity === `${t.entity}/retraction`, "a retraction's entity"),
+    () => ok(r.stamp >= t.stamp, 'it removes an entry made before it'),
+    () =>
+      currentAt(held, b.authority, r.stamp, (g) =>
+        ok(usersOf(g).includes(r.author), 'it is written by an officer'),
+      ),
+  );
+};
+
 const GOVERNANCE: Readonly<Record<string, Validator>> = {
+  [key(AUTHORITY_PEER)]: configEntry(
+    ['authority', 'peerId'],
+    (b) => peerEntity(String(b.authority), String(b.peerId)),
+    (b) => typeof b.peerId === 'string' && PEER_ID.test(b.peerId),
+  ),
+  [key(POLLING_DEVICE)]: configEntry(
+    ['authority', 'deviceHash', 'label'],
+    (b) => deviceEntity(String(b.authority), String(b.deviceHash)),
+    (b) =>
+      typeof b.deviceHash === 'string' &&
+      HASH.test(b.deviceHash) &&
+      typeof b.label === 'string' &&
+      b.label === b.label.trim(),
+  ),
   // A user writes its own record; a revision supersedes the last one, under a new name.
   [key(USER)]: (r, held) =>
     shaped(r, ['id', 'name', 'network'], () => {
@@ -2123,17 +2185,24 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
               ? challengeRetraction(r, t, held)
               : t.concept === key(ASSOCIATION)
                 ? associationRetraction(r, t, held)
-                : all(
-                    () =>
-                      ok(RETRACTABLE.includes(t.concept), `no engine retracts ${t.concept} yet`),
-                    () => ok(r.entity === retractionEntity(t), "a retraction's entity"),
-                    () =>
-                      ok(
-                        (t.body as { election?: unknown }).election !== undefined,
-                        'it retracts a policy of an election',
+                : t.concept === key(AUTHORITY_PEER) || t.concept === key(POLLING_DEVICE)
+                  ? configRetraction(r, t, held)
+                  : t.concept === key(USER_KEY)
+                    ? keyRevocation(r, t)
+                    : all(
+                        () =>
+                          ok(
+                            RETRACTABLE.includes(t.concept),
+                            `no engine retracts ${t.concept} yet`,
+                          ),
+                        () => ok(r.entity === retractionEntity(t), "a retraction's entity"),
+                        () =>
+                          ok(
+                            (t.body as { election?: unknown }).election !== undefined,
+                            'it retracts a policy of an election',
+                          ),
+                        () => ofProposal(t, held, () => manages(r, held, t)),
                       ),
-                    () => ofProposal(t, held, () => manages(r, held, t)),
-                  ),
           ),
       ),
     ),

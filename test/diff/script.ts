@@ -20,6 +20,7 @@ import { gen, mulberry32 } from '@cosys/meta';
 
 import type { Role } from '../../src/ctl/protocol';
 import { verbRows } from '../support/catalogue';
+import { BRIDGE } from './bridge';
 
 export const PEERS = {
   officer: 'officer',
@@ -120,7 +121,14 @@ export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
  * with the text `PRIVATE_FILES` gives its name: a registrant's answers, or an officer's reason.
  */
 export const PRIVATE_FILE_PREFIX = '$file/';
+/** The authority peer `add-authority-peer` lists, the same on both sides. */
+export const AUTHORITY_PEER_ID = '12D3KooWCosysVtAuthorityPeer0001';
+const DEVICE_A = 'a'.repeat(64);
+const DEVICE_B = `B${'b'.repeat(63)}`;
 export const PRIVATE_FILES: Readonly<Record<string, string>> = {
+  // An authority peer's id, as `add-authority-peer` reads it, and one too short to be one.
+  'peer-id.txt': AUTHORITY_PEER_ID,
+  'bad-peer-id.txt': 'short',
   // Every field the default form requires.
   'registrant-full.json': JSON.stringify({
     firstName: 'Asha',
@@ -170,6 +178,10 @@ export const NO_ME8 = '0'.repeat(8);
 export const SLOT = '$slot';
 /** The slot a call names before its peer has listed one. */
 export const NO_SLOT = 'noslot00';
+/** A flag value each side makes: the last 8 hex of the key its peer's `add-key` added last. */
+export const ADDED_KEY = '$added-key';
+/** The key tail a call names before its peer has added one. */
+export const NO_KEY = '0'.repeat(8);
 /** A flag value each side makes: a new share file path in its `secrets` directory. */
 export const NEW_SHARE = '$share+';
 /** A flag value each side makes: the share file its peer wrote last, of those its calls named. */
@@ -335,6 +347,70 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET, '--name', 'Hill Town', '--token-file', TOKEN],
     ['--network', NET, '--name', 'Hill Town', '--share-file', NEW_SHARE],
   ],
+  authorities: [
+    ['--network', NET],
+    ['--network', NET, '--name', 'River'],
+    ['--network', NET, '--name', '!'],
+  ],
+  'pin-authority': [
+    ['--network', NET, '--authority', AUTHORITY],
+    ['--network', NET, '--authority', 'zzzzzzzz'],
+    ['--network', NET],
+  ],
+  'unpin-authority': [
+    ['--network', NET, '--authority', AUTHORITY],
+    ['--network', NET, '--authority', 'x'],
+  ],
+  'authority-peers': [
+    ['--network', NET],
+    ['--network', 'abc'],
+  ],
+  'add-authority-peer': [
+    ['--network', NET, '--peer-id-file', '$file/peer-id.txt', '--token-file', TOKEN],
+    ['--network', NET, '--peer-id-file', '$file/bad-peer-id.txt', '--token-file', TOKEN],
+    ['--network', NET, '--peer-id-file', 'rel.txt', '--token-file', TOKEN],
+  ],
+  'remove-authority-peer': [
+    ['--network', NET, '--authority-peer', AUTHORITY_PEER_ID.slice(-8), '--token-file', TOKEN],
+    ['--network', NET, '--authority-peer', 'x', '--token-file', TOKEN],
+  ],
+  'served-authorities': [
+    ['--network', NET],
+    ['--network', NET, '--x', '1'],
+  ],
+  'serve-authority': [
+    ['--network', NET, '--authority', AUTHORITY, '--token-file', TOKEN],
+    ['--network', NET, '--authority', 'zzzzzzzz', '--token-file', TOKEN],
+  ],
+  'unserve-authority': [
+    ['--network', NET, '--authority', AUTHORITY, '--token-file', TOKEN],
+    ['--network', NET, '--token-file', TOKEN],
+  ],
+  'polling-devices': [['--network', NET]],
+  'add-polling-device': [
+    ['--network', NET, '--hash', DEVICE_A, '--label', 'Ward 4 desk', '--token-file', TOKEN],
+    ['--network', NET, '--hash', 'abc', '--token-file', TOKEN],
+    ['--network', NET, '--hash', DEVICE_B, '--label', '<b>', '--token-file', TOKEN],
+  ],
+  'remove-polling-device': [
+    ['--network', NET, '--hash', DEVICE_A, '--token-file', TOKEN],
+    ['--network', NET, '--hash', 'x', '--token-file', TOKEN],
+  ],
+  user: [
+    ['--network', NET],
+    ['--network', 'abc'],
+  ],
+  'add-key': [
+    ['--network', NET, '--token-file', TOKEN],
+    ['--network', NET, '--recovery', '--token-file', TOKEN],
+    ['--network', NET, '--recovery', 'yes', '--token-file', TOKEN],
+    ['--network', NET],
+  ],
+  'revoke-key': [
+    ['--network', NET, '--key', ADDED_KEY, '--token-file', TOKEN],
+    ['--network', NET, '--key', 'zz', '--token-file', TOKEN],
+    ['--network', NET, '--key', NO_KEY, '--token-file', TOKEN],
+  ],
   'resend-invite': [
     ['--network', NET, '--slot', SLOT],
     ['--network', NET, '--slot', 'nosuchslot'],
@@ -394,6 +470,7 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     ['--network', NET],
     ['--network', NET, '--authority', 'abcdef12'],
   ],
+  'bridge-sync': [[...AT_AUTHORITY], [...AT_AUTHORITY, '--token-file', TOKEN]],
   'set-bridge-url': [
     [...AT_AUTHORITY, '--url', 'https://bridge.example/api', '--token-file', TOKEN],
     [...AT_AUTHORITY, '--url', ' https://b2.example/x ', '--token-file', TOKEN],
@@ -1281,6 +1358,17 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       o('enable-intake', ...AT_AUTHORITY, ...T),
       o('renew-intake-key', ...AT_AUTHORITY, ...T),
       o('renew-intake-key', ...AT_AUTHORITY, '--token-file', '/nonexistent'),
+      o('bridge-sync', ...AT_AUTHORITY, '--x', '1'),
+      o('bridge-sync', ...AT_AUTHORITY, ...T),
+      o('bridge-sync', '--network', NET, '--authority', 'abcdef12'),
+      o('bridge-sync', ...AT_AUTHORITY),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', `${BRIDGE}/broken`, ...T),
+      o('bridge-sync', ...AT_AUTHORITY),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', `${BRIDGE}/empty/`, ...T),
+      o('bridge-sync', ...AT_AUTHORITY),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', `${BRIDGE}/empty`, ...T),
+      o('bridge-sync', ...AT_AUTHORITY),
+      o('bridge-config', ...AT_AUTHORITY),
       { kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] },
     ];
   })(),
@@ -1687,6 +1775,58 @@ function tour(built: readonly string[]): Step[] {
     ['cancel-invite', [...net, '--slot', SLOT]],
     ['cancel-invite', [...net, '--slot', SLOT]],
     ['invites', net],
+    ['authorities', net],
+    ['authorities', [...net, '--name', 'River']],
+    ['authorities', [...net, '--name', 'Lake']],
+    ['authorities', [...net, '--name', '!']],
+    ['pin-authority', [...net, '--authority', AUTHORITY]],
+    ['pin-authority', [...net, '--authority', AUTHORITY]],
+    ['pin-authority', [...net, '--authority', 'zzzzzzzz']],
+    ['authorities', net],
+    ['unpin-authority', [...net, '--authority', AUTHORITY]],
+    ['authorities', net],
+    ['authority-peers', net],
+    ['add-authority-peer', [...net, '--peer-id-file', '$file/peer-id.txt', ...token]],
+    ['add-authority-peer', [...net, '--peer-id-file', '$file/peer-id.txt', ...token]],
+    ['add-authority-peer', [...net, '--peer-id-file', '$file/bad-peer-id.txt', ...token]],
+    ['add-authority-peer', [...net, '--peer-id-file', '$file/peer-id.txt']],
+    ['authority-peers', net],
+    ['served-authorities', net],
+    ['serve-authority', [...net, '--authority', AUTHORITY, ...token]],
+    ['serve-authority', [...net, '--authority', AUTHORITY, ...token]],
+    ['serve-authority', [...net, '--authority', 'zzzzzzzz', ...token]],
+    ['served-authorities', net],
+    ['authority-peers', net],
+    ['remove-authority-peer', [...net, '--authority-peer', AUTHORITY_PEER_ID.slice(-8), ...token]],
+    ['remove-authority-peer', [...net, '--authority-peer', AUTHORITY_PEER_ID.slice(-8), ...token]],
+    ['remove-authority-peer', [...net, '--authority-peer', 'x', ...token]],
+    ['authority-peers', net],
+    ['unserve-authority', [...net, '--authority', AUTHORITY, ...token]],
+    ['unserve-authority', [...net, '--authority', AUTHORITY, ...token]],
+    ['served-authorities', net],
+    ['authority-peers', net],
+    ['polling-devices', net],
+    ['add-polling-device', [...net, '--hash', DEVICE_A, '--label', 'Ward 4 desk', ...token]],
+    ['add-polling-device', [...net, '--hash', DEVICE_A, ...token]],
+    ['add-polling-device', [...net, '--hash', 'abc', ...token]],
+    ['add-polling-device', [...net, '--hash', DEVICE_B, '--label', '<b>', ...token]],
+    ['add-polling-device', [...net, '--hash', DEVICE_B, '--label', ' ', ...token]],
+    ['polling-devices', net],
+    ['remove-polling-device', [...net, '--hash', DEVICE_A, ...token]],
+    ['remove-polling-device', [...net, '--hash', DEVICE_A, ...token]],
+    ['remove-polling-device', [...net, '--hash', 'x', ...token]],
+    ['polling-devices', net],
+    ['user', net],
+    ['add-key', [...net, ...token]],
+    ['user', net],
+    ['revoke-key', [...net, '--key', ADDED_KEY, ...token]],
+    ['revoke-key', [...net, '--key', ADDED_KEY, ...token]],
+    ['revoke-key', [...net, '--key', 'zz', ...token]],
+    ['revoke-key', [...net, '--key', ADDED_KEY]],
+    ['add-key', [...net, '--recovery', ...token]],
+    ['add-key', [...net, '--recovery', ...token]],
+    ['add-key', [...net, '--recovery', 'yes', ...token]],
+    ['user', net],
     ['readback', []],
   ];
   return [

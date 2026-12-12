@@ -30,10 +30,13 @@ import { TASK_VERBS } from './tasks';
 import { INTAKE_CEREMONY_VERBS } from './intake-ceremony';
 import { VOTER_CEREMONY_VERBS } from './voter-ceremony';
 import { VOTER_CONTINUITY_VERBS } from './voter-continuity';
+import { BRIDGE_SYNC_VERBS } from './bridge-sync';
 import { REGISTRANT_VERBS } from './registrants';
 import { STATS_VERBS } from './stats';
 import { REASSOCIATION_VERBS } from './reassociations';
 import { INVITE_VERBS } from './invite';
+import { AUTHORITY_CONFIG_VERBS } from './authority-config';
+import { USER_KEY_VERBS } from './user-keys';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
 
@@ -89,6 +92,8 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...OFFICER_VERBS,
     ...ADMIN_CHANGE_VERBS,
     ...INVITE_VERBS,
+    ...AUTHORITY_CONFIG_VERBS,
+    ...USER_KEY_VERBS,
     ...ELECTION_VERBS,
     ...REGISTRATION_POLICY_VERBS,
     ...INTAKE_VERBS,
@@ -97,6 +102,7 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...INTAKE_CEREMONY_VERBS,
     ...REGISTRANT_VERBS,
     ...STATS_VERBS,
+    ...BRIDGE_SYNC_VERBS,
     ...REASSOCIATION_VERBS,
     ...MINT_VERBS,
     ...TASK_VERBS,

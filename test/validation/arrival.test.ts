@@ -69,8 +69,10 @@ import {
   type Policy,
 } from '../../src/governance/admin';
 import { ALL_SCOPES, found, userIdOf } from '../../src/governance/found';
+import { deviceRecord, peerRecord, removalRecord } from '../../src/governance/authority-config';
 import {
   answerRecord,
+  authorityInvitationRecord,
   invitationRecord,
   inviteKeyPair,
   resendRecord,
@@ -120,13 +122,20 @@ const secretOf = (name: string): Uint8Array =>
   name === CEREMONY_VOTER ? hashed('ceremony voter') : hashed(name);
 /** The key `o1` invites `o2` with, the same in every world. */
 const invite = (): ReturnType<typeof inviteKeyPair> => inviteKeyPair(secretOf('invitation'));
-/** A record signed by its author: a party of the world, or the holder of the invitation key. */
+/** The key `o1` invites another authority with. */
+const authorityInvite = (): ReturnType<typeof inviteKeyPair> =>
+  inviteKeyPair(secretOf('authority invitation'));
+/** A record signed by its author: a party of the world, or the holder of an invitation key. */
 const signAs = (w: World, author: string, r: Rec): Signed =>
-  author === invite().signer.name ? invite().signer.sign(r) : w.sign(author, r);
+  author === invite().signer.name
+    ? invite().signer.sign(r)
+    : author === authorityInvite().signer.name
+      ? authorityInvite().signer.sign(r)
+      : w.sign(author, r);
 const world = (): World => {
   const w = new World(PARTIES, undefined, secretOf);
-  const { inviteKey, signer } = invite();
-  w.directory.add(signer.name, inviteKey, 'person');
+  for (const { inviteKey, signer } of [invite(), authorityInvite()])
+    w.directory.add(signer.name, inviteKey, 'person');
   return w;
 };
 
@@ -442,6 +451,21 @@ async function election(): Promise<Signed[]> {
   const resent = resendRecord(unanswered, 'o1', 35);
   await publish('o1', resent);
   await publish('o1', withdrawalRecord(resent, 'o1', 36));
+  // An authority invitation, accepted; an authority peer listed and removed; a polling device.
+  const key3 = authorityInvite();
+  const toAuthority = authorityInvitationRecord({
+    authority,
+    name: 'Hill Town',
+    inviteKey: key3.inviteKey,
+    by: 'o1',
+    at: 36,
+  });
+  await publish('o1', toAuthority);
+  await publishSigned('o2', key3.signer.sign(answerRecord(toAuthority, undefined, 36, true)));
+  const listed = peerRecord(authority, '12D3KooWArrivalsAuthorityPeer01', 'o1', 36);
+  await publish('o1', listed);
+  await publish('o1', removalRecord(listed, 'o1', 36));
+  await publish('o1', deviceRecord(authority, 'c'.repeat(64), 'Ward 4 desk', 'o1', 36));
   const roster = [
     { proposedName: 'vt officer', user: 'o1', title: 'Chair', scopes: [...ALL_SCOPES].sort() },
     { proposedName: 'Second officer', user: 'o2', title: 'Clerk', scopes: [RAD, 'rn'] },

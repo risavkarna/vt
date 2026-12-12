@@ -234,6 +234,10 @@ signature tasks, elections and election.
       *(2026-12-12, eleventh slice: officer `access-history` reads the officer peer's own access
       trail, and `transparency-stats` and `network-stats` count requests and relays as upstream's
       do. All three are `bisimilar` (scripts `roster` and `decisions`).)*
+      *(Same day, twelfth slice: officer `bridge-sync` is `bisimilar` (script `intake`), against
+      fake REST bridges the differential runner serves on loopback; each daemon reaches them by an
+      `.example` name through `test/diff/bridge-shim.mjs`. Open: importing a staged request signed
+      in upstream's form.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*
