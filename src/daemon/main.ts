@@ -52,6 +52,7 @@ import { Cadre } from '../cadre';
 import { sharedRegistry } from '../concepts';
 import { CONCEPTS_FOR, arrivalDoor } from './arrival';
 import { Replicator } from '../replication';
+import { WITNESS_POLL_MS, stampDue } from './witness';
 import { handle, type Peer, type Registry } from './peer';
 import type { StartOptions } from './start-args';
 
@@ -207,9 +208,11 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   let stopping = false;
   const registry = deps.registry ?? REGISTRIES[role];
   let close: () => Promise<void> = async () => {};
+  let witnessing: ReturnType<typeof setInterval> | undefined;
   const stop = async (reason: string): Promise<void> => {
     if (stopping) return;
     stopping = true;
+    clearInterval(witnessing);
     for (const f of [PORT_FILE, TOKEN_FILE, LOCK_FILE]) {
       try {
         unlinkSync(join(peerDir, f));
@@ -260,6 +263,19 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     // The reply is written before the daemon goes.
     stop: (reason) => void setTimeout(() => void stop(reason), 50),
   };
+  // An officer's peer is its elections' TSA double: it stamps polls closed when they are due (X3).
+  if (role === 'officer') {
+    let busy = false;
+    witnessing = setInterval(() => {
+      if (busy || stopping) return;
+      busy = true;
+      void stampDue(peer)
+        .then((n) => (n > 0 && !stopping ? replicator.push() : undefined))
+        .catch(() => undefined)
+        .finally(() => (busy = false));
+    }, WITNESS_POLL_MS);
+    witnessing.unref();
+  }
   const token = bytesToHex(randomBytes(32));
   write(join(peerDir, TOKEN_FILE), `${token}\n`);
   const { server, port } = await serveCtl(

@@ -71,7 +71,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | F3 | For every vote block, the number of votes equals the number of voters. | and | tested | holds (VoteBlock, VoteBlockVoter) |
 | F4 | Receipt: every voter in a committed block can find that block in the log. | and | tested | holds |
 | F5 | For every log, the tally equals the sum of decrypted votes, whatever the order of blocks. | and | proved (fold_perm) | holds |
-| F6 | Keyholders release shares only after the polls-closed seal is in their log. | and | tested | partly: release is triggered by the clock |
+| F6 | Keyholders release shares only after the polls-closed seal is in their log. | and | tested | partly: the daemons' release waits for the officer's witness stamp (`src/verbs/release.ts`); a release record does not yet carry the seal it followed |
 | F7 | The election key exists only when all keyholders agree and none dissent, and the DKG evaluator gives the same phase for the same inputs. | and | tested | holds (dkg-evaluator.ts) |
 | F8 | Threshold: for an election with threshold k, any k valid released shares give the key whose public half is the published election key, and fewer than k give no information about it. Added 2026-12-10 for intent I9 (ADR-0000). | and | tested | spec'd: k releases before the tally (`doc/election.md`); code not read yet |
 | F9 | Correctness: after the release, every voter's own vote entry, nonce included, is among the opened votes of its block exactly once and unaltered. Added 2026-12-10 for intent I10 (ADR-0000). | and | tested | spec'd: the slice check `my-vote` (`doc/encryption-formats.md` §7.2) |

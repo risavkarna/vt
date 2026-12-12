@@ -19,6 +19,7 @@ import { ELECTION, ELECTION_PROPOSAL, INVITATION, INVITATION_ANSWER, key } from 
 import { record } from '../records';
 import { KEYHOLDER_INVITE } from './keyholders';
 import { managersOf, type ElectionProposalBody } from './setup';
+import { declaredWitnesses } from './witness';
 
 export interface Ballot {
   readonly id: string;
@@ -175,8 +176,9 @@ export function seatedElection(log: PenLog, electionId: string): ElectionBody | 
     title: p.title,
     officers: managers?.officers.length ? managers.officers : [proposal.author],
     officerNeed: managers?.threshold ?? 1,
-    tsas: [],
-    tsaNeed: 0,
+    // The TSAs its officers declared (X3); one stamp is enough, as a test double declares one.
+    tsas: declaredWitnesses(log, electionId).map((w) => w.tsa),
+    tsaNeed: declaredWitnesses(log, electionId).length > 0 ? 1 : 0,
     keyholders,
     keyholderNeed: p.threshold,
     ballots: [],

@@ -24,10 +24,10 @@ moves a row updates it too.
 | 1 network and officers | 51 | 46 | 43 | 0 | 3 | 5 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 48 | 48 | 0 | 0 | 0 |
-| 4 keys | 11 | 10 | 6 | 0 | 4 | 1 |
+| 4 keys | 11 | 11 | 7 | 0 | 4 | 0 |
 | 5 vote | 4 | 2 | 2 | 0 | 0 | 2 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 118 | 106 | 0 | 12 | 14 |
+| All | 132 | 119 | 107 | 0 | 12 | 13 |
 
 ## Verbs
 
@@ -136,7 +136,7 @@ moves a row updates it too.
 | keyholder | `join` | Join the officer's network | 4 keys | built |
 | keyholder | `accept` | Accept the seat invitation | 4 keys | built |
 | keyholder | `dkg` | Drive the distributed key generation | 4 keys | bisimilar |
-| keyholder | `release` | Release the key share | 4 keys | todo |
+| keyholder | `release` | Release the key share | 4 keys | bisimilar |
 | keyholder | `decline` | Decline the seat invitation from its share file | 4 keys | built |
 | keyholder | `dkg-status` | Read the DKG phase, this seat's state and overdue keyholders | 4 keys | bisimilar |
 | keyholder | `results` | Read results for peer agreement | 6 results | todo |

@@ -65,3 +65,17 @@ certificate, so trust comes from the election record, not from a CA. The ESS sig
 attribute is not read either: the pin and the signer match already tie the signature to the pinned
 certificate. Rejected: a library (a dependency under tda ADR-01 §7 for a few hundred lines of
 parsing), and `openssl ts -verify` as a subprocess (a host tool at run time).
+
+## Amendment, 2026-12-12: the officer's witness box on the daemons
+
+Risav chose this on 12 Dec 2026. Upstream opens key release at the timeline's `releasingKeys` by the
+releaser's clock. On vt's daemons the officer's peer holds a party-signed TSA: its own Ed25519 key in
+the peer's `secrets/`. `create-election` declares it with the proposal in an `election_witness`
+record (election, TSA name, key). The peer stamps `polls_closed` once its clock passes the
+election's casting close, and the daemons replicate the stamp. A keyholder releases only after the
+stamp is in its log (law F6). This is the TSA double that X3 names. An RFC 3161 TSA goes behind the
+same witness box later, declared the same way.
+
+Rejected: a separate TSA daemon in the harness (more machinery before release could be compared), and
+releasing at the signed timeline with no witness (that would narrow X3 to elections that declare
+TSAs, letting the writer's clock decide again).
