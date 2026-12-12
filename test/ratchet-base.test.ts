@@ -7,13 +7,13 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterAll, describe, expect, test } from 'vitest';
 
-import { MAIN, mergeBase, ratchetBase } from './support/ratchet-base';
+import { MAIN, gitEnv, mergeBase, ratchetBase } from './support/ratchet-base';
 
 const repo = mkdtempSync(join(tmpdir(), 'vt-ratchet-base-'));
 const git = (...args: string[]): string =>
@@ -21,15 +21,16 @@ const git = (...args: string[]): string =>
     cwd: repo,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
-    env: {
-      ...process.env,
+    // Never the hook's GIT_DIR: this repository is the throwaway one, found from `cwd`.
+    env: gitEnv({
       GIT_AUTHOR_NAME: 'test',
       GIT_AUTHOR_EMAIL: 'test@example.invalid',
       GIT_COMMITTER_NAME: 'test',
       GIT_COMMITTER_EMAIL: 'test@example.invalid',
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
-    },
+      GIT_CEILING_DIRECTORIES: tmpdir(),
+    }),
   }).trim();
 const commit = (file: string, text: string): string => {
   writeFileSync(join(repo, file), text);
@@ -43,6 +44,8 @@ afterAll(() => rmSync(repo, { recursive: true, force: true }));
 describe("the ratchet's base", () => {
   test('is where the branch left main, after main has moved on', () => {
     git('init', '-q', '-b', 'main');
+    // The repository every later git call works on is the one just made, nowhere else.
+    expect(realpathSync(git('rev-parse', '--show-toplevel'))).toBe(realpathSync(repo));
     const left = commit('verbs.md', 'join: partial\n');
     git('checkout', '-q', '-b', 'branch');
     commit('other.md', 'a change of the branch\n');

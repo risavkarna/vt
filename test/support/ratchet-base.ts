@@ -16,11 +16,25 @@ import { execFileSync } from 'node:child_process';
 
 export const MAIN = 'origin/main';
 
+/**
+ * The environment without git's own variables. A hook runs with `GIT_DIR` (and in a worktree
+ * more) set, and a git that inherits them ignores its `cwd` and works on the repository that ran
+ * the hook (2026-12-12: this file's test, run inside the pre-push hook, committed into the real
+ * repository and set its `core.bare`). Every git this module or its test starts finds its
+ * repository from `cwd` alone.
+ */
+export function gitEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('GIT_')) env[k] = v;
+  return { ...env, ...extra };
+}
+
 /** The commit where HEAD left `origin/main`, or `null` where git cannot say. */
 export function mergeBase(cwd: string, main: string = MAIN): string | null {
   try {
     const sha = execFileSync('git', ['merge-base', 'HEAD', main], {
       cwd,
+      env: gitEnv(),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
