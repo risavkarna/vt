@@ -77,6 +77,7 @@ const TIMES = new Set([
   'submitMs',
   'joinMs',
   'waitMs',
+  'waitedMs',
   'digestMs',
   'completeMs',
   'detailMs',
@@ -86,6 +87,8 @@ const TIMES = new Set([
   'medianTimeToDecisionMs',
   'castMs',
   'revealMs',
+  'tallyMs',
+  'decryptMs',
 ]);
 /** The lists of invitations `invites` answers. */
 const INVITATIONS = new Set(['officer', 'authority']);
@@ -129,11 +132,16 @@ const IDS = new Set([
   'key8',
   'added',
   'revoked',
+  'tallyRoot8',
+  'blockRoot8',
+  'agreementSha256',
+  'tallyRoot',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set([
   'savedAt',
   'votingStartsAt',
+  'releasingKeysAt',
   'syncedAt',
   'closedAt',
   'date',
@@ -144,6 +152,8 @@ const INSTANTS = new Set([
   'timestamp',
   'mintedAt',
   'lastSeenAt',
+  'publishedAt',
+  'certifiedAt',
 ]);
 
 /** Where a user's key sorts when both sides name them: signing, then other, then recovery. */

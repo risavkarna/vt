@@ -319,7 +319,12 @@ signature tasks, elections and election.
       (`src/daemon/witness.ts`; Risav's choice, 12 Dec): a key in its `secrets/`, declared with each
       election it makes (`election_witness`), stamping polls closed once its clock passes the
       casting close. Upstream's release window opens a minute later, so the stamp is there first.
-      Still open: officer `release-window`, and an RFC 3161 TSA behind the same box.)*
+      Still open: an RFC 3161 TSA behind the same box.)*
+      *(Same day, second slice: officer `release-window` (`src/verbs/release-window.ts`), bisimilar
+      in the `release` script: a read with no token that waits up to `--wait-ms` for the window,
+      checks before k releases that no vote block opens (and, with `--needle-file`, that the needle
+      is in none), and waits up to three minutes for `--await-released` releases. Its phase is
+      upstream's: `releasing`, then `reconstructable` once k keyholders released.)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 
@@ -361,6 +366,21 @@ signature tasks, elections and election.
       proposes) and `certifications`, in the full election scenario. Proposals and co-signs are
       reserved, never signed by an agent key. E5 is kept by a seeded test and comes off the
       not-yet list. Validation records (E8) are open.)*
+      *(2026-12-12, through the daemons: officer `tally`, `publish` and `results` and keyholder
+      `results` are served, bisimilar on the `release` script's zero-vote election
+      (`src/election/results.ts`, `src/verbs/results.ts`). Every peer counts over all it holds: no
+      result before k good releases; blocks in id order; a block counts when every voter of it has
+      signed consent (VOTE_BLOCK_VOTER), its votes and voters agree in number and no voter of it is
+      already counted on the ballot (T8), else its votes are excluded; a vote that does not open to
+      answers is invalid. `publish` is one officer's RESULT_SEAL on the tally root, upstream's
+      published tally, and `results --require-published` waits for a seal on the root this peer
+      computes (F5). The roots are vt's own hashes, compared as ids. Counting real votes waits on
+      track 5's `send`, which writes the blocks and consents.)*
+      *(2026-12-12, certification through the daemons: `certify-election` and `certifications` read
+      the published tally (an officer's RESULT_SEAL on the root the peer counts) and refuse as
+      upstream's engine does: `before-certification`, `no-tally`, `already-certified`,
+      `certification-pending`. Bisimilar on the `release` script, which now waits for
+      `certificationStarts`.)*
 
 ## Track 7: the stacks (ADR-0010)
 
