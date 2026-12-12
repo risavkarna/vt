@@ -1163,72 +1163,9 @@
     },
     {
      "kind": "call",
-     "label": "v1",
-     "role": "voter",
-     "verb": "decline",
-     "flags": [
-      "--args-json",
-      "[1]"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "kh-a",
-     "role": "keyholder",
-     "verb": "Bad_Verb",
-     "flags": [
-      "--no-x"
-     ]
-    },
-    {
-     "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "invite-keyholder",
-     "flags": [
-      "--network",
-      "$net",
-      "--election",
-      "$election",
-      "--token-file",
-      "$token",
-      "--name",
-      "kh c",
-      "--share-name",
-      "Bad"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "invite-keyholder",
-     "flags": [
-      "--network",
-      "$net",
-      "--election",
-      "$election",
-      "--token-file",
-      "$token",
-      "--name",
-      "kh-a"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "kh-a",
-     "role": "keyholder",
-     "verb": "registration-policy",
-     "flags": [
-      "--network",
-      "$net"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "revise-user",
+     "verb": "election",
      "flags": [
       "--json=1"
      ]
@@ -1237,10 +1174,37 @@
      "kind": "call",
      "label": "v1",
      "role": "voter",
-     "verb": "Bad_Verb",
+     "verb": "keyholders",
      "flags": [
-      "--args-json",
-      "{\"x\":1}"
+      "--json"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "keyholder",
+     "verb": "decline",
+     "flags": [
+      "--no-x"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "join",
+     "flags": [
+      "extra"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "accept",
+     "flags": [
+      "--timeout-ms",
+      "abc"
      ]
     },
     {
@@ -1249,37 +1213,71 @@
      "role": "officer",
      "verb": "elections",
      "flags": [
-      "--network",
-      "$net"
+      "--timeout-ms",
+      "abc"
      ]
     },
     {
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "registration-policy",
+     "verb": "cancel-network-revision",
+     "flags": [
+      "--network",
+      "bad"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "create-election",
      "flags": [
       "--network",
       "$net",
-      "--election",
-      "$election"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "kh-a",
-     "role": "keyholder",
-     "verb": "stop",
-     "flags": [
-      "--args-json",
-      "[1]"
+      "--token-file",
+      "$token",
+      "--threshold",
+      "1"
      ]
     },
     {
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "election",
+     "verb": "bridge-config",
+     "flags": [
+      "--network",
+      "$net",
+      "--authority",
+      "$authority"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "admin",
+     "flags": [
+      "--x",
+      "1"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "resend-network-revision",
+     "flags": [
+      "--network",
+      "bad"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "timeline",
      "flags": [
       "--args-json",
       "{\"x\":1}",
@@ -1290,20 +1288,15 @@
     {
      "kind": "call",
      "label": "v1",
-     "role": "officer",
-     "verb": "tasks",
-     "flags": [
-      "--network",
-      "$net",
-      "--x",
-      "1"
-     ]
+     "role": "voter",
+     "verb": "timeline",
+     "flags": []
     },
     {
      "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "stop",
+     "label": "v1",
+     "role": "voter",
+     "verb": "elections",
      "flags": [
       "--args-json",
       "[1]"
@@ -1313,7 +1306,7 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "renew-intake-key",
+     "verb": "remove-registration-field",
      "flags": [
       "--json"
      ]
@@ -1322,10 +1315,16 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "authority-id",
+     "verb": "ballot-submit",
      "flags": [
-      "--network-hash",
-      "abc"
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--ballot-file",
+      "b.json"
      ]
     },
     {
@@ -1342,7 +1341,7 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "bridge-config",
+     "verb": "cancel-admin-change",
      "flags": [
       "extra"
      ]
@@ -1351,7 +1350,7 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "remove-registration-field",
+     "verb": "remove-disclosure-policy",
      "flags": [
       "--network",
       "$net",
@@ -1361,14 +1360,14 @@
       "$token",
       "--confirm",
       "--field",
-      "DOB"
+      "GHOST"
      ]
     },
     {
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "admin",
+     "verb": "apply-network-revision",
      "flags": [
       "--timeout-ms",
       "60000"
@@ -1405,16 +1404,6 @@
      "flags": [
       "--args-json",
       "[1]"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "apply-network-revision",
-     "flags": [
-      "--args-json",
-      "{\"x\":1}"
      ]
     },
     {
@@ -1484,25 +1473,31 @@
      "exit": 2,
      "out": [],
      "err": [
-      "vt: bad arguments (args-json-shape)"
-     ]
-    },
-    {
-     "exit": 2,
-     "out": [],
-     "err": [
-      "vt: invalid verb name (see vt <role> --help)"
+      "vt: bad arguments (bad-flag-name)"
      ]
     },
     {
      "exit": 1,
-     "out": [],
+     "out": [
+      {
+       "ok": false,
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-required",
+        "message": "voter verb refused (network-required)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       },
+       "ms": "<time>"
+      }
+     ],
      "err": [
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "share-name-invalid",
-        "message": "officer verb refused (share-name-invalid)",
+        "code": "network-required",
+        "message": "voter verb refused (network-required)",
         "chain": [
          "VerbRefusal"
         ]
@@ -1516,9 +1511,46 @@
      "err": [
       {
        "error": {
+        "name": "KeyholderVerbError",
+        "code": "bad-args",
+        "message": "keyholder decline refused (bad-args) field=x",
+        "chain": [
+         "KeyholderVerbError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 2,
+     "out": [],
+     "err": [
+      "vt: bad arguments (positional)"
+     ]
+    },
+    {
+     "exit": 2,
+     "out": [],
+     "err": [
+      "vt: bad arguments (timeout-shape)"
+     ]
+    },
+    {
+     "exit": 2,
+     "out": [],
+     "err": [
+      "vt: bad arguments (timeout-shape)"
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
         "name": "VerbRefusal",
-        "code": "network-unknown",
-        "message": "officer verb refused (network-unknown)",
+        "code": "bad-network-hash",
+        "message": "officer verb refused (bad-network-hash)",
         "chain": [
          "VerbRefusal"
         ]
@@ -1538,17 +1570,19 @@
      ]
     },
     {
-     "exit": 2,
+     "exit": 1,
      "out": [],
      "err": [
-      "vt: bad arguments (bad-flag-name)"
-     ]
-    },
-    {
-     "exit": 2,
-     "out": [],
-     "err": [
-      "vt: invalid verb name (see vt <role> --help)"
+      {
+       "error": {
+        "name": "NetworkVerbError",
+        "code": "network-unknown",
+        "message": "officer verb refused (network-unknown)",
+        "chain": [
+         "NetworkVerbError"
+        ]
+       }
+      }
      ]
     },
     {
@@ -1558,8 +1592,8 @@
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "network-unknown",
-        "message": "officer verb refused (network-unknown)",
+        "code": "bad-arg",
+        "message": "officer verb refused (bad-arg)",
         "chain": [
          "VerbRefusal"
         ]
@@ -1574,20 +1608,13 @@
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "network-unknown",
-        "message": "officer verb refused (network-unknown)",
+        "code": "bad-network-hash",
+        "message": "officer verb refused (bad-network-hash)",
         "chain": [
          "VerbRefusal"
         ]
        }
       }
-     ]
-    },
-    {
-     "exit": 2,
-     "out": [],
-     "err": [
-      "vt: bad arguments (args-json-shape)"
      ]
     },
     {
@@ -1598,12 +1625,17 @@
      ]
     },
     {
-     "exit": 2,
+     "exit": 1,
      "out": [],
      "err": [
       {
        "error": {
-        "name": "WrongRole"
+        "name": "VerbRefusal",
+        "code": "network-required",
+        "message": "voter verb refused (network-required)",
+        "chain": [
+         "VerbRefusal"
+        ]
        }
       }
      ]
@@ -1621,11 +1653,11 @@
       {
        "ok": false,
        "error": {
-        "name": "ApprovalRefusal",
-        "code": "token-absent",
-        "message": "approval refused (token-absent)",
+        "name": "VerbRefusal",
+        "code": "field-required",
+        "message": "officer verb refused (field-required)",
         "chain": [
-         "ApprovalRefusal"
+         "VerbRefusal"
         ]
        },
        "ms": "<time>"
@@ -1634,11 +1666,11 @@
      "err": [
       {
        "error": {
-        "name": "ApprovalRefusal",
-        "code": "token-absent",
-        "message": "approval refused (token-absent)",
+        "name": "VerbRefusal",
+        "code": "field-required",
+        "message": "officer verb refused (field-required)",
         "chain": [
-         "ApprovalRefusal"
+         "VerbRefusal"
         ]
        }
       }
@@ -1650,11 +1682,11 @@
      "err": [
       {
        "error": {
-        "name": "NetworkVerbError",
-        "code": "bad-network-hash",
-        "message": "officer verb refused (bad-network-hash)",
+        "name": "VerbRefusal",
+        "code": "ballot-file-invalid",
+        "message": "officer verb refused (ballot-file-invalid)",
         "chain": [
-         "NetworkVerbError"
+         "VerbRefusal"
         ]
        }
       }
@@ -1705,11 +1737,11 @@
      "err": [
       {
        "error": {
-        "name": "VerbRefusal",
-        "code": "bad-network-hash",
-        "message": "officer verb refused (bad-network-hash)",
+        "name": "ApprovalRefusal",
+        "code": "token-absent",
+        "message": "approval refused (token-absent)",
         "chain": [
-         "VerbRefusal"
+         "ApprovalRefusal"
         ]
        }
       }
@@ -1747,22 +1779,6 @@
      "out": [],
      "err": [
       "vt: bad arguments (args-json-shape)"
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "bad-arg",
-        "message": "officer verb refused (bad-arg)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
      ]
     },
     {
@@ -1813,12 +1829,12 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "elections",
+     "verb": "enable-intake",
      "flags": [
       "--network",
       "$net",
-      "--x",
-      "1"
+      "--token-file",
+      "$token"
      ]
     },
     {
@@ -1832,7 +1848,7 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "cancel-network-revision",
+     "verb": "certifications",
      "flags": [
       "--timeout-ms",
       "abc"
@@ -1842,7 +1858,7 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "renew-intake-key",
+     "verb": "remove-registration-field",
      "flags": []
     },
     {
@@ -1857,53 +1873,44 @@
     },
     {
      "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "keyholder-policy",
+     "label": "v1",
+     "role": "voter",
+     "verb": "keyholders",
      "flags": [
       "--x",
-      "1"
+      "1",
+      "--x",
+      "2"
      ]
     },
     {
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "enable-intake",
+     "verb": "mint",
+     "flags": [
+      "--network-hash",
+      "$net",
+      "--code-file",
+      "$secret/code",
+      "--fingerprint-file",
+      "$secret/code"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "admin",
      "flags": [
       "--network",
-      "$net",
-      "--authority",
-      "$authority",
-      "--token-file",
-      "$token"
+      "abc"
      ]
     },
     {
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "withdraw-ballot",
-     "flags": []
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "propose-admin",
-     "flags": []
-    },
-    {
-     "kind": "call",
-     "label": "v1",
-     "role": "voter",
-     "verb": "task-sign",
-     "flags": []
-    },
-    {
-     "kind": "call",
-     "label": "v1",
-     "role": "voter",
      "verb": "withdraw-ballot",
      "flags": [
       "--network",
@@ -1911,14 +1918,40 @@
       "--election",
       "$election",
       "--ballot",
-      "$ballot"
+      "bad id"
      ]
     },
     {
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "set-disclosure-policy",
+     "verb": "set-attestation-policy",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--confirm",
+      "--required",
+      "yes"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "resend-network-revision",
+     "flags": [
+      "--no-x"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "set-registration-field",
      "flags": [
       "--network",
       "$net",
@@ -1929,45 +1962,18 @@
       "--confirm",
       "--field",
       "x",
-      "--audience",
-      "nobody"
+      "--tier",
+      "secret",
+      "--requirement",
+      "required"
      ]
     },
     {
      "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "keyholder-policy",
-     "flags": [
-      "--network",
-      "$net"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
+     "label": "v1",
      "role": "voter",
-     "verb": "keyholder-policy",
-     "flags": [
-      "--network",
-      "$net",
-      "--election",
-      "$election",
-      "--threshold",
-      "2",
-      "--keyholders",
-      "kh-a,kh-b,kh-c"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "remove-disclosure-policy",
-     "flags": [
-      "--x",
-      "1"
-     ]
+     "verb": "keyholders",
+     "flags": []
     },
     {
      "kind": "call",
@@ -1975,25 +1981,58 @@
      "role": "officer",
      "verb": "enable-intake",
      "flags": [
-      "--network",
-      "$net",
-      "--authority",
-      "$authority",
-      "--token-file",
-      "$token"
+      "--args-json",
+      "{\"x\":1}",
+      "--x",
+      "2"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "keyholder-policy",
+     "flags": [
+      "--timeout-ms",
+      "60000"
      ]
     },
     {
      "kind": "call",
      "label": "v1",
      "role": "voter",
-     "verb": "bridge-config",
+     "verb": "timeline",
+     "flags": [
+      "extra"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "propose-network-revision",
      "flags": [
       "--network",
       "$net",
-      "--authority",
-      "$authority",
-      "--json"
+      "--tsa",
+      "not a url"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "set-attestation-policy",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--confirm",
+      "--required",
+      "false"
      ]
     },
     {
@@ -2040,7 +2079,7 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "authority-id",
+     "verb": "ballot-submit",
      "flags": []
     },
     {
@@ -2056,20 +2095,10 @@
      "kind": "call",
      "label": "kh-a",
      "role": "keyholder",
-     "verb": "admin",
+     "verb": "apply-network-revision",
      "flags": [
       "--network",
-      "$net",
-      "--json"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "kh-a",
-     "role": "keyholder",
-     "verb": "readback",
-     "flags": [
-      "extra"
+      "$net"
      ]
     },
     {
@@ -2126,8 +2155,8 @@
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "bad-arg",
-        "message": "officer verb refused (bad-arg)",
+        "code": "authority-required",
+        "message": "intake verb refused (authority-required)",
         "chain": [
          "VerbRefusal"
         ]
@@ -2164,11 +2193,11 @@
      "err": [
       {
        "error": {
-        "name": "ApprovalRefusal",
-        "code": "token-absent",
-        "message": "approval refused (token-absent)",
+        "name": "VerbRefusal",
+        "code": "field-required",
+        "message": "officer verb refused (field-required)",
         "chain": [
-         "ApprovalRefusal"
+         "VerbRefusal"
         ]
        }
       }
@@ -2198,7 +2227,7 @@
        "error": {
         "name": "VerbRefusal",
         "code": "bad-arg",
-        "message": "officer verb refused (bad-arg)",
+        "message": "voter verb refused (bad-arg)",
         "chain": [
          "VerbRefusal"
         ]
@@ -2212,9 +2241,25 @@
      "err": [
       {
        "error": {
+        "name": "NetworkVerbError",
+        "code": "secret-path-same",
+        "message": "officer verb refused (secret-path-same)",
+        "chain": [
+         "NetworkVerbError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
         "name": "VerbRefusal",
-        "code": "identity-absent",
-        "message": "intake verb refused (identity-absent)",
+        "code": "bad-network-hash",
+        "message": "officer verb refused (bad-network-hash)",
         "chain": [
          "VerbRefusal"
         ]
@@ -2245,76 +2290,11 @@
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "change-required",
-        "message": "officer verb refused (change-required)",
+        "code": "required-invalid",
+        "message": "officer verb refused (required-invalid)",
         "chain": [
          "VerbRefusal"
         ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 2,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "NoSuchVerb"
-       }
-      }
-     ]
-    },
-    {
-     "exit": 2,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "NoSuchVerb"
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "audience-invalid",
-        "message": "officer verb refused (audience-invalid)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "election-required",
-        "message": "officer verb refused (election-required)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 2,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "WrongRole"
        }
       }
      ]
@@ -2342,8 +2322,24 @@
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "identity-absent",
-        "message": "intake verb refused (identity-absent)",
+        "code": "tier-invalid",
+        "message": "officer verb refused (tier-invalid)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-required",
+        "message": "voter verb refused (network-required)",
         "chain": [
          "VerbRefusal"
         ]
@@ -2353,18 +2349,62 @@
     },
     {
      "exit": 2,
-     "out": [
-      {
-       "ok": false,
-       "error": {
-        "name": "NoSuchVerb"
-       }
-      }
-     ],
+     "out": [],
+     "err": [
+      "vt: bad arguments (duplicate-arg)"
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
      "err": [
       {
        "error": {
-        "name": "NoSuchVerb"
+        "name": "VerbRefusal",
+        "code": "network-required",
+        "message": "officer verb refused (network-required)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 2,
+     "out": [],
+     "err": [
+      "vt: bad arguments (positional)"
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "tsa-invalid",
+        "message": "officer verb refused (tsa-invalid)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-unknown",
+        "message": "officer verb refused (network-unknown)",
+        "chain": [
+         "VerbRefusal"
+        ]
        }
       }
      ]
@@ -2418,11 +2458,11 @@
      "err": [
       {
        "error": {
-        "name": "NetworkVerbError",
-        "code": "bad-arg",
-        "message": "officer verb refused (bad-arg networkHash)",
+        "name": "VerbRefusal",
+        "code": "network-required",
+        "message": "officer verb refused (network-required)",
         "chain": [
-         "NetworkVerbError"
+         "VerbRefusal"
         ]
        }
       }
@@ -2437,27 +2477,13 @@
     },
     {
      "exit": 2,
-     "out": [
-      {
-       "ok": false,
-       "error": {
-        "name": "NoSuchVerb"
-       }
-      }
-     ],
-     "err": [
-      {
-       "error": {
-        "name": "NoSuchVerb"
-       }
-      }
-     ]
-    },
-    {
-     "exit": 2,
      "out": [],
      "err": [
-      "vt: bad arguments (positional)"
+      {
+       "error": {
+        "name": "NoSuchVerb"
+       }
+      }
      ]
     },
     {
@@ -2515,9 +2541,9 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "network",
+     "verb": "mint",
      "flags": [
-      "--network",
+      "--network-hash",
       "$net"
      ]
     },
@@ -2532,9 +2558,9 @@
     },
     {
      "kind": "call",
-     "label": "v1",
-     "role": "voter",
-     "verb": "stop",
+     "label": "officer",
+     "role": "officer",
+     "verb": "task-sign",
      "flags": [
       "extra"
      ]
@@ -2543,56 +2569,29 @@
      "kind": "call",
      "label": "v1",
      "role": "voter",
-     "verb": "propose-admin",
+     "verb": "propose-network-revision",
      "flags": [
       "--network",
       "$net",
-      "--threshold",
-      "rad=1"
+      "--relays-file",
+      "rel/relays"
      ]
     },
     {
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "use-default-registration-fields",
+     "verb": "timeline",
      "flags": [
-      "--json"
+      "--json=1"
      ]
     },
     {
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "revise-election",
-     "flags": [
-      "--network",
-      "$net",
-      "--election",
-      "$election",
-      "--revision-file",
-      "r.json"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "remove-attestation-policy",
-     "flags": [
-      "--timeout-ms",
-      "abc"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "admin",
-     "flags": [
-      "--network",
-      "abc"
-     ]
+     "verb": "cancel-admin-change",
+     "flags": []
     },
     {
      "kind": "call",
@@ -2600,29 +2599,61 @@
      "role": "officer",
      "verb": "mint",
      "flags": [
-      "--network-hash",
-      "ffffffffffffffffffffffffffffffff",
-      "--code-file",
-      "$secret/c2",
-      "--fingerprint-file",
-      "$secret/f2"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "remove-registration-field",
-     "flags": [
       "--args-json",
-      "[1]"
+      "{\"x\":1}"
      ]
     },
     {
      "kind": "call",
      "label": "kh-a",
      "role": "keyholder",
-     "verb": "withdraw-ballot",
+     "verb": "registration-fields",
+     "flags": [
+      "-x"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "set-registration-field",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--field",
+      "x",
+      "--tier",
+      "public",
+      "--requirement",
+      "required"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "keyholder",
+     "verb": "set-attestation-policy",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--confirm",
+      "--required",
+      "yes"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "mint",
      "flags": [
       "--x",
       "1",
@@ -2695,54 +2726,7 @@
      "kind": "call",
      "label": "v1",
      "role": "voter",
-     "verb": "registration-policy",
-     "flags": [
-      "--network",
-      "$net"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "invite-keyholder",
-     "flags": [
-      "--network",
-      "$net",
-      "--election",
-      "$election",
-      "--token-file",
-      "$token"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "kh-a",
-     "role": "keyholder",
-     "verb": "create-election",
-     "flags": []
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "task-sign",
-     "flags": []
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "Bad_Verb",
-     "flags": [
-      "--json"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "bridge-config",
+     "verb": "registration-fields",
      "flags": [
       "--args-json",
       "{}"
@@ -2752,17 +2736,56 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "set-bridge-url",
+     "verb": "remove-attestation-policy",
      "flags": [
       "--network",
       "$net",
-      "--authority",
-      "$authority",
-      "--url",
-      "https://bridge.example/api",
+      "--election",
+      "$election",
       "--token-file",
-      "$token"
+      "$token",
+      "--confirm"
      ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "propose-network-revision",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "authority-id",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "authority-id",
+     "flags": [
+      "--no-x"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "verbs",
+     "flags": [
+      "--timeout-ms",
+      "60000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "set-disclosure-policy",
+     "flags": []
     },
     {
      "kind": "call",
@@ -2828,11 +2851,11 @@
      "err": [
       {
        "error": {
-        "name": "VerbRefusal",
-        "code": "network-unknown",
-        "message": "officer verb refused (network-unknown)",
+        "name": "NetworkVerbError",
+        "code": "bad-arg",
+        "message": "officer verb refused (bad-arg codeFile)",
         "chain": [
-         "VerbRefusal"
+         "NetworkVerbError"
         ]
        }
       }
@@ -2873,21 +2896,15 @@
      ]
     },
     {
+     "exit": 2,
+     "out": [],
+     "err": [
+      "vt: bad arguments (bad-flag-name)"
+     ]
+    },
+    {
      "exit": 1,
-     "out": [
-      {
-       "ok": false,
-       "error": {
-        "name": "ApprovalRefusal",
-        "code": "token-absent",
-        "message": "approval refused (token-absent)",
-        "chain": [
-         "ApprovalRefusal"
-        ]
-       },
-       "ms": "<time>"
-      }
-     ],
+     "out": [],
      "err": [
       {
        "error": {
@@ -2908,8 +2925,8 @@
       {
        "error": {
         "name": "NetworkVerbError",
-        "code": "secret-path-relative",
-        "message": "officer verb refused (secret-path-relative)",
+        "code": "unknown-arg",
+        "message": "officer verb refused (unknown-arg)",
         "chain": [
          "NetworkVerbError"
         ]
@@ -2921,7 +2938,7 @@
      "exit": 2,
      "out": [],
      "err": [
-      "vt: bad arguments (timeout-shape)"
+      "vt: bad arguments (short-option)"
      ]
     },
     {
@@ -2931,26 +2948,10 @@
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "bad-network-hash",
-        "message": "officer verb refused (bad-network-hash)",
+        "code": "network-unknown",
+        "message": "officer verb refused (network-unknown)",
         "chain": [
          "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "NetworkVerbError",
-        "code": "identity-absent",
-        "message": "officer verb refused (identity-absent)",
-        "chain": [
-         "NetworkVerbError"
         ]
        }
       }
@@ -2960,7 +2961,11 @@
      "exit": 2,
      "out": [],
      "err": [
-      "vt: bad arguments (args-json-shape)"
+      {
+       "error": {
+        "name": "NoSuchVerb"
+       }
+      }
      ]
     },
     {
@@ -3050,44 +3055,6 @@
      ]
     },
     {
-     "exit": 2,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "NoSuchVerb"
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "name-required",
-        "message": "officer verb refused (name-required)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 2,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "NoSuchVerb"
-       }
-      }
-     ]
-    },
-    {
      "exit": 1,
      "out": [],
      "err": [
@@ -3095,30 +3062,7 @@
        "error": {
         "name": "VerbRefusal",
         "code": "network-required",
-        "message": "officer verb refused (network-required)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 2,
-     "out": [],
-     "err": [
-      "vt: invalid verb name (see vt <role> --help)"
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "network-required",
-        "message": "intake verb refused (network-required)",
+        "message": "voter verb refused (network-required)",
         "chain": [
          "VerbRefusal"
         ]
@@ -3133,8 +3077,121 @@
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "identity-absent",
-        "message": "intake verb refused (identity-absent)",
+        "code": "network-unknown",
+        "message": "officer verb refused (network-unknown)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "change-required",
+        "message": "officer verb refused (change-required)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "NetworkVerbError",
+        "code": "bad-arg",
+        "message": "officer verb refused (bad-arg networkHash)",
+        "chain": [
+         "NetworkVerbError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "NetworkVerbError",
+        "code": "unknown-arg",
+        "message": "officer verb refused (unknown-arg)",
+        "chain": [
+         "NetworkVerbError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "role": "officer",
+       "verbs": [
+        "admin",
+        "apply-network-revision",
+        "authority-id",
+        "ballot-submit",
+        "bridge-config",
+        "cancel-admin-change",
+        "cancel-network-revision",
+        "certifications",
+        "create-election",
+        "election",
+        "elections",
+        "enable-intake",
+        "found",
+        "invite-keyholder",
+        "join",
+        "keyholder-policy",
+        "mint",
+        "network",
+        "propose-admin",
+        "propose-network-revision",
+        "readback",
+        "registration-policy",
+        "remove-attestation-policy",
+        "remove-disclosure-policy",
+        "remove-registration-field",
+        "renew-intake-key",
+        "resend-network-revision",
+        "revise-election",
+        "revise-user",
+        "set-attestation-policy",
+        "set-bridge-url",
+        "set-disclosure-policy",
+        "set-registration-field",
+        "stop",
+        "task-sign",
+        "tasks",
+        "use-default-registration-fields",
+        "withdraw-ballot"
+       ]
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "field-required",
+        "message": "officer verb refused (field-required)",
         "chain": [
          "VerbRefusal"
         ]
@@ -3188,45 +3245,55 @@
     },
     {
      "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "forget-networks",
+     "flags": []
+    },
+    {
+     "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "elections",
+     "verb": "propose-admin",
      "flags": [
-      "--network",
-      "$net"
+      "--timeout-ms",
+      "60000"
      ]
     },
     {
      "kind": "call",
-     "label": "kh-a",
-     "role": "keyholder",
-     "verb": "apply-network-revision",
+     "label": "officer",
+     "role": "officer",
+     "verb": "set-attestation-policy",
      "flags": [
       "--args-json",
-      "{\"x\":1}"
+      "{\"x\":1}",
+      "--x",
+      "2"
      ]
     },
     {
      "kind": "call",
-     "label": "kh-a",
-     "role": "keyholder",
-     "verb": "revise-election",
-     "flags": [
-      "--json=1"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "kh-a",
-     "role": "keyholder",
+     "label": "officer",
+     "role": "officer",
      "verb": "revise-election",
      "flags": [
       "--network",
       "$net",
       "--election",
-      "election-1",
-      "--revision-file",
-      "$revision-file"
+      "$election"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "withdraw-ballot",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election"
      ]
     },
     {
@@ -3252,9 +3319,19 @@
     },
     {
      "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "join",
+     "flags": [
+      "--timeout-ms",
+      "abc"
+     ]
+    },
+    {
+     "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "invite-keyholder",
+     "verb": "remove-attestation-policy",
      "flags": [
       "--network",
       "$net",
@@ -3262,17 +3339,7 @@
       "$election",
       "--token-file",
       "$token",
-      "--name",
-      "kh-a"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "kh-a",
-     "role": "keyholder",
-     "verb": "decline",
-     "flags": [
-      "--json"
+      "--confirm"
      ]
     },
     {
@@ -3300,10 +3367,10 @@
      "kind": "call",
      "label": "kh-a",
      "role": "officer",
-     "verb": "admin",
+     "verb": "apply-network-revision",
      "flags": [
       "--network",
-      "abc"
+      "$net"
      ]
     },
     {
@@ -3364,89 +3431,47 @@
     },
     {
      "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "tasks",
-     "flags": [
-      "--network",
-      "$net"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "authority-id",
-     "flags": [
-      "--network-hash",
-      "abc"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "renew-intake-key",
-     "flags": [
-      "--network",
-      "$net",
-      "--authority",
-      "$authority"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "create-election",
-     "flags": [
-      "--timeout-ms",
-      "60000"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "use-default-registration-fields",
-     "flags": [
-      "--network",
-      "$net",
-      "--election",
-      "$election",
-      "--confirm"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "bridge-config",
-     "flags": [
-      "-x"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "tasks",
-     "flags": [
-      "--json=1"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "propose-admin",
+     "label": "v1",
+     "role": "voter",
+     "verb": "timeline",
      "flags": []
     },
     {
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "remove-attestation-policy",
+     "verb": "verbs",
+     "flags": [
+      "--args-json",
+      "[1]"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "tasks",
+     "flags": [
+      "--network",
+      "$net",
+      "--json"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "tasks",
+     "flags": [
+      "--args-json",
+      "[1]"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "set-registration-field",
      "flags": [
       "--network",
       "$net",
@@ -3455,8 +3480,45 @@
       "--token-file",
       "$token",
       "--confirm",
-      "--confirm",
-      "yes"
+      "--field",
+      "9x",
+      "--tier",
+      "public",
+      "--requirement",
+      "required"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "officer",
+     "verb": "Bad_Verb",
+     "flags": [
+      "--args-json",
+      "{\"x\":1}"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "tasks",
+     "flags": [
+      "--network",
+      "$net",
+      "--x",
+      "1"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "tasks",
+     "flags": [
+      "--network",
+      "$net",
+      "--json"
      ]
     },
     {
@@ -3507,14 +3569,24 @@
      "err": []
     },
     {
+     "exit": 0,
+     "out": [
+      {
+       "cleared": true,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
      "exit": 1,
      "out": [],
      "err": [
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "network-unknown",
-        "message": "officer verb refused (network-unknown)",
+        "code": "change-required",
+        "message": "officer verb refused (change-required)",
         "chain": [
          "VerbRefusal"
         ]
@@ -3526,27 +3598,37 @@
      "exit": 2,
      "out": [],
      "err": [
+      "vt: bad arguments (duplicate-arg)"
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
       {
        "error": {
-        "name": "NoSuchVerb"
+        "name": "VerbRefusal",
+        "code": "revision-file-required",
+        "message": "officer verb refused (revision-file-required)",
+        "chain": [
+         "VerbRefusal"
+        ]
        }
       }
      ]
     },
     {
-     "exit": 2,
-     "out": [],
-     "err": [
-      "vt: bad arguments (bad-flag-name)"
-     ]
-    },
-    {
-     "exit": 2,
+     "exit": 1,
      "out": [],
      "err": [
       {
        "error": {
-        "name": "NoSuchVerb"
+        "name": "VerbRefusal",
+        "code": "ballot-required",
+        "message": "officer verb refused (ballot-required)",
+        "chain": [
+         "VerbRefusal"
+        ]
        }
       }
      ]
@@ -3584,6 +3666,13 @@
      ]
     },
     {
+     "exit": 2,
+     "out": [],
+     "err": [
+      "vt: bad arguments (timeout-shape)"
+     ]
+    },
+    {
      "exit": 1,
      "out": [],
      "err": [
@@ -3594,35 +3683,6 @@
         "message": "officer verb refused (network-unknown)",
         "chain": [
          "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [
-      {
-       "ok": false,
-       "error": {
-        "name": "KeyholderVerbError",
-        "code": "bad-args",
-        "message": "keyholder decline refused (bad-args) field=network",
-        "chain": [
-         "KeyholderVerbError"
-        ]
-       },
-       "ms": "<time>"
-      }
-     ],
-     "err": [
-      {
-       "error": {
-        "name": "KeyholderVerbError",
-        "code": "bad-args",
-        "message": "keyholder decline refused (bad-args) field=network",
-        "chain": [
-         "KeyholderVerbError"
         ]
        }
       }
@@ -3718,6 +3778,42 @@
       {
        "error": {
         "name": "VerbRefusal",
+        "code": "network-required",
+        "message": "voter verb refused (network-required)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 2,
+     "out": [],
+     "err": [
+      "vt: bad arguments (args-json-shape)"
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [
+      {
+       "ok": false,
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-unknown",
+        "message": "officer verb refused (network-unknown)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       },
+       "ms": "<time>"
+      }
+     ],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
         "code": "network-unknown",
         "message": "officer verb refused (network-unknown)",
         "chain": [
@@ -3728,35 +3824,10 @@
      ]
     },
     {
-     "exit": 1,
+     "exit": 2,
      "out": [],
      "err": [
-      {
-       "error": {
-        "name": "NetworkVerbError",
-        "code": "bad-network-hash",
-        "message": "officer verb refused (bad-network-hash)",
-        "chain": [
-         "NetworkVerbError"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "ApprovalRefusal",
-        "code": "token-absent",
-        "message": "approval refused (token-absent)",
-        "chain": [
-         "ApprovalRefusal"
-        ]
-       }
-      }
+      "vt: bad arguments (args-json-shape)"
      ]
     },
     {
@@ -3766,26 +3837,10 @@
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "network-required",
-        "message": "officer verb refused (network-required)",
+        "code": "field-required",
+        "message": "officer verb refused (field-required)",
         "chain": [
          "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "ApprovalRefusal",
-        "code": "token-absent",
-        "message": "approval refused (token-absent)",
-        "chain": [
-         "ApprovalRefusal"
         ]
        }
       }
@@ -3795,30 +3850,7 @@
      "exit": 2,
      "out": [],
      "err": [
-      "vt: bad arguments (short-option)"
-     ]
-    },
-    {
-     "exit": 2,
-     "out": [],
-     "err": [
-      "vt: bad arguments (bad-flag-name)"
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "change-required",
-        "message": "officer verb refused (change-required)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
+      "vt: invalid verb name (see vt <role> --help)"
      ]
     },
     {
@@ -3830,6 +3862,35 @@
         "name": "VerbRefusal",
         "code": "bad-arg",
         "message": "officer verb refused (bad-arg)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [
+      {
+       "ok": false,
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-unknown",
+        "message": "officer verb refused (network-unknown)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       },
+       "ms": "<time>"
+      }
+     ],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-unknown",
+        "message": "officer verb refused (network-unknown)",
         "chain": [
          "VerbRefusal"
         ]
@@ -3892,7 +3953,7 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "revise-election",
+     "verb": "resend-network-revision",
      "flags": [
       "--x",
       "1"
@@ -3993,18 +4054,6 @@
      "kind": "call",
      "label": "kh-a",
      "role": "keyholder",
-     "verb": "elections",
-     "flags": [
-      "--network",
-      "$net",
-      "--x",
-      "1"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "kh-a",
-     "role": "keyholder",
      "verb": "enable-intake",
      "flags": [
       "--network",
@@ -4015,18 +4064,18 @@
     },
     {
      "kind": "call",
-     "label": "officer",
+     "label": "kh-a",
      "role": "officer",
-     "verb": "Bad_Verb",
+     "verb": "forget-networks",
      "flags": [
-      "-x"
+      "--json"
      ]
     },
     {
      "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "elections",
+     "label": "v1",
+     "role": "voter",
+     "verb": "election",
      "flags": [
       "--network",
       "$net"
@@ -4036,8 +4085,38 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "propose-admin",
-     "flags": []
+     "verb": "remove-registration-field",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token",
+      "--confirm",
+      "--field",
+      "nope"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "officer",
+     "verb": "decline",
+     "flags": [
+      "--args-json",
+      "{\"x\":1}"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "elections",
+     "flags": [
+      "--args-json",
+      "{}"
+     ]
     },
     {
      "kind": "call",
@@ -4049,19 +4128,9 @@
       "$net",
       "--election",
       "$election",
+      "--token-file",
+      "$token",
       "--confirm"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "v1",
-     "role": "voter",
-     "verb": "registration-policy",
-     "flags": [
-      "--network",
-      "$net",
-      "--election",
-      "$election"
      ]
     },
     {
@@ -4099,7 +4168,7 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "revise-user",
+     "verb": "revise-election",
      "flags": [
       "--args-json",
       "{\"x\":1}",
@@ -4111,10 +4180,14 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "authority-id",
+     "verb": "ballot-submit",
      "flags": [
-      "--network-hash",
-      "$net"
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--token-file",
+      "$token"
      ]
     },
     {
@@ -4358,20 +4431,37 @@
     },
     {
      "exit": 2,
-     "out": [],
+     "out": [
+      {
+       "ok": false,
+       "error": {
+        "name": "WrongRole"
+       }
+      }
+     ],
      "err": [
       {
        "error": {
-        "name": "NoSuchVerb"
+        "name": "WrongRole"
        }
       }
      ]
     },
     {
-     "exit": 2,
+     "exit": 1,
      "out": [],
      "err": [
-      "vt: invalid verb name (see vt <role> --help)"
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-not-open",
+        "message": "voter verb refused (network-not-open)",
+        "chain": [
+         "VerbRefusal",
+         "NetworkOpenError"
+        ]
+       }
+      }
      ]
     },
     {
@@ -4391,14 +4481,25 @@
      ]
     },
     {
+     "exit": 2,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "WrongRole"
+       }
+      }
+     ]
+    },
+    {
      "exit": 1,
      "out": [],
      "err": [
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "change-required",
-        "message": "officer verb refused (change-required)",
+        "code": "bad-network-hash",
+        "message": "officer verb refused (bad-network-hash)",
         "chain": [
          "VerbRefusal"
         ]
@@ -4412,23 +4513,12 @@
      "err": [
       {
        "error": {
-        "name": "ApprovalRefusal",
-        "code": "token-absent",
-        "message": "approval refused (token-absent)",
+        "name": "VerbRefusal",
+        "code": "network-unknown",
+        "message": "officer verb refused (network-unknown)",
         "chain": [
-         "ApprovalRefusal"
+         "VerbRefusal"
         ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 2,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "NoSuchVerb"
        }
       }
      ]
@@ -4485,11 +4575,11 @@
      "err": [
       {
        "error": {
-        "name": "NetworkVerbError",
+        "name": "VerbRefusal",
         "code": "network-unknown",
         "message": "officer verb refused (network-unknown)",
         "chain": [
-         "NetworkVerbError"
+         "VerbRefusal"
         ]
        }
       }
@@ -4601,7 +4691,7 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "admin",
+     "verb": "apply-network-revision",
      "flags": [
       "--x",
       "1",
@@ -4613,17 +4703,48 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "tasks",
+     "verb": "timeline",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "keyholders",
      "flags": [
-      "--network",
-      "$net"
+      "--timeout-ms",
+      "60000"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "kh-a",
+     "role": "keyholder",
+     "verb": "join",
+     "flags": [
+      "--x",
+      "1",
+      "--x",
+      "2"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--x",
+      "1",
+      "--x",
+      "2"
      ]
     },
     {
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "set-attestation-policy",
+     "verb": "use-default-registration-fields",
      "flags": [
       "--network",
       "$net",
@@ -4631,33 +4752,7 @@
       "$election",
       "--token-file",
       "$token",
-      "--confirm",
-      "--required",
-      "false"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "nope",
-     "flags": [
-      "--x",
-      "1",
-      "--x",
-      "2"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "withdraw-ballot",
-     "flags": [
-      "--x",
-      "1",
-      "--x",
-      "2"
+      "--confirm"
      ]
     },
     {
@@ -4669,33 +4764,14 @@
       "--network",
       "$net",
       "--election",
-      "$election"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "set-disclosure-policy",
-     "flags": [
-      "--network",
-      "$net",
-      "--election",
-      "$election",
-      "--token-file",
-      "$token",
-      "--confirm",
-      "--field",
-      "Ghost",
-      "--audience",
-      "district"
+      "election-1"
      ]
     },
     {
      "kind": "call",
      "label": "v1",
      "role": "voter",
-     "verb": "readback",
+     "verb": "registration-fields",
      "flags": [
       "--timeout-ms",
       "abc"
@@ -4735,12 +4811,10 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "election",
+     "verb": "elections",
      "flags": [
       "--network",
-      "$net",
-      "--election",
-      "$election"
+      "$net"
      ]
     },
     {
@@ -4768,107 +4842,65 @@
      "kind": "call",
      "label": "officer",
      "role": "officer",
-     "verb": "tasks",
+     "verb": "timeline",
+     "flags": [
+      "--json"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "renew-intake-key",
+     "flags": [
+      "--json"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "keyholder-policy",
      "flags": [
       "--network",
       "$net",
-      "--json"
+      "--election",
+      "$election",
+      "--threshold",
+      "2",
+      "--keyholders",
+      "kh-a,kh-b,kh-c"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "apply-network-revision",
+     "flags": [
+      "--network",
+      "$net",
+      "--token-file",
+      "$token"
      ]
     },
     {
      "kind": "call",
      "label": "v1",
      "role": "voter",
-     "verb": "revise-election",
+     "verb": "network",
      "flags": [
       "--network",
-      "$net",
-      "--election",
-      "$election",
-      "--revision-file",
-      "r.json"
+      "$net"
      ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "bridge-config",
-     "flags": []
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "registration-policy",
-     "flags": [
-      "--no-x"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "set-attestation-policy",
-     "flags": [
-      "--network",
-      "$net",
-      "--election",
-      "$election",
-      "--token-file",
-      "$token",
-      "--confirm",
-      "--required",
-      "yes"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "propose-network-revision",
-     "flags": [
-      "--network",
-      "$net",
-      "--relays-file",
-      "$relays-file",
-      "--tsa-count",
-      "0"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "bridge-config",
-     "flags": []
     },
     {
      "kind": "call",
      "label": "kh-a",
      "role": "keyholder",
-     "verb": "admin",
+     "verb": "forget-networks",
      "flags": [
-      "--args-json",
-      "{}"
-     ]
-    },
-    {
-     "kind": "call",
-     "label": "officer",
-     "role": "officer",
-     "verb": "invite-keyholder",
-     "flags": [
-      "--network",
-      "$net",
-      "--election",
-      "$election",
-      "--token-file",
-      "$token",
-      "--name",
-      "kh c",
-      "--share-name",
-      "Bad"
+      "--json"
      ]
     },
     {
@@ -4878,7 +4910,35 @@
      "verb": "cancel-network-revision",
      "flags": [
       "--network",
-      "$net"
+      "bad"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "verbs",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "keyholder-policy",
+     "flags": [
+      "-x"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "accept",
+     "flags": [
+      "--args-json",
+      "{\"x\":1}",
+      "--x",
+      "2"
      ]
     },
     {
@@ -4961,33 +5021,12 @@
      ]
     },
     {
-     "exit": 1,
+     "exit": 2,
      "out": [],
      "err": [
       {
        "error": {
-        "name": "VerbRefusal",
-        "code": "network-unknown",
-        "message": "officer verb refused (network-unknown)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "network-unknown",
-        "message": "officer verb refused (network-unknown)",
-        "chain": [
-         "VerbRefusal"
-        ]
+        "name": "NoSuchVerb"
        }
       }
      ]
@@ -5009,9 +5048,25 @@
      "err": [
       {
        "error": {
+        "name": "KeyholderVerbError",
+        "code": "bad-args",
+        "message": "keyholder join refused (bad-args) field=x",
+        "chain": [
+         "KeyholderVerbError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
         "name": "VerbRefusal",
         "code": "bad-arg",
-        "message": "officer verb refused (bad-arg)",
+        "message": "voter verb refused (bad-arg)",
         "chain": [
          "VerbRefusal"
         ]
@@ -5116,16 +5171,34 @@
      ]
     },
     {
+     "exit": 2,
+     "out": [
+      {
+       "ok": false,
+       "error": {
+        "name": "NoSuchVerb"
+       }
+      }
+     ],
+     "err": [
+      {
+       "error": {
+        "name": "NoSuchVerb"
+       }
+      }
+     ]
+    },
+    {
      "exit": 1,
      "out": [
       {
        "ok": false,
        "error": {
-        "name": "VerbRefusal",
-        "code": "network-unknown",
-        "message": "officer verb refused (network-unknown)",
+        "name": "ApprovalRefusal",
+        "code": "token-absent",
+        "message": "approval refused (token-absent)",
         "chain": [
-         "VerbRefusal"
+         "ApprovalRefusal"
         ]
        },
        "ms": "<time>"
@@ -5134,6 +5207,38 @@
      "err": [
       {
        "error": {
+        "name": "ApprovalRefusal",
+        "code": "token-absent",
+        "message": "approval refused (token-absent)",
+        "chain": [
+         "ApprovalRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-unknown",
+        "message": "officer verb refused (network-unknown)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
         "name": "VerbRefusal",
         "code": "network-unknown",
         "message": "officer verb refused (network-unknown)",
@@ -5147,6 +5252,24 @@
     {
      "exit": 2,
      "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "NoSuchVerb"
+       }
+      }
+     ]
+    },
+    {
+     "exit": 2,
+     "out": [
+      {
+       "ok": false,
+       "error": {
+        "name": "NoSuchVerb"
+       }
+      }
+     ],
      "err": [
       {
        "error": {
@@ -5162,8 +5285,8 @@
       {
        "error": {
         "name": "VerbRefusal",
-        "code": "network-required",
-        "message": "intake verb refused (network-required)",
+        "code": "bad-network-hash",
+        "message": "officer verb refused (bad-network-hash)",
         "chain": [
          "VerbRefusal"
         ]
@@ -5172,110 +5295,36 @@
      ]
     },
     {
-     "exit": 1,
-     "out": [],
-     "err": [
+     "exit": 0,
+     "out": [
       {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "bad-arg",
-        "message": "officer verb refused (bad-arg)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
+       "role": "voter",
+       "verbs": [
+        "election",
+        "forget-networks",
+        "join",
+        "keyholders",
+        "readback",
+        "registration-fields",
+        "stop",
+        "timeline"
+       ]
       }
-     ]
+     ],
+     "err": []
     },
     {
-     "exit": 1,
+     "exit": 2,
      "out": [],
      "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "required-invalid",
-        "message": "officer verb refused (required-invalid)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "network-unknown",
-        "message": "officer verb refused (network-unknown)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "network-required",
-        "message": "intake verb refused (network-required)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
+      "vt: bad arguments (short-option)"
      ]
     },
     {
      "exit": 2,
      "out": [],
      "err": [
-      {
-       "error": {
-        "name": "NoSuchVerb"
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "share-name-invalid",
-        "message": "officer verb refused (share-name-invalid)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "VerbRefusal",
-        "code": "network-unknown",
-        "message": "officer verb refused (network-unknown)",
-        "chain": [
-         "VerbRefusal"
-        ]
-       }
-      }
+      "vt: bad arguments (duplicate-arg)"
      ]
     },
     {
@@ -5996,7 +6045,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net",
+      "$net@officer",
       "--expect-name",
       "River Town"
      ]
@@ -6012,7 +6061,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net",
+      "$net@officer",
       "--expect-name",
       "River Town",
       "--token-file",
@@ -6030,7 +6079,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net"
+      "$net@officer"
      ]
     },
     {
@@ -6088,7 +6137,7 @@
      "verb": "accept",
      "flags": [
       "--network",
-      "$net",
+      "$net@officer",
       "--share-file",
       "$share/seat-kh-a"
      ]
@@ -6104,7 +6153,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net"
+      "$net@officer"
      ]
     },
     {
@@ -6118,7 +6167,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net",
+      "$net@officer",
       "--expect-name",
       "River Town",
       "--code",
@@ -6136,7 +6185,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net",
+      "$net@officer",
       "--expect-name",
       "River Town",
       "--x",
@@ -6154,7 +6203,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net",
+      "$net@officer",
       "--expect-name",
       "River Town",
       "--args-json",
@@ -6172,7 +6221,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net",
+      "$net@officer",
       "--expect-name",
       "Other Town",
       "--token-file",
@@ -6190,7 +6239,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net",
+      "$net@officer",
       "--expect-name",
       "River Town"
      ]
@@ -6206,7 +6255,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net",
+      "$net@officer",
       "--expect-name",
       "River Town",
       "--token-file",
@@ -6224,7 +6273,7 @@
       "--expect-fingerprint-file",
       "$secret/kh-fp",
       "--network-hash",
-      "$net",
+      "$net@officer",
       "--expect-name",
       "River Town",
       "--token-file",
@@ -6238,7 +6287,7 @@
      "verb": "accept",
      "flags": [
       "--network",
-      "$net"
+      "$net@officer"
      ]
     },
     {
@@ -6248,7 +6297,7 @@
      "verb": "accept",
      "flags": [
       "--network",
-      "$net",
+      "$net@officer",
       "--share-file",
       "rel/share"
      ]
@@ -6260,7 +6309,7 @@
      "verb": "accept",
      "flags": [
       "--network",
-      "$net",
+      "$net@officer",
       "--share-file",
       "$share/seat-none"
      ]
@@ -6272,7 +6321,7 @@
      "verb": "accept",
      "flags": [
       "--network",
-      "$net",
+      "$net@officer",
       "--share-file",
       "$share/seat-kh-a",
       "--share",
@@ -6286,7 +6335,7 @@
      "verb": "decline",
      "flags": [
       "--network",
-      "$net",
+      "$net@officer",
       "--share-file",
       "$share/seat-kh-b"
      ]
@@ -6298,7 +6347,7 @@
      "verb": "decline",
      "flags": [
       "--network",
-      "$net",
+      "$net@officer",
       "--share-file",
       "$share/seat-kh-b"
      ]
@@ -6310,7 +6359,7 @@
      "verb": "accept",
      "flags": [
       "--network",
-      "$net",
+      "$net@officer",
       "--share-file",
       "$share/seat-kh-b",
       "--token-file",
@@ -6324,7 +6373,7 @@
      "verb": "accept",
      "flags": [
       "--network",
-      "$net",
+      "$net@officer",
       "--share-file",
       "$share/seat-kh-a"
      ]
@@ -6336,7 +6385,7 @@
      "verb": "accept",
      "flags": [
       "--network",
-      "$net",
+      "$net@officer",
       "--share-file",
       "$share/seat-kh-a",
       "--token-file",
@@ -6350,7 +6399,7 @@
      "verb": "accept",
      "flags": [
       "--network",
-      "$net",
+      "$net@officer",
       "--share-file",
       "$share/seat-kh-a",
       "--token-file",
@@ -6634,8 +6683,8 @@
       {
        "error": {
         "name": "NetworkVerbError",
-        "code": "preview-mismatch",
-        "message": "officer verb refused (preview-mismatch)",
+        "code": "token-required",
+        "message": "officer verb refused (token-required)",
         "chain": [
          "NetworkVerbError"
         ]
@@ -6644,36 +6693,49 @@
      ]
     },
     {
-     "exit": 1,
-     "out": [],
-     "err": [
+     "exit": 0,
+     "out": [
       {
-       "error": {
-        "name": "NetworkVerbError",
-        "code": "preview-mismatch",
-        "message": "officer verb refused (preview-mismatch)",
-        "chain": [
-         "NetworkVerbError"
-        ]
-       }
+       "networkHash8": "#2",
+       "outcome": "joined",
+       "admittedVia": "redeemed",
+       "joinMs": "<time>",
+       "steps": [
+        "admitting",
+        "syncing",
+        "verifying",
+        "done"
+       ],
+       "isJoinedNetwork": true,
+       "selfVouched": true,
+       "trustSaved": true,
+       "ownerTrust": "ok",
+       "posture": "production"
       }
-     ]
+     ],
+     "err": []
     },
     {
-     "exit": 1,
-     "out": [],
-     "err": [
+     "exit": 0,
+     "out": [
       {
-       "error": {
-        "name": "NetworkVerbError",
-        "code": "preview-mismatch",
-        "message": "officer verb refused (preview-mismatch)",
-        "chain": [
-         "NetworkVerbError"
-        ]
-       }
+       "networkHash8": "#2",
+       "outcome": "already-joined",
+       "admittedVia": "already-member",
+       "joinMs": "<time>",
+       "steps": [
+        "admitting",
+        "syncing",
+        "done"
+       ],
+       "isJoinedNetwork": true,
+       "selfVouched": true,
+       "trustSaved": true,
+       "ownerTrust": "ok",
+       "posture": "production"
       }
-     ]
+     ],
+     "err": []
     },
     {
      "exit": 1,
@@ -6740,14 +6802,24 @@
      ]
     },
     {
+     "exit": 0,
+     "out": [
+      {
+       "declined": true,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
      "exit": 1,
      "out": [],
      "err": [
       {
        "error": {
         "name": "KeyholderVerbError",
-        "code": "network-not-open",
-        "message": "keyholder decline refused (network-not-open)",
+        "code": "already-answered",
+        "message": "keyholder decline refused (already-answered)",
         "chain": [
          "KeyholderVerbError"
         ]
@@ -6762,8 +6834,8 @@
       {
        "error": {
         "name": "KeyholderVerbError",
-        "code": "network-not-open",
-        "message": "keyholder decline refused (network-not-open)",
+        "code": "already-answered",
+        "message": "keyholder accept refused (already-answered) unwraps=0",
         "chain": [
          "KeyholderVerbError"
         ]
@@ -6778,8 +6850,8 @@
       {
        "error": {
         "name": "KeyholderVerbError",
-        "code": "network-not-open",
-        "message": "keyholder accept refused (network-not-open) unwraps=0",
+        "code": "auth-denied",
+        "message": "keyholder accept refused (auth-denied) unwraps=0",
         "chain": [
          "KeyholderVerbError"
         ]
@@ -6788,20 +6860,18 @@
      ]
     },
     {
-     "exit": 1,
-     "out": [],
-     "err": [
+     "exit": 0,
+     "out": [
       {
-       "error": {
-        "name": "KeyholderVerbError",
-        "code": "network-not-open",
-        "message": "keyholder accept refused (network-not-open) unwraps=0",
-        "chain": [
-         "KeyholderVerbError"
-        ]
-       }
+       "accepted": true,
+       "userId8": "#7",
+       "election8": "election",
+       "acceptUnwraps": 0,
+       "attempts": 1,
+       "ms": "<time>"
       }
-     ]
+     ],
+     "err": []
     },
     {
      "exit": 1,
@@ -6810,24 +6880,8 @@
       {
        "error": {
         "name": "KeyholderVerbError",
-        "code": "network-not-open",
-        "message": "keyholder accept refused (network-not-open) unwraps=0",
-        "chain": [
-         "KeyholderVerbError"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "exit": 1,
-     "out": [],
-     "err": [
-      {
-       "error": {
-        "name": "KeyholderVerbError",
-        "code": "network-not-open",
-        "message": "keyholder accept refused (network-not-open) unwraps=0",
+        "code": "already-answered",
+        "message": "keyholder accept refused (already-answered) unwraps=0",
         "chain": [
          "KeyholderVerbError"
         ]
@@ -6841,7 +6895,7 @@
       {
        "role": "keyholder",
        "label": "kh-a",
-       "peerId8": "#7",
+       "peerId8": "#8",
        "bootN": 1,
        "recreated": false,
        "circuitReady": true,
@@ -6849,14 +6903,14 @@
        "circuitAddrs": "1+",
        "nonCircuitAddrs": 0,
        "controlConnections": "1+",
-       "ownerSetTag": "e3b0c442:0",
+       "ownerSetTag": "#9:1",
        "ownerTrust": "ok",
-       "recentCount": 0,
-       "recent0": null,
+       "recentCount": 1,
+       "recent0": "#2",
        "rssMb": "<measure>",
        "heapUsedMb": "<measure>",
        "uptimeMs": "<time>",
-       "authPrompts": 0,
+       "authPrompts": 1,
        "acceptTokenAttestations": false
       }
      ],
@@ -7817,6 +7871,36 @@
      "kind": "call",
      "label": "v1",
      "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "timeline",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "keyholders",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
      "verb": "readback",
      "flags": []
     },
@@ -8104,6 +8188,53 @@
       }
      ],
      "err": []
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "NoElectionError",
+        "message": "No election is available on the current network",
+        "chain": [
+         "NoElectionError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "no-election",
+        "message": "voter verb refused (no-election)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "no-election",
+        "message": "voter verb refused (no-election)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
     },
     {
      "exit": 0,
@@ -9645,6 +9776,839 @@
         "audienceLessSelectiveFields": []
        },
        "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "stopping": true
+      }
+     ],
+     "err": []
+    }
+   ]
+  },
+  {
+   "name": "voter-reads",
+   "script": [
+    {
+     "kind": "start",
+     "label": "officer"
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "found",
+     "flags": [
+      "--name",
+      "River Town",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "create-election",
+     "flags": [
+      "--network",
+      "$net",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "mint",
+     "flags": [
+      "--network-hash",
+      "$net",
+      "--code-file",
+      "$secret/reads-code",
+      "--fingerprint-file",
+      "$secret/reads-fp"
+     ]
+    },
+    {
+     "kind": "start",
+     "label": "v1"
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "forget-networks",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "timeline",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "keyholders",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "registration-fields",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "election-1"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "join",
+     "flags": [
+      "--code-file",
+      "$secret/reads-code",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "election",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "bad"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net",
+      "--x",
+      "1"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "timeline",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "timeline",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "keyholders",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "keyholders",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "registration-fields",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "registration-fields",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "registration-fields",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "election-1"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "registration-fields",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "bad id"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "forget-networks",
+     "flags": [
+      "--x",
+      "1"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "forget-networks",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "election",
+     "flags": [
+      "--network",
+      "$net"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "readback",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "stop",
+     "flags": []
+    },
+    {
+     "kind": "call",
+     "label": "v1",
+     "role": "voter",
+     "verb": "stop",
+     "flags": []
+    }
+   ],
+   "outcomes": [
+    {
+     "exit": 0,
+     "out": [
+      "VT-DAEMON-POSTURE party=cosys-diff-voter-reads posture=production",
+      "VT-DAEMON-READY role=officer peer=officer boot=1 readyMs=<time> recreated=false relayReadyMs=<time>"
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "networkHash": "#1",
+       "networkHash8": "#2",
+       "createMs": "<time>",
+       "recentHas": true,
+       "electionType": "o",
+       "posture": "production"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#3",
+       "defaultQuestions": "written",
+       "authorityId8": "#4",
+       "title": "vt-election",
+       "threshold": 2,
+       "seats": 2,
+       "leadMs": 600000,
+       "windowMs": 480000,
+       "belowProvenDefaults": false,
+       "votingStartsAt": "<instant>",
+       "closedAt": "<instant>",
+       "electionCount": 1,
+       "signatures": 1,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "codeFile": "<private file>",
+       "fingerprintFile": "<private file>",
+       "v": 2,
+       "chars": "<measure>",
+       "members": "1+",
+       "memberAddrsCircuitOnly": true,
+       "expiresAtPresent": true,
+       "fingerprintEqual": true,
+       "networkName8": "River To"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      "VT-DAEMON-POSTURE party=cosys-diff-voter-reads posture=production",
+      "VT-DAEMON-READY role=voter peer=v1 boot=1 readyMs=<time> recreated=false relayReadyMs=<time>"
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "cleared": true,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-not-open",
+        "message": "voter verb refused (network-not-open)",
+        "chain": [
+         "VerbRefusal",
+         "NetworkOpenError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-not-open",
+        "message": "voter verb refused (network-not-open)",
+        "chain": [
+         "VerbRefusal",
+         "NetworkOpenError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-not-open",
+        "message": "voter verb refused (network-not-open)",
+        "chain": [
+         "VerbRefusal",
+         "NetworkOpenError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-not-open",
+        "message": "voter verb refused (network-not-open)",
+        "chain": [
+         "VerbRefusal",
+         "NetworkOpenError"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "joined": true,
+       "networkHash": "#1",
+       "outcome": "joined",
+       "admittedVia": "redeemed",
+       "fingerprintMatch": false,
+       "steps": 4,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "network-required",
+        "message": "voter verb refused (network-required)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "bad-arg",
+        "message": "voter verb refused (bad-arg)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "bad-arg",
+        "message": "voter verb refused (bad-arg)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "id": "#3",
+       "title": "vt-election",
+       "state": "Upcoming",
+       "keysTotal": 2,
+       "keysReleased": null,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#3",
+       "indeterminate": false,
+       "currentStageId": null,
+       "stages": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+       ],
+       "conflicts": 0,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "bad-arg",
+        "message": "voter verb refused (bad-arg)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#3",
+       "keyholders": [
+        {
+         "name": "kh-a"
+        },
+        {
+         "name": "kh-b"
+        }
+       ],
+       "released": null,
+       "total": 2,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "bad-arg",
+        "message": "voter verb refused (bad-arg)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "election-required",
+        "message": "voter verb refused (election-required)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#3",
+       "policyRows": 8,
+       "defaulted": false,
+       "fields": [
+        {
+         "fieldName": "firstName",
+         "kind": "firstName",
+         "tier": "public",
+         "required": true
+        },
+        {
+         "fieldName": "lastName",
+         "kind": "lastName",
+         "tier": "public",
+         "required": true
+        },
+        {
+         "fieldName": "dob",
+         "kind": "dob",
+         "tier": "private",
+         "required": true
+        },
+        {
+         "fieldName": "email",
+         "kind": "email",
+         "tier": "private",
+         "required": true
+        },
+        {
+         "fieldName": "phone",
+         "kind": "phone",
+         "tier": "private",
+         "required": true
+        },
+        {
+         "fieldName": "addressLine1",
+         "kind": "addressLine1",
+         "tier": "private",
+         "required": true
+        },
+        {
+         "fieldName": "addressLine2",
+         "kind": "addressLine2",
+         "tier": "private",
+         "required": false
+        },
+        {
+         "fieldName": "addressLine3",
+         "kind": "addressLine3",
+         "tier": "private",
+         "required": false
+        }
+       ],
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#5",
+       "policyRows": 0,
+       "defaulted": true,
+       "fields": [
+        {
+         "fieldName": "firstName",
+         "kind": "firstName",
+         "tier": "public",
+         "required": true
+        },
+        {
+         "fieldName": "lastName",
+         "kind": "lastName",
+         "tier": "public",
+         "required": true
+        },
+        {
+         "fieldName": "dob",
+         "kind": "dob",
+         "tier": "private",
+         "required": true
+        },
+        {
+         "fieldName": "email",
+         "kind": "email",
+         "tier": "private",
+         "required": true
+        },
+        {
+         "fieldName": "phone",
+         "kind": "phone",
+         "tier": "private",
+         "required": true
+        },
+        {
+         "fieldName": "addressLine1",
+         "kind": "addressLine1",
+         "tier": "private",
+         "required": true
+        },
+        {
+         "fieldName": "addressLine2",
+         "kind": "addressLine2",
+         "tier": "private",
+         "required": false
+        },
+        {
+         "fieldName": "addressLine3",
+         "kind": "addressLine3",
+         "tier": "private",
+         "required": false
+        }
+       ],
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "bad-arg",
+        "message": "voter verb refused (bad-arg)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 1,
+     "out": [],
+     "err": [
+      {
+       "error": {
+        "name": "VerbRefusal",
+        "code": "bad-arg",
+        "message": "voter verb refused (bad-arg)",
+        "chain": [
+         "VerbRefusal"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "cleared": true,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "id": "#3",
+       "title": "vt-election",
+       "state": "Upcoming",
+       "keysTotal": 2,
+       "keysReleased": null,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "role": "voter",
+       "label": "v1",
+       "peerId8": "#6",
+       "bootN": 1,
+       "recreated": false,
+       "circuitReady": true,
+       "circuitViaRelay": true,
+       "circuitAddrs": "1+",
+       "nonCircuitAddrs": 0,
+       "controlConnections": "1+",
+       "ownerSetTag": null,
+       "ownerTrust": null,
+       "recentCount": 0,
+       "recent0": null,
+       "rssMb": "<measure>",
+       "heapUsedMb": "<measure>",
+       "uptimeMs": "<time>",
+       "authPrompts": 0,
+       "acceptTokenAttestations": false
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "stopping": true
       }
      ],
      "err": []
