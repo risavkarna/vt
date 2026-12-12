@@ -38,6 +38,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | C3 | Doors: for every input x, the app, vt and an agent tool give the same records. Bookkeeping times keep only their order; chosen times match exactly. | and | tested (differential) | partly: shared workflows package, no differential checker |
 | C4 | Congruence: for every wiring W, if B is bisimilar to B′ then C(W, B) is bisimilar to C(W, B′). | and | proved (CosysCalco) | not yet stated |
 | C5 | For every replicated row, validation runs before the row enters any view. | not | tested | not yet: schema note 62-48 |
+| C6 | Replication converges: for every network, once its peers have handed each other what they hold, every peer holds the same shared records, each taken through its own door (C5), and no authority record, draft or final vote leaves its peer. A user's first key is taken only for a user an acceptance signed by the invitation key names, or one the peer admitted. Added 2026-12-12 with daemon replication (plan 2.2). | and | tested (`test/laws/replication.test.ts`) | holds: strands replicate by cluster majority |
 
 ## D. Wiring
 

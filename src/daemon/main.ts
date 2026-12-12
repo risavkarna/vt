@@ -50,6 +50,7 @@ import { Attempts } from '../attempts';
 import { Cadre } from '../cadre';
 import { sharedRegistry } from '../concepts';
 import { CONCEPTS_FOR, arrivalDoor } from './arrival';
+import { Replicator } from '../replication';
 import { handle, type Peer, type Registry } from './peer';
 import type { StartOptions } from './start-args';
 
@@ -148,9 +149,19 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   }
   const storage = store.box;
   const cadre = new Cadre(join(peerDir, 'cadre'), storage, sharedRegistry);
-  const door: Arrival = arrivalDoor(storage, CONCEPTS_FOR[role]());
+  const door: Arrival = arrivalDoor(storage, CONCEPTS_FOR[role](), (u) => cadre.admitted(u));
+  let courierNow: CourierBox | null = null;
+  const replicator = new Replicator(
+    storage,
+    () => (stopping ? null : courierNow),
+    cadre,
+    sharedRegistry,
+  );
   const onArrival: Arrival = async (r) => {
-    if (!(await cadre.take(r))) await door(r);
+    if (await cadre.take(r)) return;
+    await door(r);
+    // An officer's peer hands what one member wrote on to the others (law C6).
+    void replicator.push();
   };
   /** A boot that fails after the store is open closes it and gives the lock back. */
   const release = (): void => {
@@ -185,6 +196,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   }
   const relayReadyMs = Date.now() - relayBegan;
   cadre.courier = courier;
+  courierNow = courier;
 
   let resolveStopped: (reason: string) => void = () => {};
   const stopped = new Promise<string>((r) => (resolveStopped = r));
@@ -240,6 +252,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       return recents.list();
     },
     owners: [],
+    replicate: () => replicator.push(),
     // The reply is written before the daemon goes.
     stop: (reason) => void setTimeout(() => void stop(reason), 50),
   };

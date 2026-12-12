@@ -267,6 +267,14 @@ signature tasks, elections and election.
       user and key records, then the answer naming that user, signed with the share's key. The
       peers do not yet replicate records after the join, so an answer stays on the keyholder's
       peer until the daemons replicate; DKG waits on that too.)*
+      *(2026-12-12: the daemons replicate (`src/replication.ts`, law C6). After each verb call and
+      each arrival a peer hands every shared record it holds to the parties of its networks that
+      lack it: an officer's peer to the members it admitted, a member's peer to the parties it was
+      admitted through, so an officer's peer passes one member's writes on to the others. A record
+      counts as handed once the courier delivers it. Arrivals are checked against the keys the held
+      records name, as a peer's own writes are (C5); a user's first key is taken for a user that an
+      acceptance signed with the invitation key names, or that the peer admitted. Authority records,
+      drafts and final votes stay on their peer. DKG through the daemons comes next.)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 

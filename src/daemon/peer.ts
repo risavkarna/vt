@@ -74,6 +74,8 @@ export interface Peer {
   /** The officer keys that own this peer's networks (an authority peer only). */
   /** The control database's owner keys: this device's own key once an authority join wires it. */
   readonly owners: string[];
+  /** Hands what this peer holds of its networks to the peers it knows there (law C6). */
+  readonly replicate?: () => Promise<void>;
   /** Asks the daemon to stop once the reply is written. */
   readonly stop: (reason: string) => void;
 }
@@ -108,7 +110,11 @@ export async function handle(
   if (!run) return { status: 404, body: { ok: false, error: { name: 'NoSuchVerb' } } };
   try {
     const result = await run(peer, args);
-    return { status: 200, body: { ok: true, result, ms: ms() } };
+    const took = ms();
+    // What the call wrote reaches the network's other peers before its reply (law C6), whichever
+    // door it came in by.
+    await peer.replicate?.();
+    return { status: 200, body: { ok: true, result, ms: took } };
   } catch (e) {
     if (e instanceof VerbError)
       return { status: 500, body: { ok: false, error: e.view(), ms: ms() } };

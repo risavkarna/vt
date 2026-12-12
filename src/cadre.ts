@@ -107,6 +107,18 @@ export class Cadre {
     }
   }
 
+  /** Whether this peer admitted `user` to any of its networks. */
+  admitted(user: string): boolean {
+    if (!/^[0-9a-f]{32}$/.test(user)) return false;
+    try {
+      return readdirSync(join(this.dir, 'members')).some(
+        (net) => this.memberParty(net, user) !== null,
+      );
+    } catch {
+      return false;
+    }
+  }
+
   /** The officer parties a voter was admitted to a network through, first join first. */
   joinedThrough(networkHash: string): string[] {
     try {
@@ -120,6 +132,29 @@ export class Cadre {
     } catch {
       return [];
     }
+  }
+
+  /**
+   * Every party this peer replicates with (plan 2.2, law C6): the members it admitted, on an
+   * officer's peer, and the parties it was admitted through, on a member's.
+   */
+  parties(): string[] {
+    const out = new Set<string>();
+    const list = (path: string): string[] => {
+      try {
+        return readdirSync(path);
+      } catch {
+        return [];
+      }
+    };
+    for (const net of list(join(this.dir, 'members')))
+      for (const f of list(join(this.dir, 'members', net))) {
+        const party = this.memberParty(net, f.replace(/\.json$/, ''));
+        if (party) out.add(party);
+      }
+    for (const f of list(join(this.dir, 'joined')))
+      for (const party of this.joinedThrough(f.replace(/\.json$/, ''))) out.add(party);
+    return [...out].sort();
   }
 
   /** A new voter pass for a network, held by this peer. */
