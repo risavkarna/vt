@@ -64,6 +64,7 @@ import {
   SECRET_PREFIX,
   PRIVATE_FILE_PREFIX,
   REQUEST,
+  PENDING_REQUEST,
   NO_REQUEST,
   REGISTRANT,
   NO_REGISTRANT,
@@ -268,7 +269,8 @@ async function latestBallot(twin: Twin): Promise<string> {
 
 /**
  * `$request` as the officer twin's latest `registrations` read would name it in the written-out
- * scripts: its authority's oldest pending request, or its oldest once none is pending.
+ * scripts: its authority's oldest pending request, or its oldest once none is pending. It is
+ * `$request-pending` too, which names the pending one the runner saw.
  */
 async function firstRequest(twin: Twin, authority8: string): Promise<string> {
   const d = daemonOf('officer', twin);
@@ -422,7 +424,7 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                     ? relaysFile
                     : f === REVISION
                       ? revisionFile
-                      : f === REQUEST
+                      : f === REQUEST || f === PENDING_REQUEST
                         ? request
                         : f === REGISTRANT
                           ? roster.registrant
@@ -553,9 +555,9 @@ describe('doors', () => {
         [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort(),
       );
     },
-    // The release script waits for its election's release window, about 4.5 minutes, and script
-    // `voted` 100 s for its voting window.
-    900_000,
+    // The release script waits for its election's release window, about 4.5 minutes, script
+    // `voted` 100 s for its voting window and script `pooled` about 5 minutes for its.
+    1_500_000,
   );
 
   keeps(
