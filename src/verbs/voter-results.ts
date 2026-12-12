@@ -19,6 +19,8 @@ import { networkArg, pick } from './voter-reads';
 
 const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const OPENS = new Set(['network-unknown', 'network-not-open', 'authority-unreadable']);
+/** The codes upstream's `readAgreedResults` refuses with, rather than its argument checks. */
+const READS = /^(results-|publication-unverified$|election-mismatch$|engine-unknown$)/;
 const ARGS = ['network', 'election', 'waitMs', 'requirePublished', 'expectedFiles', 'needleFile'];
 
 async function results(peer: Peer, args: Answer): Promise<Answer> {
@@ -32,8 +34,12 @@ async function results(peer: Peer, args: Answer): Promise<Answer> {
   } catch (x) {
     // The same read and refusals as the officer's, as the voter names them.
     // A network this peer cannot open is the voter's `network-not-open` (`openVoterNetwork`).
-    if (x instanceof Refusal && x.name === 'VerbRefusal')
-      throw voterRefusal(OPENS.has(x.code) ? 'network-not-open' : x.code);
+    if (x instanceof Refusal && x.name === 'VerbRefusal') {
+      if (OPENS.has(x.code)) throw voterRefusal('network-not-open');
+      // The read's own refusals keep upstream's `ResultsAgreementError` message.
+      if (READS.test(x.code)) throw new Refusal('VerbRefusal', x.code, `results refused (${x.code})`);
+      throw voterRefusal(x.code);
+    }
     throw x;
   }
 }
