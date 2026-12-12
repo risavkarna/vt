@@ -76,6 +76,7 @@ const TIMES = new Set([
   'submitMs',
   'joinMs',
   'waitMs',
+  'waitedMs',
   'digestMs',
   'completeMs',
   'detailMs',
@@ -130,6 +131,7 @@ const IDS = new Set([
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set([
   'votingStartsAt',
+  'releasingKeysAt',
   'syncedAt',
   'closedAt',
   'date',

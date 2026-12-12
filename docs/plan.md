@@ -315,7 +315,12 @@ signature tasks, elections and election.
       (`src/daemon/witness.ts`; Risav's choice, 12 Dec): a key in its `secrets/`, declared with each
       election it makes (`election_witness`), stamping polls closed once its clock passes the
       casting close. Upstream's release window opens a minute later, so the stamp is there first.
-      Still open: officer `release-window`, and an RFC 3161 TSA behind the same box.)*
+      Still open: an RFC 3161 TSA behind the same box.)*
+      *(Same day, second slice: officer `release-window` (`src/verbs/release-window.ts`), bisimilar
+      in the `release` script: a read with no token that waits up to `--wait-ms` for the window,
+      checks before k releases that no vote block opens (and, with `--needle-file`, that the needle
+      is in none), and waits up to three minutes for `--await-released` releases. Its phase is
+      upstream's: `releasing`, then `reconstructable` once k keyholders released.)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 

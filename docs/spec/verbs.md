@@ -26,8 +26,8 @@ moves a row updates it too.
 | 3 registration | 48 | 48 | 48 | 0 | 0 | 0 |
 | 4 keys | 11 | 11 | 7 | 0 | 4 | 0 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
-| 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 117 | 105 | 0 | 12 | 15 |
+| 6 results | 6 | 2 | 2 | 0 | 0 | 4 |
+| All | 132 | 118 | 106 | 0 | 12 | 14 |
 
 ## Verbs
 
@@ -122,7 +122,7 @@ moves a row updates it too.
 | officer | `approve` | Approve a registration | 3 registration | bisimilar |
 | officer | `refuse` | Refuse a registration (negative control) | 3 registration | bisimilar |
 | officer | `peer-sync` | Sync peer registrations | 3 registration | bisimilar |
-| officer | `release-window` | Open the release window | 6 results | todo |
+| officer | `release-window` | Open the release window | 6 results | bisimilar |
 | officer | `tally` | Tally the votes | 6 results | todo |
 | officer | `publish` | Publish the tally | 6 results | todo |
 | officer | `results` | Read the election results | 6 results | todo |
