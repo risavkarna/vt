@@ -118,7 +118,6 @@ async function addKey(peer: Peer, args: Answer): Promise<Answer> {
     let pub: string;
     if (recovery === true) {
       if (peer.vault.recoveryPublicKey() !== null) throw verbRefusal('recovery-key-exists');
-      peer.authPrompts++;
       try {
         pub = peer.vault.provisionRecovery(again);
       } catch (e) {

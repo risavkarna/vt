@@ -18,7 +18,7 @@
 import { bytesToHex, hexToBytes, sign, verifySignature } from '@cosys/crypto';
 import { PenLog, type Rec } from '@cosys/meta';
 
-import { USER_KEY, key } from '../concepts';
+import { ADMIN, USER_KEY, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer } from '../daemon/peer';
 import { Door } from '../door';
@@ -28,7 +28,7 @@ import { Directory } from '../signing';
 import { h16 } from '../translation/network';
 import { APPROVAL_ARGS, approvalOf, officerKey } from './admin-change';
 import { assertTestParty, openNetwork, pickArgs } from './officer';
-import { verbRefusal } from './refusals';
+import { Refusal, verbRefusal } from './refusals';
 import { assertSecretTarget, readSecretSource, writeSecretFile } from './secrets';
 
 type Body = Readonly<Record<string, unknown>>;
@@ -145,6 +145,18 @@ async function exportFoundingBundle(peer: Peer, args: Answer): Promise<Answer> {
   const { log, net, hash, me } = await openNetwork(peer, args['network']);
   const secret = officerKey(peer, token);
   try {
+    // Upstream's D-38: a revised administration carries no founding transaction to replay, so
+    // the export refuses once the primary authority has more than one administration.
+    const authority = bodyOf(net).authority;
+    const admins = log
+      .records()
+      .filter((r) => r.concept === key(ADMIN) && bodyOf(r).authority === authority);
+    if (admins.length > 1)
+      throw new Refusal(
+        'FoundingBundleExportError',
+        'admin-revised',
+        'founding bundle export refused: admin-revised',
+      );
     const records = foundingOf(log.records(), String(bodyOf(net).id));
     const digest = digestOf(records);
     const signerKey = peer.vault.publicKey()!;

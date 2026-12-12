@@ -1602,6 +1602,23 @@ function tour(built: readonly string[]): Step[] {
     ['authority-peers', net],
     ['unserve-authority', [...net, '--authority', AUTHORITY, ...token]],
     ['served-authorities', net],
+    // The founding bundle exports only while the founding administration stands (upstream D-38).
+    [
+      'export-founding-bundle',
+      [
+        ...net,
+        '--bundle-file',
+        '$secret/founding.bundle',
+        '--fingerprint-file',
+        '$secret/founding.fp',
+        ...token,
+      ],
+    ],
+    ['inspect-founding-bundle', ['--bundle-file', '$secret/founding.bundle']],
+    [
+      'import-founding-bundle',
+      ['--bundle-file', '$secret/founding.bundle', '--fingerprint-file', '$secret/founding.fp'],
+    ],
     ['propose-admin', [...net, '--threshold', 'rad=1', ...token]],
     ['admin', net],
     ['propose-admin', [...net, '--threshold', 'rad=1', '--delay-ms', '0', ...token]],
