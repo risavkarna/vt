@@ -330,3 +330,63 @@ test('a voter registers through the officer, sealed, and the officer decides it'
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('an association request synced after its registration request still passes the door', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'vt-ceremony-'));
+  const secrets = join(root, 'secrets');
+  mkdirSync(secrets, { mode: 0o700 });
+  const token = privately(join(root, 'a.token'), bytesToHex(new Uint8Array(32).fill(7)));
+  const voterToken = privately(join(root, 'v.token'), bytesToHex(new Uint8Array(32).fill(9)));
+  const hub = new MemoryHub();
+  const officer = await daemon(hub, 'officer', join(root, 'officer'));
+  const voter = await daemon(hub, 'voter', join(root, 'v1'));
+  try {
+    const network = String(
+      (await result(officer, 'found', { name: 'River Town', tokenFile: token })).networkHash,
+    );
+    const authority = String(
+      (await result(officer, 'authority-id', { networkHash: network })).authorityId8,
+    );
+    const election = String(
+      (await result(officer, 'create-election', { network, tokenFile: token })).electionId,
+    );
+    const at = { network, authority };
+    await result(officer, 'enable-intake', { ...at, tokenFile: token });
+    const codeFile = join(secrets, 'code');
+    await result(officer, 'mint', {
+      networkHash: network,
+      codeFile,
+      fingerprintFile: join(secrets, 'fp'),
+    });
+    await result(voter, 'join', { codeFile, tokenFile: voterToken });
+    const full = privately(
+      join(secrets, 'full.json'),
+      JSON.stringify({
+        firstName: 'Asha',
+        lastName: 'Rai',
+        dob: '1990-01-01',
+        email: 'asha@example.org',
+        phone: '9800000000',
+        addressLine1: 'Ward 4',
+      }),
+    );
+    await result(voter, 'register', {
+      network,
+      registrantFile: full,
+      election,
+      tokenFile: voterToken,
+    });
+    // The registration request arrives alone; its key is then held, not arriving.
+    expect(await result(officer, 'peer-sync', at)).toMatchObject({ imported: 1, errors: 0 });
+    await result(voter, 'stage-association', { network, tokenFile: voterToken });
+    expect(await result(officer, 'peer-sync', at)).toMatchObject({
+      imported: 1,
+      pending: 0,
+      errors: 0,
+    });
+  } finally {
+    await voter.stop('test');
+    await officer.stop('test');
+    rmSync(root, { recursive: true, force: true });
+  }
+});
