@@ -175,7 +175,7 @@ export class Vault {
     return new Uint8Array([...INFO.data, ...utf8(label)]);
   }
 
-  private withKek<T>(source: string | Uint8Array, use: (kek: Uint8Array) => T): T {
+  private withKek<T>(source: string | Uint8Array, withIt: (kek: Uint8Array) => T): T {
     const token = typeof source === 'string' ? readTokenFile(source) : Uint8Array.from(source);
     if (token === null) throw new TokenRefused('hold');
     const kek = hmacSha256(token, INFO.kek);
@@ -183,7 +183,7 @@ export class Vault {
       const stored = readIfThere(this.path('token.check'));
       if (stored === null || !constantTimeEqual(stored, hmacSha256(token, INFO.check)))
         throw new TokenRefused('hold');
-      return use(kek);
+      return withIt(kek);
     } catch (e) {
       if (e instanceof TokenRefused) throw e;
       throw new TokenRefused('hold');
