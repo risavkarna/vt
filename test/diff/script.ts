@@ -120,7 +120,8 @@ export const PRIVATE_FILE_PREFIX = '$file/';
 /** The authority peer `add-authority-peer` lists, the same on both sides. */
 export const AUTHORITY_PEER_ID = '12D3KooWCosysVtAuthorityPeer0001';
 /** Another device's cadre owner key, the same on both sides. */
-export const OWNER_KEY_TEXT = 'Q29zeXNWdE93bmVyS2V5Rm9yVGhlRGlmZlJ1bjAwMDE';
+// A real Ed25519 public key (seed 32 × 0x09): upstream's cadre removes only a key on the curve.
+export const OWNER_KEY_TEXT = '_RckOFqgx1tk-3jNYC-h2ZH96_drE8WO1wLqyDXp9hg';
 const DEVICE_A = 'a'.repeat(64);
 const DEVICE_B = `B${'b'.repeat(63)}`;
 export const PRIVATE_FILES: Readonly<Record<string, string>> = {
@@ -1594,6 +1595,13 @@ function tour(built: readonly string[]): Step[] {
     ['network', net],
     ['authority-id', ['--network-hash', NET]],
     ['admin', net],
+    // While the founder still holds `cap`: this phone serves its authority, then stops.
+    ['served-authorities', net],
+    ['serve-authority', [...net, '--authority', AUTHORITY, ...token]],
+    ['served-authorities', net],
+    ['authority-peers', net],
+    ['unserve-authority', [...net, '--authority', AUTHORITY, ...token]],
+    ['served-authorities', net],
     ['propose-admin', [...net, '--threshold', 'rad=1', ...token]],
     ['admin', net],
     ['propose-admin', [...net, '--threshold', 'rad=1', '--delay-ms', '0', ...token]],
@@ -1741,7 +1749,6 @@ function tour(built: readonly string[]): Step[] {
     ['owner-key', ['--key-file', '$secret/own-owner.key']],
     ['owner-key', []],
     ['add-owner', ['--key-file', '$file/owner-key.txt', '--label', 'Backup phone']],
-    ['remove-owner', ['--owner', OWNER_KEY_TEXT.slice(-8)]],
     ['owner-setup', []],
     ['owner-setup', []],
     ['owner-setup', ['--x', '1']],
@@ -1753,10 +1760,6 @@ function tour(built: readonly string[]): Step[] {
     ['add-owner', ['--key-file', '$file/bad-owner-key.txt']],
     ['add-owner', ['--key-file', '$file/owner-key.txt', '--label', '<x>']],
     ['owners', []],
-    ['remove-owner', ['--owner', 'zzzzzzzz']],
-    ['remove-owner', ['--owner', 'x']],
-    ['remove-owner', ['--owner', OWNER_KEY_TEXT.slice(-8)]],
-    ['remove-owner', ['--owner', OWNER_KEY_TEXT.slice(-8)]],
     ['owners', []],
     ['sync-status', []],
     ['sync-status', []],

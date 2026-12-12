@@ -21,13 +21,13 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 47 | 44 | 0 | 3 | 4 |
+| 1 network and officers | 51 | 46 | 43 | 0 | 3 | 5 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 47 | 47 | 0 | 0 | 1 |
 | 4 keys | 11 | 8 | 4 | 0 | 4 | 3 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 114 | 102 | 0 | 12 | 18 |
+| All | 132 | 113 | 101 | 0 | 12 | 19 |
 
 ## Verbs
 
@@ -110,7 +110,7 @@ moves a row updates it too.
 | officer | `sync-status` | Read the sync state: commits no other member holds yet (the sync chip) | 1 network and officers | bisimilar |
 | officer | `owner-key` | Write this peer's owner public key to a 0600 `--key-file` | 1 network and officers | bisimilar |
 | officer | `add-owner` | Add an owner key from a 0600 `--key-file` | 1 network and officers | bisimilar |
-| officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | bisimilar |
+| officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | todo |
 | officer | `bridge-config` | Read the REST registration bridge URL | 3 registration | bisimilar |
 | officer | `set-bridge-url` | Save the REST registration bridge URL | 3 registration | bisimilar |
 | officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | bisimilar |

@@ -6,7 +6,9 @@
  *
  * - `capability` (officer and keyholder): can this peer mint voter join codes;
  * - `owner-setup`: make this peer's identity key the owner while the cadre has none;
- * - `owners`, `owner-key`, `add-owner`, `remove-owner`: read, hand over, add and remove owner keys.
+ * - `owners`, `owner-key`, `add-owner`: read, hand over and add owner keys. `remove-owner` waits:
+ *   upstream's own removal fails on its control database's constraint, so it has no success to
+ *   compare with (parked in the project's vt/pending folder).
  *
  * @module
  */
@@ -18,7 +20,6 @@ import { assertTestParty, pickArgs } from './officer';
 import { networkVerbError, verbRefusal } from './refusals';
 import { readSecretSource, writeSecretFile } from './secrets';
 
-const TAIL = /^[A-Za-z0-9_-]{8}$/;
 const LABEL = /^[\p{L}\p{N} .,'()#&/-]{1,64}$/u;
 const tail8 = (s: string): string => s.slice(-8);
 const ms = (began: number): number => Math.round(performance.now() - began);
@@ -127,21 +128,6 @@ async function addOwner(peer: Peer, args: Answer): Promise<Answer> {
   return { key8: tail8(raw), added, ms: ms(began) };
 }
 
-async function removeOwner(peer: Peer, args: Answer): Promise<Answer> {
-  const began = performance.now();
-  pickArgs(args, ['owner']);
-  assertTestParty(peer);
-  const tail = args['owner'];
-  if (typeof tail !== 'string' || !TAIL.test(tail)) throw verbRefusal('owner-required');
-  const view = viewOf(peer);
-  const hits = view.owners.filter((o) => tail8(o.key) === tail);
-  if (hits.length === 0) throw verbRefusal('owner-unknown');
-  if (hits.length > 1) throw verbRefusal('owner-ambiguous');
-  const block = blockOf(view, hits[0]!);
-  if (block !== null) throw verbRefusal(`remove-owner-${block}`);
-  return { key8: tail, removed: peer.owners.remove(hits[0]!.key), ms: ms(began) };
-}
-
 export const CAPABILITY_VERBS = { capability };
 
 export const OWNER_VERBS = {
@@ -149,5 +135,4 @@ export const OWNER_VERBS = {
   owners,
   'owner-key': ownerKey,
   'add-owner': addOwner,
-  'remove-owner': removeOwner,
 };
