@@ -44,3 +44,29 @@ statements to prove.
 - Does a voter's private window close at one election-wide time, or at the start of the casting
   period? vt assumes one witnessed time, just before the casting period opens.
 - What a voter's device does if it is offline for the whole casting period.
+
+## Amendment, 2026-12-12: the pool the daemons run
+
+Upstream's `send` pools through the authority's rendezvous with sealed envelopes and a former who
+collects consent signatures (`vote-engine/src/pool/pool-agent.ts`, `pool-envelope.ts`). vt's
+daemons pool the same way, in their own code (`src/election/pool.ts`, `src/pool-wire.ts`,
+`src/verbs/send.ts`), so `send` answers as upstream does:
+
+- **The rendezvous is the officer's peer the voter joined through.** It sees throwaway pool keys, a
+  topic per ballot and envelopes sealed to a pool key, and nothing else. Its messages travel over
+  the courier as messages of no concept: no store keeps them and replication never hands them on.
+- **A pool forms on the quiet rule.** Once a ballot's topic has held at least three keys and gained
+  none for the quiet window (upstream's `--pool-quiet-ms`, default 10 s), the rendezvous groups them,
+  at most sixteen to a pool. Pools form only while voting is open, which keeps decision 4: pools form
+  inside the casting period, from whoever is present.
+- **The former is the pool's first key.** Each member seals to it its vote, already sealed to the
+  election key, with its registrant. The former hands every member the full list.
+- **The block is the first voter's.** Records are signed by their author, so the member whose
+  registrant sorts first writes the `VOTE_BLOCK` (`count.ts` `BlockBody`), and every member signs a
+  `VOTE_BLOCK_VOTER` of it with its device key: upstream's consent signature, one prompt a block. A
+  block counts only once every voter it names has consented.
+- **A voter signs as its device.** A live association adds its device key to every peer's directory,
+  under the user id the key names, so the block and the consents validate at every party.
+
+Rejected: letting the rendezvous write the block (it would hold the voter for each vote), and
+letting the former sign the block for all (a record carries one author's signature).

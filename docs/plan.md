@@ -246,6 +246,12 @@ signature tasks, elections and election.
       which pauses until the window opens). The saved vote is sealed under the token on the voter's
       peer, each version a file made once (E3), and never leaves it (C6, F2). `send` waits on the
       election key from DKG and on the pool.)*
+      *(2026-12-12, track 5 second slice: voter `send` is `bisimilar` (script `pooled`: two
+      keyholders run the DKG, three voters register, cast and send together). The officer's peer is
+      the pool's rendezvous; the first voter writes the `VOTE_BLOCK` and each member signs a
+      `VOTE_BLOCK_VOTER` with its device key (ADR-0005, amendment of 2026-12-12; laws F2, F3, B5,
+      H6). The harness gained voters `v2` and `v3`, calls that run together (`group`) and pauses
+      counted from an earlier step.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*
@@ -288,6 +294,11 @@ signature tasks, elections and election.
       Still open: a keyholder's round secrets live only in its daemon's memory, where upstream
       keeps them in its vault, so a keyholder that restarts mid-ceremony cannot finish it and shows
       as overdue; they belong in the peer's sealed secrets.)*
+      *(2026-12-12, the share after the ceremony: a keyholder's daemon writes its share once, 0600
+      in the peer's `secrets/` (`src/daemon/shares.ts`), the moment it holds it, and a daemon that
+      restarts reads it back before a release. The `release` script restarts a keyholder between
+      the ceremony and the release, bisimilar with upstream, which keeps it in its vault. Still
+      open: the mid-ceremony round secrets, and wrapping the kept share under the token.)*
 - [ ] **4.2 Seats.** Officer `invite-keyholder`, keyholder `join`, `accept` and `decline`.
       *(2026-12-11, first slice: `invite-keyholder` writes an INVITATION of type `k` of the election
       proposal (`src/election/keyholders.ts`), signed by an officer of the current administration,

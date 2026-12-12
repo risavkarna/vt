@@ -26,8 +26,13 @@ export const PEERS = {
   officer: 'officer',
   'kh-a': 'keyholder',
   v1: 'voter',
+  /** Two more voters, for the written-out scripts only: a pool needs three. */
+  v2: 'voter',
+  v3: 'voter',
   /** A second keyholder, for the written-out scripts only: drawn scripts run the first three. */
   'kh-b': 'keyholder',
+  /** A second officer, for the written-out scripts only. */
+  'officer-b': 'officer',
 } as const satisfies Record<string, Role>;
 export type Label = keyof typeof PEERS;
 const LABELS: readonly Label[] = ['officer', 'kh-a', 'v1'];
@@ -45,6 +50,8 @@ export type Step =
       readonly kind: 'pause';
       readonly label: Label;
       readonly ms: number;
+      /** Counts `ms` from the start of this earlier step instead of from now: an election's clock. */
+      readonly since?: number;
     }
   | {
       readonly kind: 'call';
@@ -52,7 +59,21 @@ export type Step =
       readonly role: Role;
       readonly verb: string;
       readonly flags: readonly string[];
+      /** Consecutive calls of one group run at the same time, as voters pooling together do. */
+      readonly group?: string;
     };
+
+/** The calls of the group that starts at `at`: it and every call after it with the same group. */
+export function groupAt(script: readonly Step[], at: number): Extract<Step, { kind: 'call' }>[] {
+  const first = script[at];
+  if (first?.kind !== 'call' || first.group === undefined) return [];
+  const group = [first];
+  for (let next = script[at + 1]; next?.kind === 'call' && next.group === first.group;) {
+    group.push(next);
+    next = script[at + group.length];
+  }
+  return group;
+}
 
 export const FLAGS: readonly (readonly string[])[] = [
   [],
@@ -105,6 +126,8 @@ export const AUTHORITY = '$authority';
 export const SECRET_PREFIX = '$secret/';
 /** The id of the first request the label's latest `registrations` read listed. */
 export const REQUEST = '$request';
+/** The first pending request a `registrations` listing showed: the next voter to approve. */
+export const PENDING_REQUEST = '$request-pending';
 export const NO_REQUEST = '00000000-0000-4000-8000-000000000000';
 /** The id of the first registrant the label's latest `registrants` read listed. */
 export const REGISTRANT = '$registrant';
@@ -1272,6 +1295,100 @@ const DECISIONS: Step[] = (() => {
  * A vote (track 5): a voter registered on an election whose window opens 90 s after it is made
  * casts once the window is open, reads the vote back, and is refused a second cast.
  */
+/**
+ * Three voters pool their votes (track 5, `send`): two keyholders run the DKG, so the election has
+ * its key; three voters register, cast once voting opens, and send together. A pool forms from the
+ * three, the first voter writes the block and each signs its consent. A second send finds the vote
+ * already in a block. The pause counts from `create-election`, whose lead upstream's DKG and three
+ * ceremonies need.
+ */
+const POOLED: Step[] = (() => {
+  const call = (
+    label: Label,
+    verb: string,
+    ...flags: string[]
+  ): Extract<Step, { kind: 'call' }> => ({
+    kind: 'call',
+    label,
+    role: PEERS[label],
+    verb,
+    flags,
+  });
+  const o = (verb: string, ...flags: string[]): Step => call('officer', verb, ...flags);
+  const t = ['--token-file', TOKEN];
+  const n = ['--network', NET];
+  const e = ['--election', ELECTION];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const kh = ['--network', OFFICER_NET, '--election', OFFICER_ELECTION, ...t, '--bound-ms', '1000'];
+  const khCode = secret('kh-code');
+  const khFp = secret('kh-fp');
+  const code = secret('vote-code');
+  const send = [...n, ...e, ...t, '--probe-budget-ms', '5000', '--pool-quiet-ms', '1000'];
+  const seat = (label: 'kh-a' | 'kh-b'): Step[] => [
+    call(
+      label,
+      'join',
+      '--code-file',
+      khCode,
+      '--expect-fingerprint-file',
+      khFp,
+      '--network-hash',
+      OFFICER_NET,
+      '--expect-name',
+      'River Town',
+      ...t,
+    ),
+    call(label, 'accept', '--network', OFFICER_NET, '--share-file', share(`seat-${label}`), ...t),
+  ];
+  const ceremony = (v: Label): Step[] => [
+    call(v, 'join', '--code-file', code, ...t),
+    call(v, 'election', ...n),
+    call(v, 'register', ...n, '--registrant-file', privateFile('registrant-full.json'), ...e, ...t),
+    call(v, 'stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', PENDING_REQUEST, '--checklist', 'id', ...t),
+    o('peer-sync', ...at, ...t),
+    call(v, 'answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    o('peer-sync', ...at, ...t),
+    call(v, 'read-decision', ...n, '--wait-for', 'registered', '--wait-ms', '5000'),
+  ];
+  const voters: Label[] = ['v1', 'v2', 'v3'];
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('mint', '--network-hash', NET, '--code-file', khCode, '--fingerprint-file', khFp),
+    // Step 4: the pause below counts from here.
+    o('create-election', ...n, ...t, '--lead-ms', '300000', '--window-ms', '600000'),
+    o('ballot-submit', ...n, ...e, ...t),
+    o('task-sign', ...n, ...e, '--ballot', BALLOT, ...t),
+    o('invite-keyholder', ...n, ...e, ...t, '--name', 'kh-a'),
+    o('invite-keyholder', ...n, ...e, ...t, '--name', 'kh-b'),
+    o('enable-intake', ...at, ...t),
+    { kind: 'start', label: 'kh-a' },
+    { kind: 'start', label: 'kh-b' },
+    ...seat('kh-a'),
+    ...seat('kh-b'),
+    ...[0, 1, 2, 3].flatMap(() => [call('kh-a', 'dkg', ...kh), call('kh-b', 'dkg', ...kh)]),
+    call('kh-a', 'dkg-status', '--network', OFFICER_NET, '--election', OFFICER_ELECTION),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('vote-fp')),
+    ...voters.map((label): Step => ({ kind: 'start', label })),
+    ...voters.flatMap(ceremony),
+    // Before a vote is saved, send refuses its arguments, then finds nothing to send.
+    call('v1', 'send', ...n, ...t),
+    call('v1', 'send', ...n, ...e, ...t, '--probe-budget-ms', '999'),
+    call('v1', 'send', ...n, ...e, ...t, '--pool-quiet-ms', '99999'),
+    call('v1', 'send', ...n, ...e, ...t),
+    { kind: 'pause', label: 'v1', ms: 305_000, since: 4 },
+    ...voters.flatMap((v) => [call(v, 'election', ...n), call(v, 'cast', ...n, ...e, ...t)]),
+    // The three send at once; each waits for its pool.
+    ...voters.map((v): Step => ({ ...call(v, 'send', ...send), group: 'pool' })),
+    // Sent already: the vote is in a block, and no prompt is made.
+    ...voters.flatMap((v) => [call(v, 'send', ...send), call(v, 'readback')]),
+  ];
+})();
+
 const VOTED: Step[] = (() => {
   const o = (verb: string, ...flags: string[]): Step => ({
     kind: 'call',
@@ -1611,6 +1728,7 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
   roster: ROSTER,
   associated: ASSOCIATED,
   voted: VOTED,
+  pooled: POOLED,
   reassociated: REASSOCIATED,
   disclosed: DISCLOSED,
   // One keyholder seat, so the keyholder runs the whole DKG alone (track 4).
@@ -1783,6 +1901,9 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       ...seat('kh-a'),
       ...seat('kh-b'),
       ...turns,
+      // A keyholder's daemon restarts between the ceremony and the release: its share is kept.
+      k('kh-b', 'stop'),
+      { kind: 'start', label: 'kh-b' },
       k('kh-a', 'release', '--network', OFFICER_NET, '--token-file', TOKEN),
       k('kh-a', 'release', ...at, '--token-file', TOKEN, '--x', '1'),
       k('kh-a', 'release', ...at, '--token-file', TOKEN, '--await-count', '17'),
@@ -1861,6 +1982,13 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       '--network-hash',
       OFFICER_NET,
     ];
+    const ob = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer-b',
+      role: 'officer',
+      verb,
+      flags,
+    });
     return [
       { kind: 'start', label: 'officer' },
       o('found', '--name', 'River Town', '--token-file', TOKEN),
@@ -1916,8 +2044,15 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
         TOKEN,
       ),
       k('readback'),
+      // A second officer's device joins the network through the same code.
+      { kind: 'start', label: 'officer-b' },
+      ob('join', ...join, '--expect-name', 'River Town'),
+      ob('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      ob('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      ob('readback'),
       o('stop'),
       k('stop'),
+      ob('stop'),
     ];
   })(),
 };

@@ -14,6 +14,7 @@ import type { Registry as Concepts } from '@cosys/meta';
 import type { Attempts } from '../attempts';
 import type { Cadre } from '../cadre';
 import type { CourierBox } from '../boxes/courier';
+import type { PoolWire } from '../pool-wire';
 import type { StorageBox } from '../boxes/storage';
 import type { Recents } from '../governance/recents';
 import type { Owners } from '../owners';
@@ -77,6 +78,8 @@ export interface Peer {
   readonly owners: Owners;
   /** Hands what this peer holds of its networks to the peers it knows there (law C6). */
   readonly replicate?: () => Promise<void>;
+  /** The vote pool's traffic: the rendezvous on an officer's peer, the asker on a voter's. */
+  readonly pool?: PoolWire;
   /** Asks the daemon to stop once the reply is written. */
   readonly stop: (reason: string) => void;
 }
