@@ -44,6 +44,14 @@ export class IntakeKeys {
     return g === undefined ? null : readFileSync(join(this.dir, `${g}.pub`), 'utf8').trim();
   }
 
+  /** The secret of the generation whose public key is `pub`, or `null` when none is held. */
+  secretFor(pub: string): Uint8Array | null {
+    for (const g of this.held())
+      if (readFileSync(join(this.dir, `${g}.pub`), 'utf8').trim() === pub)
+        return new Uint8Array(readFileSync(join(this.dir, `${g}.key`)));
+    return null;
+  }
+
   /** Makes the next generation; the secret is written before the public key that announces it. */
   mint(): string {
     const gens = this.held();

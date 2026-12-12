@@ -12,7 +12,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { sealTo } from '@cosys/crypto';
+import { bytesToHex, sealTo, signingPublicKey } from '@cosys/crypto';
 import { PenLog, gen, mulberry32, type Gen, type Rec } from '@cosys/meta';
 import { expect } from 'vitest';
 
@@ -29,6 +29,7 @@ import {
   sharedRegistry,
 } from '../../src/concepts';
 import { Door } from '../../src/door';
+import { associationRequest, registrationRequest } from '../../src/election/ceremony';
 import { cosignCertification, proposeCertification } from '../../src/election/certify';
 import { anchor, signResult } from '../../src/election/count';
 import { createElection, type ElectionBody } from '../../src/election/election';
@@ -49,7 +50,7 @@ import {
   proposeRecords,
   type Policy,
 } from '../../src/governance/admin';
-import { ALL_SCOPES, found } from '../../src/governance/found';
+import { ALL_SCOPES, found, userIdOf } from '../../src/governance/found';
 import {
   answerRecord,
   invitationRecord,
@@ -77,12 +78,18 @@ const E: ElectionBody = {
   castingOpens: 21,
   castingCloses: 30,
 };
+const hashed = (text: string): Uint8Array =>
+  new Uint8Array(createHash('sha256').update(`vt-arrival-test/1:${text}`).digest());
+/** A voter of the registration ceremony: named, as every user is, by its key's user id. */
+const CEREMONY_KEY = bytesToHex(signingPublicKey(hashed('ceremony voter')));
+const CEREMONY_VOTER = userIdOf(CEREMONY_KEY);
 const PARTIES: readonly PartySpec[] = [
   { name: 'o1', role: 'officer' },
   { name: 'o2', role: 'officer' },
   { name: 'v1', role: 'voter' },
   { name: 'v2', role: 'voter' },
   { name: 'v3', role: 'voter' },
+  { name: CEREMONY_VOTER, role: 'voter' },
   { name: 't1', role: 'tsa' },
   { name: 'k1', role: 'keyholder' },
   { name: 'k2', role: 'keyholder' },
@@ -92,7 +99,7 @@ const VOTERS = ['v1', 'v2', 'v3'];
 
 /** Each party's key, from its name, so every world here holds the same directory. */
 const secretOf = (name: string): Uint8Array =>
-  new Uint8Array(createHash('sha256').update(`vt-arrival-test/1:${name}`).digest());
+  name === CEREMONY_VOTER ? hashed('ceremony voter') : hashed(name);
 /** The key `o1` invites `o2` with, the same in every world. */
 const invite = (): ReturnType<typeof inviteKeyPair> => inviteKeyPair(secretOf('invitation'));
 /** A record signed by its author: a party of the world, or the holder of the invitation key. */
@@ -215,6 +222,23 @@ async function election(): Promise<Signed[]> {
       },
       3,
     ),
+  );
+  // A voter's sealed registration request to the proposed election, and its device's association.
+  const ceremonyRequest = registrationRequest(
+    CEREMONY_VOTER,
+    electionProposal,
+    {
+      registrant: '5f0c8a52-3d1e-4b6a-9c2d-7e8f9a0b1c2d',
+      key: CEREMONY_KEY,
+      sealedTo: 'ab'.repeat(32),
+      envelope: { epk: 'cd'.repeat(32), nonce: 'ef'.repeat(24), ct: '01'.repeat(40) },
+    },
+    3,
+  );
+  await publish(CEREMONY_VOTER, ceremonyRequest);
+  await publish(
+    CEREMONY_VOTER,
+    associationRequest(ceremonyRequest, '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', CEREMONY_KEY, 3),
   );
   const e = createElection('o1', 1, E);
   const id = e.id;
