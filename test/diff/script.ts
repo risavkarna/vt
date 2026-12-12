@@ -1750,8 +1750,11 @@ function tour(built: readonly string[]): Step[] {
       'import-founding-bundle',
       ['--bundle-file', '$secret/founding.bundle', '--fingerprint-file', '$secret/founding.fp'],
     ],
-    // A dashboard pairing code is minted only while the founding administration stands.
+    // A dashboard pairing code is minted only while the founding administration stands, and only
+    // by an owner of this peer.
     ['paired-browsers', net],
+    ['dashboard-code', ['--network-hash', NET, '--code-file', '$secret/dash0.code', ...token]],
+    ['owner-setup', []],
     ['dashboard-code', ['--network-hash', NET, '--code-file', '$secret/dash.code', ...token]],
     ['dashboard-code', ['--network-hash', NET, '--code-file', '$secret/dash.code', ...token]],
     ['dashboard-code', ['--network-hash', NET, '--code-file', '$secret/dash2.code']],
