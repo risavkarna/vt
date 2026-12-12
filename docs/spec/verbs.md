@@ -21,13 +21,13 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 21 | 18 | 0 | 3 | 30 |
+| 1 network and officers | 51 | 33 | 30 | 0 | 3 | 18 |
 | 2 elections | 12 | 11 | 6 | 0 | 5 | 1 |
 | 3 registration | 48 | 46 | 46 | 0 | 0 | 2 |
 | 4 keys | 11 | 7 | 3 | 0 | 4 | 4 |
 | 5 vote | 4 | 0 | 0 | 0 | 0 | 4 |
 | 6 results | 6 | 1 | 1 | 0 | 0 | 5 |
-| All | 132 | 86 | 74 | 0 | 12 | 46 |
+| All | 132 | 98 | 86 | 0 | 12 | 34 |
 
 ## Verbs
 
@@ -56,18 +56,18 @@ moves a row updates it too.
 | officer | `cancel-network-revision` | Withdraw the proposed network revision | 2 elections | built |
 | officer | `resend-network-revision` | Re-propose the proposed network revision | 2 elections | built |
 | officer | `apply-network-revision` | Sign and apply the proposed network revision (single approver) | 2 elections | built |
-| officer | `authorities` | List pinned authorities and search authorities by name | 1 network and officers | todo |
-| officer | `pin-authority` | Pin an authority | 1 network and officers | todo |
-| officer | `unpin-authority` | Unpin an authority | 1 network and officers | todo |
-| officer | `authority-peers` | List the authority's peers (last 8 chars), whether each is this peer, reachable or not, and the presence warning | 1 network and officers | todo |
-| officer | `add-authority-peer` | Add an authority peer from a 0600 `--peer-id-file` | 1 network and officers | todo |
-| officer | `remove-authority-peer` | Remove an authority peer | 1 network and officers | todo |
-| officer | `polling-devices` | List the in-person polling-device whitelist | 1 network and officers | todo |
-| officer | `add-polling-device` | Whitelist a polling device by its sha256 device hash | 1 network and officers | todo |
-| officer | `remove-polling-device` | Remove a whitelisted polling device | 1 network and officers | todo |
-| officer | `served-authorities` | List the authorities this officer can serve from this peer ('cap') and whether it does | 1 network and officers | todo |
-| officer | `serve-authority` | List this peer in an authority's peers (Settings > Serve) | 1 network and officers | todo |
-| officer | `unserve-authority` | Remove this peer from an authority's peers | 1 network and officers | todo |
+| officer | `authorities` | List pinned authorities and search authorities by name | 1 network and officers | bisimilar |
+| officer | `pin-authority` | Pin an authority | 1 network and officers | bisimilar |
+| officer | `unpin-authority` | Unpin an authority | 1 network and officers | bisimilar |
+| officer | `authority-peers` | List the authority's peers (last 8 chars), whether each is this peer, reachable or not, and the presence warning | 1 network and officers | bisimilar |
+| officer | `add-authority-peer` | Add an authority peer from a 0600 `--peer-id-file` | 1 network and officers | bisimilar |
+| officer | `remove-authority-peer` | Remove an authority peer | 1 network and officers | bisimilar |
+| officer | `polling-devices` | List the in-person polling-device whitelist | 1 network and officers | bisimilar |
+| officer | `add-polling-device` | Whitelist a polling device by its sha256 device hash | 1 network and officers | bisimilar |
+| officer | `remove-polling-device` | Remove a whitelisted polling device | 1 network and officers | bisimilar |
+| officer | `served-authorities` | List the authorities this officer can serve from this peer ('cap') and whether it does | 1 network and officers | bisimilar |
+| officer | `serve-authority` | List this peer in an authority's peers (Settings > Serve) | 1 network and officers | bisimilar |
+| officer | `unserve-authority` | Remove this peer from an authority's peers | 1 network and officers | bisimilar |
 | officer | `elections` | Read current, proposed and past elections | 2 elections | bisimilar |
 | officer | `revise-election` | Propose an election revision from a JSON `--revision-file` | 2 elections | bisimilar |
 | officer | `withdraw-ballot` | Withdraw a ballot from confirmation | 2 elections | bisimilar |

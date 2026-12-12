@@ -31,6 +31,7 @@ import { challengesOf } from '../../src/verbs/registrants';
 import { liveAssociations, registrantsOf } from '../../src/election/registrant';
 import { networkByHash } from '../../src/verbs/officer';
 import { liveInvitations } from '../../src/governance/invite';
+import { liveKeys } from '../../src/verbs/user-keys';
 import {
   AUTHORITY,
   ELECTION,
@@ -42,6 +43,8 @@ import {
   ME8,
   NET,
   NEW_SHARE,
+  ADDED_KEY,
+  NO_KEY,
   NO_SLOT,
   SLOT,
   OFFICER_NET,
@@ -319,6 +322,26 @@ async function firstSlot(twin: Twin): Promise<string> {
   return rows[0]?.id ?? NO_SLOT;
 }
 
+/** `$added-key` as a twin makes it: its officer's newest live key that neither signs nor recovers. */
+async function addedKey(twin: Twin): Promise<string> {
+  const d = daemonOf('officer', twin);
+  const pub = d?.peer.vault.publicKey();
+  if (!d || !pub) return NO_KEY;
+  const special = new Set([pub, d.peer.vault.recoveryPublicKey()]);
+  const me = userIdOf(pub);
+  const all = await d.peer.storage.log();
+  const keys = all
+    .filter((r) => r.concept === 'user_key@1' && (r.body as { user: unknown }).user === me)
+    .map((r) => String((r.body as { network: unknown }).network));
+  const found = [...new Set(keys)].flatMap((n) =>
+    liveKeys(all, me, n, Date.now()).filter(
+      (k) => !special.has(String((k.body as { key: unknown }).key)),
+    ),
+  );
+  const last = found.sort((a, b) => a.stamp - b.stamp).at(-1);
+  return last ? String((last.body as { key: unknown }).key).slice(-8) : NO_KEY;
+}
+
 /** Each twin's share files, of this generation: the paths its calls named. */
 const shares = new Map<string, string[]>();
 function newShare(twin: Twin): string {
@@ -346,6 +369,7 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
   const request = await firstRequest(twin, authority);
   const roster = await firstRoster(twin);
   const slot = await firstSlot(twin);
+  const added = await addedKey(twin);
   return [
     role,
     verb,
@@ -378,26 +402,31 @@ const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<str
                               ? roster.device
                               : f === REASSOCIATION
                                 ? roster.reassociation
-                                : f === SLOT
-                                  ? slot
-                                  : f === NEW_SHARE
-                                    ? newShare(twin)
-                                    : f === SHARE
-                                      ? lastShare(twin)
-                                      : f.startsWith(SECRET_PREFIX)
-                                        ? secretOf(twin, f.slice(SECRET_PREFIX.length))
-                                        : f.startsWith(SHARE_PREFIX)
-                                          ? join(
-                                              dirOf('officer', twin),
-                                              'secrets',
-                                              `${f.slice(SHARE_PREFIX.length)}.share`,
-                                            )
-                                          : f.startsWith(PRIVATE_FILE_PREFIX)
-                                            ? writePrivateFile(
-                                                secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
-                                                f.slice(PRIVATE_FILE_PREFIX.length),
+                                : f === ADDED_KEY
+                                  ? added
+                                  : f === SLOT
+                                    ? slot
+                                    : f === NEW_SHARE
+                                      ? newShare(twin)
+                                      : f === SHARE
+                                        ? lastShare(twin)
+                                        : f.startsWith(SECRET_PREFIX)
+                                          ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                                          : f.startsWith(SHARE_PREFIX)
+                                            ? join(
+                                                dirOf('officer', twin),
+                                                'secrets',
+                                                `${f.slice(SHARE_PREFIX.length)}.share`,
                                               )
-                                            : f,
+                                            : f.startsWith(PRIVATE_FILE_PREFIX)
+                                              ? writePrivateFile(
+                                                  secretOf(
+                                                    twin,
+                                                    f.slice(PRIVATE_FILE_PREFIX.length),
+                                                  ),
+                                                  f.slice(PRIVATE_FILE_PREFIX.length),
+                                                )
+                                              : f,
     ),
   ];
 };
