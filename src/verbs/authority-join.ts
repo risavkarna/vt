@@ -134,7 +134,9 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
   }
   const me = userIdOf(pub);
   // Upstream's `ensureAuthorityUser` opens the token once, when it first makes this device's user.
-  if (!AUTHORITY_USERS.has(peer)) {
+  // A keyholder device's vault does not count that opening among its prompts: upstream's keyholder
+  // readback after a join and a full ceremony counts only the ceremony's unwraps.
+  if (peer.info.role === 'officer' && !AUTHORITY_USERS.has(peer)) {
     AUTHORITY_USERS.add(peer);
     peer.authPrompts++;
   }
@@ -178,9 +180,10 @@ const INLINE_SECRET_KEYS = ['share', 'shareText', 'token', 'code', 'seat', 'invi
 const ARG_NAME = /^[A-Za-z][A-Za-z0-9]{0,40}$/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const NETWORK_ARG = /^[A-Za-z0-9_-]{8,128}$/;
+const ELECTION_ARG = /^[A-Za-z0-9_.:-]{1,128}$/;
 
-type Kind = 'network' | 'abs-path' | 'int' | 'text';
-interface Spec {
+type Kind = 'network' | 'election' | 'abs-path' | 'int' | 'text';
+export interface Spec {
   readonly kind: Kind;
   readonly required?: boolean;
   readonly min?: number;
@@ -214,6 +217,9 @@ export function keyholderArgs(
     switch (e.kind) {
       case 'network':
         if (typeof v !== 'string' || !NETWORK_ARG.test(v)) bad();
+        break;
+      case 'election':
+        if (typeof v !== 'string' || !ELECTION_ARG.test(v)) bad();
         break;
       case 'abs-path':
         if (typeof v !== 'string' || !isAbsolute(v) || v.length > 4096 || v.includes('\u0000'))

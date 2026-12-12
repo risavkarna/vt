@@ -118,6 +118,11 @@ export const USER_ENCRYPTION_KEY = crypto('user_encryption_key', 'categorical', 
 ]);
 /** A keyholder's signed binding of their key-generation key to the invitation they accepted. */
 export const DKG_BINDING = crypto('dkg_binding', 'categorical', ['answers']);
+/**
+ * A keyholder's DKG round 0: the digest of the commitment and transport key it will reveal in round
+ * 1, so no keyholder can choose its commitment after seeing the others' (upstream's commit-reveal).
+ */
+export const DKG_COMMIT = crypto('dkg_commit', 'categorical');
 /** A keyholder's DKG round-1 commitment and the transport key its round-2 shares are sealed to. */
 export const DKG_COMMITMENT = crypto('dkg_commitment', 'categorical');
 /** One round-2 share, sealed to its recipient keyholder: readable by that keyholder alone. */
@@ -128,6 +133,13 @@ export const DKG_SHARE = crypto('dkg_share', 'categorical');
  * open the share and judge; the attempt ends either way, and whoever was wrong is left out after.
  */
 export const DKG_COMPLAINT = crypto('dkg_complaint', 'categorical');
+/** A keyholder's DKG round 3 when every share to it opened and matched its dealer's commitment. */
+export const DKG_ACK = crypto('dkg_ack', 'categorical');
+/**
+ * The election key, published once every keyholder of an attempt stated the same one in round 4
+ * (F7): upstream's `ElectionKey` row. Whoever sees the agreement first writes it.
+ */
+export const DKG_RESULT = crypto('dkg_result', 'categorical');
 /**
  * A keyholder's statement of the group key it derived, `of` an election revision; the key exists
  * when every keyholder agrees (F7), each statement co-signing the election.
@@ -278,10 +290,13 @@ export const SHARED_CONCEPTS: readonly Concept[] = [
   USER_KEY,
   USER_ENCRYPTION_KEY,
   DKG_BINDING,
+  DKG_COMMIT,
   DKG_COMMITMENT,
   DKG_SHARE,
   DKG_COMPLAINT,
+  DKG_ACK,
   ELECTION_KEY,
+  DKG_RESULT,
   KEY_RELEASE,
   REGISTRATION_BRIDGE_KEY,
   ELECTION,

@@ -12,7 +12,15 @@
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +47,7 @@ import {
   ME8,
   NET,
   OFFICER_NET,
+  OFFICER_ELECTION,
   NO_AUTHORITY,
   NO_BALLOT,
   NEW_SHARE,
@@ -226,40 +235,42 @@ class Made {
           ? (this.nets.get(label) ?? NO_NET)
           : f === OFFICER_NET
             ? (this.nets.get('officer') ?? NO_NET)
-            : f === ME8
-              ? (this.me8s.get(label) ?? NO_ME8)
-              : f === ELECTION
-                ? (this.elections.get(label) ?? NO_ELECTION)
-                : f === AUTHORITY
-                  ? (this.authorities.get(label) ?? NO_AUTHORITY)
-                  : f === BALLOT
-                    ? (this.ballots.get(label) ?? NO_BALLOT)
-                    : f === RELAYS
-                      ? this.relaysFile()
-                      : f === REVISION
-                        ? this.revisionFile()
-                        : f === REQUEST
-                          ? (this.requests.get(label) ?? NO_REQUEST)
-                          : f === REGISTRANT
-                            ? (this.registrants.get(label) ?? NO_REGISTRANT)
-                            : f === DEVICE
-                              ? (this.devices.get(label) ?? NO_DEVICE)
-                              : f === NONCE
-                                ? (this.nonces.get(label) ?? NO_NONCE)
-                                : f === REASSOCIATION
-                                  ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
-                                  : f === NEW_SHARE
-                                    ? this.newShare(label)
-                                    : f === SHARE
-                                      ? ([...(this.shares.get(label) ?? [])]
-                                          .reverse()
-                                          .find((p) => existsSync(p)) ??
-                                        join(this.scratch, 'secrets', 'none.share'))
-                                      : f.startsWith(SECRET_PREFIX)
-                                        ? this.secret(f.slice(SECRET_PREFIX.length))
-                                        : f.startsWith(PRIVATE_FILE_PREFIX)
-                                          ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
-                                          : f,
+            : f === OFFICER_ELECTION
+              ? (this.elections.get('officer') ?? NO_ELECTION)
+              : f === ME8
+                ? (this.me8s.get(label) ?? NO_ME8)
+                : f === ELECTION
+                  ? (this.elections.get(label) ?? NO_ELECTION)
+                  : f === AUTHORITY
+                    ? (this.authorities.get(label) ?? NO_AUTHORITY)
+                    : f === BALLOT
+                      ? (this.ballots.get(label) ?? NO_BALLOT)
+                      : f === RELAYS
+                        ? this.relaysFile()
+                        : f === REVISION
+                          ? this.revisionFile()
+                          : f === REQUEST
+                            ? (this.requests.get(label) ?? NO_REQUEST)
+                            : f === REGISTRANT
+                              ? (this.registrants.get(label) ?? NO_REGISTRANT)
+                              : f === DEVICE
+                                ? (this.devices.get(label) ?? NO_DEVICE)
+                                : f === NONCE
+                                  ? (this.nonces.get(label) ?? NO_NONCE)
+                                  : f === REASSOCIATION
+                                    ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
+                                    : f === NEW_SHARE
+                                      ? this.newShare(label)
+                                      : f === SHARE
+                                        ? ([...(this.shares.get(label) ?? [])]
+                                            .reverse()
+                                            .find((p) => existsSync(p)) ??
+                                          join(this.scratch, 'secrets', 'none.share'))
+                                        : f.startsWith(SECRET_PREFIX)
+                                          ? this.secret(f.slice(SECRET_PREFIX.length))
+                                          : f.startsWith(PRIVATE_FILE_PREFIX)
+                                            ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
+                                            : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -382,6 +393,12 @@ export async function runScript(
       const raw = side.call ? await side.call(argv) : await spawnCall(side.vt, argv);
       made.saw(step, raw);
       results.push(raw);
+      // `VT_DIFF_TRACE=<file>` appends each call as it ends, to watch a long script run.
+      if (process.env.VT_DIFF_TRACE)
+        appendFileSync(
+          process.env.VT_DIFF_TRACE,
+          `${side.name} ${results.length - 1} ${step.verb}@${step.label} exit=${raw.exit} ${raw.out.trim().slice(0, 400)} ${raw.err.trim().slice(0, 400)}\n`,
+        );
       if (step.verb === 'stop' && raw.exit === 0) {
         const p = daemons.get(step.label);
         if (p) await Promise.race([p.exited, new Promise((r) => setTimeout(r, 30_000))]);

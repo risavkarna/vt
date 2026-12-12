@@ -113,6 +113,7 @@ const IDS = new Set([
   'deviceKey8',
   'nonce',
   'challengeNonce',
+  'jointKeyTag',
   'cid',
   'removed',
 ]);

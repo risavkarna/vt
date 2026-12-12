@@ -15,8 +15,10 @@
 
 import { ruleRefusal, type PenLog, type Rec, type SealRule, type WindowRule } from '@cosys/meta';
 
-import { ELECTION, key } from '../concepts';
+import { ELECTION, ELECTION_PROPOSAL, INVITATION, INVITATION_ANSWER, key } from '../concepts';
 import { record } from '../records';
+import { KEYHOLDER_INVITE } from './keyholders';
+import { managersOf, type ElectionProposalBody } from './setup';
 
 export interface Ballot {
   readonly id: string;
@@ -113,8 +115,74 @@ export function createElection(
   });
 }
 
-/** The election a log holds under an id. */
+/**
+ * The election a log holds under an id: an `ELECTION` record by its id, or else an election the
+ * daemons serve, upstream's proposal under its `election-<instant>` id, read through its seats
+ * (`seatedElection`).
+ */
 export function electionIn(log: PenLog, electionId: string): ElectionBody | null {
   const r = log.get(electionId);
-  return r && r.concept === key(ELECTION) ? (r.body as ElectionBody) : null;
+  if (r) return r.concept === key(ELECTION) ? (r.body as ElectionBody) : null;
+  return seatedElection(log, electionId);
+}
+
+type Body = Readonly<Record<string, unknown>>;
+
+/**
+ * An election proposal as the key ceremony reads it (plan 4.1, 2026-12-12): its keyholders are the
+ * users who accepted its seats, in the order the proposal names the seats, and k is its threshold.
+ * A seat not yet accepted holds no one, so the keyholders are fewer until every seat is taken. The
+ * latest version of the proposal counts. Officers are the `mel` officers of its authority when it
+ * was proposed.
+ */
+export function seatedElection(log: PenLog, electionId: string): ElectionBody | null {
+  const proposal = log
+    .records()
+    .filter(
+      (r): r is Rec<ElectionProposalBody> =>
+        r.concept === key(ELECTION_PROPOSAL) &&
+        (r.body as ElectionProposalBody).election === electionId,
+    )
+    .sort((a, b) => b.stamp - a.stamp || (a.id < b.id ? -1 : 1))[0];
+  if (!proposal) return null;
+  const p = proposal.body;
+  const seats = log
+    .records()
+    .filter(
+      (r) =>
+        r.concept === key(INVITATION) &&
+        (r.body as Body).type === KEYHOLDER_INVITE &&
+        (r.body as Body).election === electionId,
+    );
+  const holder = (name: string): string | null => {
+    for (const seat of seats.filter((s) => (s.body as Body).name === name)) {
+      const answer = log
+        .records()
+        .find(
+          (a) =>
+            a.concept === key(INVITATION_ANSWER) &&
+            a.refs.some((x) => x.role === 'answers' && x.target === seat.id) &&
+            (a.body as Body).accepted === true,
+        );
+      if (answer) return String((answer.body as Body).user);
+    }
+    return null;
+  };
+  const keyholders = p.keyholders.map(holder).filter((u): u is string => u !== null);
+  const managers = managersOf(log, p.authority, proposal.stamp);
+  const t = p.timeline;
+  return {
+    title: p.title,
+    officers: managers?.officers.length ? managers.officers : [proposal.author],
+    officerNeed: managers?.threshold ?? 1,
+    tsas: [],
+    tsaNeed: 0,
+    keyholders,
+    keyholderNeed: p.threshold,
+    ballots: [],
+    registrationEnds: t.registrationEnds,
+    draftsClose: t.ballotsFinal,
+    castingOpens: t.votingStarts,
+    castingCloses: t.hashingVotes,
+  };
 }
