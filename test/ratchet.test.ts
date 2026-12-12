@@ -23,6 +23,7 @@ import { describe, expect, test } from 'vitest';
 import { ROLES } from '../src/ctl/protocol';
 import { REGISTRIES } from '../src/verbs/common';
 import { builtVerbs, lawIds, notYet, statedTally, tallyOf, verbRows } from './support/catalogue';
+import { mergeBase, ratchetBase } from './support/ratchet-base';
 import { sayWhySkipped, testRecorded } from './support/recording';
 import type { Transcript } from './diff/read-verbs.test';
 
@@ -47,7 +48,7 @@ const tested = new Set(
   ),
 );
 
-const BASE = process.env.VT_RATCHET_BASE ?? 'origin/main';
+const BASE = ratchetBase(process.env.VT_RATCHET_BASE, () => mergeBase(HERE));
 
 /** A spec file as the base has it, or `null` where git or the base is not at hand. */
 function onMain(name: string): string | null {
