@@ -14,6 +14,8 @@
  * @module
  */
 
+import { existsSync, writeFileSync } from 'node:fs';
+
 import { gen, mulberry32 } from '@cosys/meta';
 
 import type { Role } from '../../src/ctl/protocol';
@@ -29,7 +31,12 @@ const LABELS = Object.keys(PEERS) as Label[];
 const ROLE_LIST: Role[] = ['officer', 'keyholder', 'voter'];
 
 export type Step =
-  | { readonly kind: 'start'; readonly label: Label }
+  | {
+      readonly kind: 'start';
+      readonly label: Label;
+      /** Test-posture start flags, such as the officer's `--accept-token-attestations`. */
+      readonly flags?: readonly string[];
+    }
   | {
       readonly kind: 'call';
       readonly label: Label;
@@ -60,18 +67,98 @@ export const FLAGS: readonly (readonly string[])[] = [
 export const TOKEN = '$token';
 /** A flag value each side makes: the hash of the network the peer founded last. */
 export const NET = '$net';
+/** The network the officer founded, named by a peer that has not founded one (a joining keyholder). */
+export const OFFICER_NET = '$net@officer';
 /** A flag value each side makes: the id of the election the peer created last. */
 export const ELECTION = '$election';
+/** A flag value each side makes: the id of the ballot the peer submitted last. */
+export const BALLOT = '$ballot';
+/** The ballot id a call names before its peer has submitted one. */
+export const NO_BALLOT = 'ballot-0';
+/** A flag value each side makes: a 0600 revision file for `revise-election` (`REVISION_FILE`). */
+export const REVISION = '$revision-file';
+/** What the revision file holds: two fields laid over the current revision. */
+/** A flag value each side makes: a 0600 file of one relay address (`RELAYS_FILE`). */
+export const RELAYS = '$relays-file';
+export const RELAYS_FILE =
+  '/dns4/relay.example/tcp/4001/p2p/12D3KooWDpJ7As7BWAwRMfu1VU2WCqNjvq387JEYKDBj4kx6nXTN\n';
+export const REVISION_FILE = `${JSON.stringify({ tags: ['revised'], instructions: '# revised' })}\n`;
 /** The election id a call names before its peer has created one. */
 export const NO_ELECTION = 'election-0';
+/** A flag value each side makes: the 8-character id `authority-id` answered last. */
+export const AUTHORITY = '$authority';
+/**
+ * A flag value each side makes: the path of a file named `name` in a private `secrets` directory
+ * of that side's own (0700, outside the repository), where `mint` writes and `join` reads.
+ */
+export const SECRET_PREFIX = '$secret/';
+/** The id of the first request the label's latest `registrations` read listed. */
+export const REQUEST = '$request';
+export const NO_REQUEST = '00000000-0000-4000-8000-000000000000';
+/** The id of the first registrant the label's latest `registrants` read listed. */
+export const REGISTRANT = '$registrant';
+export const NO_REGISTRANT = '00000000-0000-4000-8000-00000000000r';
+/** The device tail (`deviceKey8`) of the first device the label's latest `associations` read listed. */
+export const DEVICE = '$device';
+export const NO_DEVICE = 'nodevice';
+/** The nonce of the first challenge the label's latest `attestation-challenges` read listed. */
+export const NONCE = '$nonce';
+/** The request id of the first pending re-association the label's latest `reassociations` listed. */
+export const REASSOCIATION = '$reassociation';
+export const NO_REASSOCIATION = '00000000-0000-4000-8000-0000000000ra';
+export const NO_NONCE = 'no-such-nonce';
+/** A flag value naming a seat share the officer's `invite-keyholder` wrote in its peer's `secrets/`. */
+export const SHARE_PREFIX = '$share/';
+export const share = (name: string): string => `${SHARE_PREFIX}${name}`;
+export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
+/**
+ * A flag value each side makes: the path of a 0600 file in that side's `secrets` directory, written
+ * with the text `PRIVATE_FILES` gives its name: a registrant's answers, or an officer's reason.
+ */
+export const PRIVATE_FILE_PREFIX = '$file/';
+export const PRIVATE_FILES: Readonly<Record<string, string>> = {
+  // Every field the default form requires.
+  'registrant-full.json': JSON.stringify({
+    firstName: 'Asha',
+    lastName: 'Rai',
+    dob: '1990-01-01',
+    email: 'asha@example.org',
+    phone: '9800000000',
+    addressLine1: 'Ward 4',
+    addressLine2: '',
+    addressLine3: '',
+    party: '',
+  }),
+  // The required fields and a district, for a selectively disclosed tier.
+  'registrant-district.json': JSON.stringify({
+    firstName: 'Asha',
+    lastName: 'Rai',
+    dob: '1990-01-01',
+    email: 'asha@example.org',
+    phone: '9800000000',
+    addressLine1: 'Ward 4',
+    district: 'Ilam',
+  }),
+  // The two names only: the default form's other required fields are blank.
+  'registrant-names.json': JSON.stringify({ firstName: 'Bimal', lastName: 'Thapa' }),
+  'reason.txt': 'Duplicate of an earlier entry',
+};
+export const privateFile = (name: string): string => `${PRIVATE_FILE_PREFIX}${name}`;
+/** Writes the file a `$file/<name>` flag names at `path`, once. */
+export function writePrivateFile(path: string, name: string): string {
+  const text = PRIVATE_FILES[name];
+  if (text !== undefined && !existsSync(path))
+    writeFileSync(path, `${text}\n`, { mode: 0o600, flag: 'wx' });
+  return path;
+}
+/** The authority a call names before its peer has read one: well formed, and no authority's. */
+export const NO_AUTHORITY = '0'.repeat(8);
 /** The network hash a call names before its peer has founded one. */
 export const NO_NET = '0'.repeat(32);
 /** A flag value each side makes: the 8-character id prefix its peer's officer answered last. */
 export const ME8 = '$me8';
 /** The id prefix a call names before its peer has answered one. */
 export const NO_ME8 = '0'.repeat(8);
-/** A flag value each side makes: the 8-character authority id its peer's `admin` answered last. */
-export const AUTH8 = '$auth8';
 /** A flag value each side makes: a new share file path in its `secrets` directory. */
 export const NEW_SHARE = '$share+';
 /** A flag value each side makes: the share file its peer wrote last, of those its calls named. */
@@ -82,6 +169,8 @@ const invitee = (name: string): string[] => ['--network', NET, '--name', name, '
 /** An officer's election, and a policy write on it with its token and confirmation. */
 const IN_ELECTION = ['--network', NET, '--election', ELECTION];
 const WRITE = [...IN_ELECTION, '--token-file', TOKEN, '--confirm'];
+/** An officer's network and its primary authority, as the intake verbs name them. */
+const AT_AUTHORITY = ['--network', NET, '--authority', AUTHORITY];
 
 /** Each verb's own well-formed flags, drawn three times in five. */
 export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>> = {
@@ -231,7 +320,7 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
   ],
   tasks: [
     ['--network', NET],
-    ['--network', NET, '--authority', AUTH8],
+    ['--network', NET, '--authority', AUTHORITY],
     ['--network', NET, '--authority', NO_ME8],
     ['--network', NET, '--authority', 'x'],
   ],
@@ -277,7 +366,725 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
     [...WRITE, '--required', 'yes'],
   ],
   'remove-attestation-policy': [[...WRITE], [...WRITE, '--confirm', 'yes']],
+  'bridge-config': [
+    [...AT_AUTHORITY],
+    [...AT_AUTHORITY, '--json'],
+    ['--network', NET],
+    ['--network', NET, '--authority', 'abcdef12'],
+  ],
+  'set-bridge-url': [
+    [...AT_AUTHORITY, '--url', 'https://bridge.example/api', '--token-file', TOKEN],
+    [...AT_AUTHORITY, '--url', ' https://b2.example/x ', '--token-file', TOKEN],
+    [...AT_AUTHORITY, '--url', 'http://x.example', '--token-file', TOKEN],
+    [
+      ...AT_AUTHORITY,
+      '--url',
+      'https://b3.example',
+      '--expected-revision',
+      '7',
+      '--token-file',
+      TOKEN,
+    ],
+  ],
+  'enable-intake': [
+    [...AT_AUTHORITY, '--token-file', TOKEN],
+    [...AT_AUTHORITY],
+    ['--network', NET, '--token-file', TOKEN],
+  ],
+  mint: [
+    ['--network-hash', NET, '--code-file', secret('code'), '--fingerprint-file', secret('fp')],
+    ['--network-hash', NET],
+    ['--network-hash', NET, '--code-file', 'rel/code', '--fingerprint-file', secret('fp')],
+    ['--network-hash', NET, '--code-file', secret('code'), '--fingerprint-file', secret('code')],
+    [
+      '--network-hash',
+      'f'.repeat(32),
+      '--code-file',
+      secret('c2'),
+      '--fingerprint-file',
+      secret('f2'),
+    ],
+    ['--network-hash', 'nope', '--code-file', secret('c3'), '--fingerprint-file', secret('f3')],
+  ],
+  'renew-intake-key': [
+    [...AT_AUTHORITY, '--token-file', TOKEN],
+    ['--network', NET, '--token-file', TOKEN],
+    [...AT_AUTHORITY],
+  ],
+  'propose-network-revision': [
+    ['--network', NET, '--name', 'Hill Town'],
+    ['--network', NET, '--relays-file', RELAYS, '--tsa-count', '0'],
+    ['--network', NET, '--election-type', 'a', '--image-url', 'https://example.org/a.png'],
+    ['--network', NET],
+    ['--network', NET, '--name', '<x>'],
+    ['--network', NET, '--election-type', 'x'],
+    ['--network', NET, '--tsa', 'not a url'],
+    ['--network', NET, '--relays-file', 'rel/relays'],
+  ],
+  'cancel-network-revision': [
+    ['--network', NET],
+    ['--network', 'bad'],
+  ],
+  'resend-network-revision': [
+    ['--network', NET],
+    ['--network', 'bad'],
+  ],
+  'apply-network-revision': [
+    ['--network', NET, '--token-file', TOKEN],
+    ['--network', NET],
+  ],
+  'revise-user': [
+    ['--network', NET, '--name', 'Asha K', '--token-file', TOKEN],
+    ['--network', NET, '--name', '<x>', '--token-file', TOKEN],
+    ['--network', NET, '--token-file', TOKEN],
+    ['--network', NET, '--name', 'Asha K'],
+  ],
+  'invite-keyholder': [
+    [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'],
+    [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-b', '--expiry-hours', '168'],
+    [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-c', '--expiry-hours', '5'],
+    [...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh c', '--share-name', 'Bad'],
+    [...IN_ELECTION, '--token-file', TOKEN, '--name', '-kh'],
+    [...IN_ELECTION, '--token-file', TOKEN],
+    ['--network', NET, '--election', 'election-1', '--token-file', TOKEN, '--name', 'kh-d'],
+    [...IN_ELECTION, '--name', 'kh-e'],
+  ],
+  'keyholder-policy': [
+    ['--network', NET, '--election', ELECTION],
+    [
+      '--network',
+      NET,
+      '--election',
+      ELECTION,
+      '--threshold',
+      '2',
+      '--keyholders',
+      'kh-a,kh-b,kh-c',
+    ],
+    ['--check', '--keyholders', 'kh-a,kh-b', '--threshold', '2'],
+    ['--check', '--keyholders', 'kh-a,KH-A', '--threshold', '2'],
+    ['--network', NET, '--election', ELECTION, '--threshold', '5'],
+    ['--network', NET, '--election', ELECTION, '--token-file', TOKEN],
+    ['--network', NET],
+  ],
+  'revise-election': [
+    ['--network', NET, '--election', ELECTION, '--revision-file', REVISION],
+    ['--network', NET, '--election', ELECTION, '--revision-file', 'r.json'],
+    ['--network', NET, '--election', ELECTION],
+    ['--network', NET, '--election', 'election-1', '--revision-file', REVISION],
+  ],
+  'withdraw-ballot': [
+    ['--network', NET, '--election', ELECTION, '--ballot', BALLOT],
+    ['--network', NET, '--election', ELECTION, '--ballot', 'nope'],
+    ['--network', NET, '--election', ELECTION, '--ballot', 'bad id'],
+    ['--network', NET, '--election', ELECTION],
+  ],
+  'task-sign': [
+    ['--network', NET, '--election', ELECTION, '--ballot', BALLOT, '--token-file', TOKEN],
+    ['--network', NET, '--election', ELECTION, '--ballot', BALLOT, '--reject'],
+    ['--network', NET, '--election', ELECTION, '--ballot', 'nope', '--token-file', TOKEN],
+    [
+      '--network',
+      NET,
+      '--election',
+      ELECTION,
+      '--ballot',
+      BALLOT,
+      '--reject',
+      '--token-file',
+      TOKEN,
+    ],
+    ['--network', NET, '--task', 'ballot-0123456789abcdef', '--token-file', TOKEN],
+    ['--network', NET, '--task', 'bad', '--token-file', TOKEN],
+    ['--network', NET, '--election', ELECTION, '--ballot', BALLOT, '--wait-ms', 'soon'],
+    ['--network', NET, '--election', ELECTION, '--ballot', BALLOT],
+  ],
+  tasks: [
+    ['--network', NET],
+    ['--network', NET, '--json'],
+    ['--network', NET, '--x', '1'],
+  ],
+  certifications: [
+    ['--network', NET, '--election', ELECTION],
+    ['--network', NET, '--election', 'election-1'],
+    ['--network', NET],
+  ],
 };
+
+/**
+ * The registration ceremony's first half, between an officer and a voter: the voter registers and
+ * stages its association, the officer's sync imports both, and each side reads them back.
+ */
+const CEREMONY: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('ceremony-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  return [
+    { kind: 'start', label: 'officer' },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('cer-fp')),
+    { kind: 'start', label: 'v1' },
+    v('read-decision', ...n),
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('read-decision', ...n),
+    v('read-decision', ...n, '--wait-for', 'nope'),
+    v('read-decision', ...n, '--wait-ms', 'x'),
+    v('stage-association', ...n, ...t),
+    v('register', ...n, '--election', ELECTION, ...t),
+    v('register', ...n, '--registrant-file', 'relative.json', ...t),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-names.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-full.json'),
+      '--election',
+      ELECTION,
+    ),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-full.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-full.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v('read-decision', ...n),
+    o('registrations', ...at),
+    o('association-requests', ...at),
+    v('stage-association', ...n),
+    v('stage-association', ...n, ...t),
+    v('stage-association', ...n, ...t),
+    v('read-decision', ...n),
+    o('peer-sync', ...at),
+    o('registrations', ...at),
+    o('registrations', ...at, '--detail', 'true'),
+    o('registrations', ...at, '--status', 'a'),
+    o('registrations', ...at, '--status', 'x'),
+    o('registrations', ...at, '--max', '0'),
+    o('association-requests', ...at),
+    o('association-requests', ...at, '--status', 'P'),
+    o('peer-sync', ...at, ...t),
+    o('peer-sync', '--network', NET),
+    v('read-decision', ...n, '--wait-for', 'decided', '--wait-ms', '0'),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * A device that passes: an officer that accepts token attestations (test posture) associates the
+ * voter's device once it answers its challenge; the voter reads itself registered and writes its
+ * registration code; the officer removes the association and the voter is no longer registered.
+ */
+const ASSOCIATED: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('assoc-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rg = ['--registrant', REGISTRANT];
+  const full = ['--registrant-file', privateFile('registrant-full.json'), '--election', ELECTION];
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('as-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('read-decision', ...n),
+    v('registration-code', ...n, ...t),
+    v('registration-code', ...n, '--code-file', secret('rc0')),
+    v('registration-code', ...n, '--code-file', secret('rc0'), ...t),
+    v('register', ...n, ...full, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('peer-sync', ...at, ...t),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    v('read-decision', ...n),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('registrations', ...at),
+    o('attestation-challenges', ...at),
+    o('registrants', ...at),
+    o('associations', ...at, ...rg),
+    v('read-decision', ...n),
+    v('read-decision', ...n, '--wait-for', 'registered', '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '2000'),
+    v('registration-code', ...n, '--code-file', secret('rc1'), ...t),
+    v('registration-code', ...n, '--code-file', secret('rc1'), ...t),
+    o('remove-association', ...at, ...rg, '--device', DEVICE),
+    o('remove-association', ...at, ...rg, '--device', 'short', ...t),
+    o('remove-association', ...at, '--device', DEVICE, ...t),
+    o('remove-association', ...at, ...rg, '--device', 'abcdefgh', ...t),
+    o('remove-association', ...at, ...rg, '--device', DEVICE, ...t),
+    o('associations', ...at, ...rg),
+    o('peer-sync', ...at, ...t),
+    v('read-decision', ...n),
+    v('registration-code', ...n, '--code-file', secret('rc2'), ...t),
+    v('stage-association', ...n, ...t),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * Re-association: a registered voter's device asks for its registration again, first with its
+ * registration code (matched, approved, challenged, answered and accepted, superseding the old
+ * association), then with its identity (ranked and rejected), with the refusals on the way.
+ * The voter never reads `reassociation-status` between a request and the officer's import, where
+ * vt's voter already holds its request (deviation X8).
+ */
+const REASSOCIATED: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('reassoc-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rg = ['--registrant', REGISTRANT];
+  const rq = ['--request', REASSOCIATION];
+  const full = privateFile('registrant-full.json');
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('ra-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('reassociation-status', ...n),
+    v('device-retired', ...n),
+    v('register', ...n, '--registrant-file', full, '--election', ELECTION, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('peer-sync', ...at, ...t),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    o('peer-sync', ...at, ...t),
+    o('registrants', ...at),
+    v('read-decision', ...n, '--wait-for', 'registered', '--wait-ms', '5000'),
+    v('registration-code', ...n, '--code-file', secret('rc'), ...t),
+    v('reassociate', ...n, ...t),
+    v('reassociate', ...n, '--code-file', secret('rc'), '--identity-file', full, ...t),
+    v('reassociate', ...n, '--code-file', secret('missing'), ...t),
+    v('reassociate', ...n, '--code-file', 'rel/rc', ...t),
+    v('reassociate-advance', ...n, '--request', 'short', ...t),
+    v(
+      'reassociate-advance',
+      ...n,
+      '--request',
+      'abcdefgh-0000',
+      '--args-json',
+      '{"answered":"yes"}',
+      ...t,
+    ),
+    o('reassociations', ...at),
+    o('reassociation-review', ...at, ...rq),
+    o('reassociation-review', ...at),
+    v('reassociate', ...n, '--code-file', secret('rc'), ...t),
+    o('peer-sync', ...at, ...t),
+    o('reassociations', ...at),
+    o('reassociation-review', ...at, ...rq),
+    o('reassociation-review', ...at, ...rq, ...rg),
+    o('approve-reassociation', ...at, ...rq),
+    o('reject-reassociation', ...at, ...rq, ...rg, ...t),
+    o('approve-reassociation', ...at, ...rq, ...t),
+    o('approve-reassociation', ...at, ...rq, ...t),
+    o('reassociations', ...at),
+    o('association-requests', ...at),
+    o('associations', ...at, ...rg),
+    o('attestation-challenges', ...at),
+    v('reassociation-status', ...n),
+    v('reassociate-advance', ...n, ...rq, ...t),
+    v('reassociate-advance', ...n, ...rq, '--answered', ...t),
+    v('reassociation-status', ...n),
+    v('device-retired', ...n),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('associations', ...at, ...rg),
+    o('attestation-challenges', ...at),
+    v('reassociate-advance', ...n, ...rq, ...t),
+    v('reassociation-status', ...n),
+    v('read-decision', ...n),
+    v('reassociate', ...n, '--identity-file', full, ...t),
+    o('peer-sync', ...at, ...t),
+    o('reassociations', ...at),
+    o('reassociation-review', ...at, ...rq),
+    o('reassociation-review', ...at, ...rq, ...rg),
+    o('approve-reassociation', ...at, ...rq, ...t),
+    o('reject-reassociation', ...at, ...rq, ...t),
+    o('reject-reassociation', ...at, ...rq, ...t),
+    o('reassociations', ...at),
+    v('reassociate-advance', ...n, ...rq, ...t),
+    v('reassociation-status', ...n),
+    v('device-retired', ...n),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * Selective disclosure: a registrant whose district is a selective answer, previewed for each
+ * audience under the election's disclosure policy, with the refusals and an unknown registrant.
+ */
+const DISCLOSED: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('dp-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const e = ['--network', NET, '--election', ELECTION];
+  const preview = (...flags: string[]): Step => o('disclosure-preview', ...at, ...flags);
+  const who = ['--registrant', REGISTRANT, '--election', ELECTION];
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    // The policy is set before the voter joins: vt's voter holds what it took at join.
+    o(
+      'set-registration-field',
+      ...e,
+      '--field',
+      'district',
+      '--tier',
+      'selective',
+      '--requirement',
+      'optional',
+      ...t,
+      '--confirm',
+    ),
+    o(
+      'set-disclosure-policy',
+      ...e,
+      '--field',
+      'district',
+      '--audience',
+      'everyone',
+      ...t,
+      '--confirm',
+    ),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('dp-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-district.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('registrants', ...at),
+    preview(),
+    preview('--registrant', REGISTRANT),
+    preview(...who),
+    preview(...who, '--audience', 'nobody'),
+    preview(...who, '--audience', 'district'),
+    preview(...who, '--audience', 'district', '--out-file', secret('dp1')),
+    preview(...who, '--audience', 'everyone', '--out-file', secret('dp2')),
+    preview(...who, '--audience', 'everyone', '--out-file', secret('dp2')),
+    preview(
+      '--registrant',
+      '00000000-0000-4000-8000-000000000000',
+      '--election',
+      ELECTION,
+      '--audience',
+      'everyone',
+      '--out-file',
+      secret('dp3'),
+    ),
+    preview(
+      '--registrant',
+      REGISTRANT,
+      '--election',
+      'election-9',
+      '--audience',
+      'everyone',
+      '--out-file',
+      secret('dp4'),
+    ),
+    preview(
+      '--registrant',
+      REGISTRANT,
+      '--election',
+      'bad id',
+      '--audience',
+      'everyone',
+      '--out-file',
+      secret('dp5'),
+    ),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * The registrant roster: an approved registrant listed and read, its tiers read into private
+ * files, its device's challenge removed, and each lifecycle action taken on it.
+ */
+const ROSTER: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('roster-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rg = ['--registrant', REGISTRANT];
+  const full = ['--registrant-file', privateFile('registrant-full.json'), '--election', ELECTION];
+  const status = (...flags: string[]): Step => o('set-registrant-status', ...at, ...rg, ...flags);
+  return [
+    { kind: 'start', label: 'officer' },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('ros-fp')),
+    o('registrants', ...at),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('register', ...n, ...full, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('registrants', ...at),
+    o('registrants', ...at, '--status', 'a'),
+    o('registrants', ...at, '--status', 's'),
+    o('registrants', ...at, '--status', 'x'),
+    o('registrants', ...at, '--cursor', 'zzzz'),
+    o('registrants', ...at, '--cursor', 'bad cursor'),
+    o('registrant', ...at, ...rg),
+    o('registrant', ...at),
+    o('registrant', ...at, '--registrant', 'nope-nope-1'),
+    o('registrant', ...at, ...rg, '--tier', 'public'),
+    o('registrant', ...at, ...rg, '--tier', 'secret'),
+    o('registrant', ...at, ...rg, '--tier', 'private'),
+    o('registrant', ...at, ...rg, '--tier', 'private', '--out-file', secret('ros-private.json')),
+    o('registrant', ...at, ...rg, '--tier', 'selective', '--out-file', secret('ros-sel.json')),
+    o('registrant', ...at, ...rg, '--tier', 'public', '--out-file', secret('ros-x.json')),
+    o('associations', ...at, ...rg),
+    o('associations', ...at),
+    o('attestation-challenges', ...at),
+    o('peer-sync', ...at, ...t),
+    o('associations', ...at, ...rg),
+    o('attestation-challenges', ...at),
+    o('attestation-challenges', ...at, ...rg),
+    o('attestation-challenges', ...at, '--registrant', 'nope-nope-1'),
+    o('remove-attestation-challenge', ...at, '--nonce', NONCE),
+    o('remove-attestation-challenge', ...at, '--nonce', 'x', ...t),
+    o('remove-attestation-challenge', ...at, '--nonce', 'zzzzzzzzzz', ...t),
+    o('remove-attestation-challenge', ...at, '--nonce', NONCE, ...t),
+    o('attestation-challenges', ...at),
+    status('--action', 'reinstate', ...t),
+    status('--action', 'pause', ...t),
+    status('--action', 'suspend'),
+    status('--action', 'suspend', ...t),
+    o('registrants', ...at, '--status', 's'),
+    o('registrant', ...at, ...rg),
+    status('--action', 'renew', ...t),
+    status('--action', 'renew', '--expiration', 'soon', ...t),
+    status('--action', 'renew', '--expiration', '2031-01-01', ...t),
+    status('--action', 'reinstate', '--expiration', '2031-01-01', ...t),
+    status('--action', 'reinstate', ...t),
+    status('--action', 'revoke', ...t),
+    o('set-registrant-status', ...at, '--registrant', 'nope-nope-1', '--action', 'revoke', ...t),
+    o('registrant', ...at, ...rg),
+    o('registrants', ...at),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * The ceremony's second half: the officer approves one voter's request, challenges its device and
+ * refuses the token attestation; a second attempt is refused, and each side reads what it sees.
+ */
+const DECISIONS: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('decisions-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rq = ['--request', REQUEST];
+  const full = ['--registrant-file', privateFile('registrant-full.json'), '--election', ELECTION];
+  const reason = ['--reason-file', privateFile('reason.txt')];
+  return [
+    { kind: 'start', label: 'officer' },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('dec-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('register', ...n, ...full, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, ...rq, ...t),
+    o('approve', ...at, ...rq, '--checklist', 'bogus', ...t),
+    o('approve', ...at, ...rq, '--checklist', 'id,none', ...t),
+    o('approve', ...at, '--checklist', 'id', ...t),
+    o('approve', ...at, '--request', 'nope', '--checklist', 'id', ...t),
+    o('approve', ...at, ...rq, '--checklist', 'id,roll'),
+    o('approve', ...at, ...rq, '--checklist', 'roll,id,id', ...t),
+    o('approve', ...at, ...rq, '--checklist', 'id', ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...reason, ...t),
+    o('registrations', ...at, '--status', 'a'),
+    o('association-requests', ...at),
+    v('read-decision', ...n),
+    v('read-decision', ...n, '--wait-for', 'challenge', '--wait-ms', '1000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '999'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '1000'),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('registrations', ...at),
+    v('read-decision', ...n, '--wait-for', 'challenge', '--wait-ms', '5000'),
+    v('answer-challenge', ...n, '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('association-requests', ...at, '--status', 'r'),
+    o('peer-sync', ...at, ...t),
+    v('read-decision', ...n),
+    v('register', ...n, ...full, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at, '--status', 'p'),
+    o('refuse', ...at, '--request', 'nope', '--checklist', 'none', ...reason, ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', '--reason-file', 'relative.txt', ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...reason),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...reason, ...t),
+    o('registrations', ...at),
+    o('registrations', ...at, '--status', 'r'),
+    v('read-decision', ...n, '--wait-for', 'closed', '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '2000'),
+    v('stage-association', ...n, ...t),
+    o('stop'),
+    v('stop'),
+  ];
+})();
 
 /**
  * Scripts written out, beside the seeded ones, for answers a seeded script seldom reaches: each
@@ -322,6 +1129,8 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       o('network', '--network', NET),
       o('authority-id', '--network-hash', NET),
       o('elections', '--network', NET),
+      o('ballot-submit', ...IN_ELECTION, '--token-file', TOKEN),
+      o('election', ...IN_ELECTION),
       o('registration-policy', ...IN_ELECTION),
       o(
         'set-registration-field',
@@ -371,6 +1180,261 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       o('use-default-registration-fields', ...WRITE),
       o('registration-policy', ...IN_ELECTION),
       { kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] },
+    ];
+  })(),
+  intake: ((): Step[] => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const T = ['--token-file', TOKEN];
+    return [
+      { kind: 'start', label: 'officer' },
+      o('bridge-config', ...AT_AUTHORITY),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', 'https://bridge.example/api', ...T),
+      o('enable-intake', ...AT_AUTHORITY, ...T),
+      o('renew-intake-key', ...T),
+      o('found', '--name', 'River Town', ...T),
+      o('renew-intake-key', ...T),
+      o('renew-intake-key', '--network', NET, ...T),
+      o('bridge-config', ...AT_AUTHORITY),
+      o('authority-id', '--network-hash', NET),
+      o('bridge-config', ...AT_AUTHORITY),
+      o('bridge-config', '--network', NET, '--authority', 'abcdef12'),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', 'https://bridge.example/api'),
+      o(
+        'set-bridge-url',
+        ...AT_AUTHORITY,
+        '--url',
+        'https://bridge.example/api',
+        ...T,
+        '--expected-revision',
+        '5',
+      ),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', 'https://bridge.example/api', ...T),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', 'https://bridge.example/api', ...T),
+      o(
+        'set-bridge-url',
+        ...AT_AUTHORITY,
+        '--url',
+        '  https://b2.example/x  ',
+        ...T,
+        '--expected-revision',
+        '1',
+      ),
+      o('set-bridge-url', ...AT_AUTHORITY, '--url', 'https://10.0.0.1/x', ...T),
+      o(
+        'set-bridge-url',
+        ...AT_AUTHORITY,
+        '--url',
+        'https://b3.example',
+        '--token-file',
+        '/nonexistent',
+      ),
+      o('bridge-config', ...AT_AUTHORITY, '--json'),
+      o('renew-intake-key', ...AT_AUTHORITY, ...T),
+      o('enable-intake', ...AT_AUTHORITY, '--token-file', '/nonexistent'),
+      o('enable-intake', ...AT_AUTHORITY, ...T),
+      o('enable-intake', ...AT_AUTHORITY, ...T),
+      o('renew-intake-key', ...AT_AUTHORITY, ...T),
+      o('renew-intake-key', ...AT_AUTHORITY, '--token-file', '/nonexistent'),
+      { kind: 'call', label: 'officer', role: 'officer', verb: 'stop', flags: [] },
+    ];
+  })(),
+  join: (() => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const v = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'v1',
+      role: 'voter',
+      verb,
+      flags,
+    });
+    const code = secret('join-code');
+    const fp = secret('join-fp');
+    const mint = ['--network-hash', NET, '--code-file', code, '--fingerprint-file', fp];
+    return [
+      { kind: 'start', label: 'officer' },
+      o('mint', ...mint),
+      o('found', '--name', 'River Town', '--token-file', TOKEN),
+      o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', code),
+      o('mint', ...mint),
+      o('mint', ...mint),
+      o('mint', ...mint, '--x', '1'),
+      { kind: 'start', label: 'v1' },
+      v('join'),
+      v('join', '--code-file', 'rel/code'),
+      v('join', '--code-file', secret('missing')),
+      v('join', '--code-file', fp),
+      v('join', '--code-file', code, '--expect-fingerprint-file', code),
+      v('join', '--code-file', code, '--args-json', '{"timeoutMs":"5"}'),
+      v('join', '--code-file', code, '--x', '1'),
+      v('join', '--code-file', code, '--expect-fingerprint-file', fp),
+      v('join', '--code-file', code, '--expect-fingerprint-file', fp, '--token-file', TOKEN),
+      v('join', '--code-file', code),
+      // The network has no election yet.
+      v('election', '--network', NET),
+      v('timeline', '--network', NET),
+      v('keyholders', '--network', NET),
+      v('readback'),
+      o('stop'),
+      v('stop'),
+    ];
+  })(),
+  'voter-reads': (() => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const v = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'v1',
+      role: 'voter',
+      verb,
+      flags,
+    });
+    const code = secret('reads-code');
+    const n = ['--network', NET];
+    return [
+      { kind: 'start', label: 'officer' },
+      o('found', '--name', 'River Town', '--token-file', TOKEN),
+      o('create-election', '--network', NET, '--token-file', TOKEN),
+      o(
+        'mint',
+        '--network-hash',
+        NET,
+        '--code-file',
+        code,
+        '--fingerprint-file',
+        secret('reads-fp'),
+      ),
+      { kind: 'start', label: 'v1' },
+      v('forget-networks'),
+      v('election', ...n),
+      v('timeline', ...n),
+      v('keyholders', ...n),
+      v('registration-fields', ...n, '--election', 'election-1'),
+      v('join', '--code-file', code, '--token-file', TOKEN),
+      v('election'),
+      v('election', '--network', 'bad'),
+      v('election', ...n, '--x', '1'),
+      v('election', ...n),
+      v('timeline', ...n),
+      v('timeline', ...n, '--election', ELECTION),
+      v('keyholders', ...n),
+      v('keyholders', ...n, '--election', ELECTION),
+      v('registration-fields', ...n),
+      v('registration-fields', ...n, '--election', ELECTION),
+      v('registration-fields', ...n, '--election', 'election-1'),
+      v('registration-fields', ...n, '--election', 'bad id'),
+      v('forget-networks', '--x', '1'),
+      v('forget-networks'),
+      v('election', ...n),
+      v('readback'),
+      o('stop'),
+      v('stop'),
+    ];
+  })(),
+  ceremony: CEREMONY,
+  decisions: DECISIONS,
+  roster: ROSTER,
+  associated: ASSOCIATED,
+  reassociated: REASSOCIATED,
+  disclosed: DISCLOSED,
+  'authority-join': (() => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const k = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'kh-a',
+      role: 'keyholder',
+      verb,
+      flags,
+    });
+    const code = secret('kh-code');
+    const fp = secret('kh-fp');
+    const join = [
+      '--code-file',
+      code,
+      '--expect-fingerprint-file',
+      fp,
+      '--network-hash',
+      OFFICER_NET,
+    ];
+    return [
+      { kind: 'start', label: 'officer' },
+      o('found', '--name', 'River Town', '--token-file', TOKEN),
+      o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', fp),
+      o('join', ...join, '--expect-name', 'River Town'),
+      o('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      o('join', ...join),
+      o('create-election', '--network', NET, '--token-file', TOKEN),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-b'),
+      { kind: 'start', label: 'kh-a' },
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a')),
+      k('join', ...join),
+      k('join', ...join, '--expect-name', 'River Town', '--code', 'x'),
+      k('join', ...join, '--expect-name', 'River Town', '--x', '1'),
+      k('join', ...join, '--expect-name', 'River Town', '--args-json', '{"timeoutMs":"5"}'),
+      k('join', ...join, '--expect-name', 'Other Town', '--token-file', TOKEN),
+      k('join', ...join, '--expect-name', 'River Town'),
+      k('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      k('join', ...join, '--expect-name', 'River Town', '--token-file', TOKEN),
+      k('accept', '--network', OFFICER_NET),
+      k('accept', '--network', OFFICER_NET, '--share-file', 'rel/share'),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-none')),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a'), '--share', 'x'),
+      k('decline', '--network', OFFICER_NET, '--share-file', share('seat-kh-b')),
+      k('decline', '--network', OFFICER_NET, '--share-file', share('seat-kh-b')),
+      k(
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share('seat-kh-b'),
+        '--token-file',
+        TOKEN,
+      ),
+      k('accept', '--network', OFFICER_NET, '--share-file', share('seat-kh-a')),
+      k(
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share('seat-kh-a'),
+        '--token-file',
+        TOKEN,
+      ),
+      k(
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share('seat-kh-a'),
+        '--token-file',
+        TOKEN,
+      ),
+      k('readback'),
+      o('stop'),
+      k('stop'),
     ];
   })(),
 };
@@ -427,7 +1491,7 @@ function tour(built: readonly string[]): Step[] {
     ['propose-admin', [...net, '--remove', ME8, ...token]],
     ['admin', net],
     ['tasks', net],
-    ['tasks', [...net, '--authority', AUTH8]],
+    ['tasks', [...net, '--authority', AUTHORITY]],
     ['tasks', [...net, '--authority', NO_ME8]],
     ['tasks', [...net, '--authority', 'x']],
     ['tasks', [...net, '--authority']],
@@ -512,6 +1576,27 @@ export const FLOW: readonly string[] = [
   'elections',
   'ballot-submit',
   'election',
+  'certifications',
+  'keyholder-policy',
+  'revise-election',
+  'elections',
+  'withdraw-ballot',
+  'election',
+  'ballot-submit',
+  'tasks',
+  'task-sign',
+  'election',
+  'invite-keyholder',
+  'keyholder-policy',
+  'propose-network-revision',
+  'network',
+  'resend-network-revision',
+  'cancel-network-revision',
+  'propose-network-revision',
+  'apply-network-revision',
+  'network',
+  'revise-user',
+  'admin',
 ];
 
 function flowScript(built: readonly string[]): Step[] {

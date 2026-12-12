@@ -104,23 +104,43 @@ export function submitBallot(
   });
 }
 
+/** What one officer's peer has seen of a ballot's confirmation. */
+export interface Seen {
+  /** Its submitter withdrew it (a draft on the submitter's own peer). */
+  readonly withdrawn?: boolean;
+  /** The users who signed it: the submitter when it signed at submission, and the session's signers. */
+  readonly signers?: readonly string[];
+  /** The users whose rejection of their task this peer holds (drafts, so only its own). */
+  readonly rejected?: readonly string[];
+}
+
 /** Upstream's `readBallotConfirmation` for one ballot, as seen by `me`. */
 export function ballotConfirmation(
   ballotRecord: Rec<BallotProposalBody>,
   me: string,
   threshold: number,
+  seen: Seen = {},
 ): {
   readonly locked: boolean;
   readonly confirmed: boolean;
   readonly canWithdraw: boolean;
   readonly ownTaskOpen: boolean;
 } {
-  const signed = ballotRecord.body.submitterSigned ? 1 : 0;
-  const confirmed = signed >= threshold;
+  const author = ballotRecord.author;
+  const signers = new Set(seen.signers ?? (ballotRecord.body.submitterSigned ? [author] : []));
+  const rejected = new Set(seen.rejected ?? []);
+  const confirmed = signers.size >= threshold;
+  // At a threshold of 1 the submitter's own task is the only one; above it, the other officers'.
+  const hasTask = (u: string): boolean =>
+    (threshold === 1 ? u === author : u !== author) && !signers.has(u) && !rejected.has(u);
+  // Withdrawn, or its one task rejected: no confirmation task is open, so it is not locked.
+  const closed = seen.withdrawn === true || (threshold === 1 && !hasTask(author));
+  if (confirmed || closed)
+    return { locked: false, confirmed, canWithdraw: false, ownTaskOpen: false };
   return {
-    locked: !confirmed,
+    locked: true,
     confirmed,
-    canWithdraw: !confirmed && ballotRecord.author === me,
-    ownTaskOpen: !confirmed && !(ballotRecord.body.submitterSigned && ballotRecord.author === me),
+    canWithdraw: author === me,
+    ownTaskOpen: hasTask(me),
   };
 }

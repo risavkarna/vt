@@ -11,6 +11,8 @@
 
 import type { Registry as Concepts } from '@cosys/meta';
 
+import type { Attempts } from '../attempts';
+import type { Cadre } from '../cadre';
 import type { CourierBox } from '../boxes/courier';
 import type { StorageBox } from '../boxes/storage';
 import type { Recents } from '../governance/recents';
@@ -44,10 +46,17 @@ export interface Peer {
   readonly info: PeerInfo;
   /** Where this peer's records are held (ADR-0010 §1). */
   readonly storage: StorageBox;
+  /**
+   * The officer's private drafts: upstream's unsigned writes, kept on this peer alone until a person
+   * signs them (ADR-0007, amendment of 2026-12-11; deviation X9). No courier reads this box.
+   */
+  readonly drafts: StorageBox;
   /** How this peer reaches other parties (ADR-0010 §1). */
   readonly courier: CourierBox;
   /** The concepts this peer's role holds: what its own writes may be (law H3). */
   readonly concepts: Concepts;
+  /** This peer's membership of its networks: voter passes and joins (deviation X8). */
+  readonly cadre: Cadre;
   /** The relay addresses a network this peer founds lists. */
   readonly relays: readonly string[];
   /** Where the person's private files go, 0700 (upstream's `secrets/` under the peer directory). */
@@ -56,12 +65,15 @@ export interface Peer {
   readonly vault: Vault;
   /** The networks this peer knows, in upstream's recent order. */
   readonly recents: Recents;
+  /** The voter's registration attempt (track 3). */
+  readonly attempts: Attempts;
   /** Approval prompts this boot has made: each use of a key the token must open. */
   authPrompts: number;
   /** Network hashes this peer knows, most recent first. */
   readonly recentNetworks: readonly string[];
   /** The officer keys that own this peer's networks (an authority peer only). */
-  readonly owners: readonly string[];
+  /** The control database's owner keys: this device's own key once an authority join wires it. */
+  readonly owners: string[];
   /** Asks the daemon to stop once the reply is written. */
   readonly stop: (reason: string) => void;
 }

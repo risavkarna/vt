@@ -165,8 +165,9 @@ export const BALLOT_PROPOSAL = elect('ballot_proposal', 'categorical', [
 ]);
 /** A user is a keyholder for one election revision. A retraction removes them. */
 export const KEYHOLDER = elect('keyholder', 'categorical', ['of', 'answers']);
-/** A person's request to be on the roll, carrying their sealed details. */
-export const REGISTRATION_REQUEST = elect('registration_request', 'categorical');
+/** A person's request to be on the roll, carrying their sealed details. It is `of` its election's
+ * proposal (the registration ceremony, `election/ceremony.ts`). */
+export const REGISTRATION_REQUEST = elect('registration_request', 'categorical', ['of']);
 /** An officer's decision on one request: the arrow p→a or p→r, or closing a duplicate (law B4). */
 export const REGISTRATION_DECISION = elect('registration_decision', 'categorical', [
   'decides',
@@ -180,8 +181,8 @@ export const REGISTRANT_PUBLIC = elect('registrant_public', 'categorical', ['of'
 export const ROLL_ENTRY = elect('roll_entry', 'categorical', ['of']);
 /** An officer's signature on the roll-final seal (ADR-0004; vt's own, deviation X4). */
 export const ROLL_FINAL = elect('roll_final', 'categorical', ['seals']);
-/** A device asks to be associated with a registrant. */
-export const ASSOCIATION_REQUEST = elect('association_request', 'categorical');
+/** A device asks to be associated with a registrant. It is `of` the registration request. */
+export const ASSOCIATION_REQUEST = elect('association_request', 'categorical', ['of']);
 /** A one-time challenge a device's attestation must answer. Kept after it is answered. */
 export const ATTESTATION_CHALLENGE = concept(
   'attestation_challenge',
@@ -196,7 +197,7 @@ export const ATTESTATION_ANSWER = elect('attestation_answer', 'categorical', ['a
  * retracts the old device's association. */
 export const ASSOCIATION_DECISION = elect('association_decision', 'categorical', ['decides']);
 /** A device's voting key is associated with a registrant until an expiry. */
-export const ASSOCIATION = elect('association', 'categorical', ['of', 'enacts']);
+export const ASSOCIATION = elect('association', 'categorical', ['of', 'enacts', 'supersedes']);
 /** Which registrant fields an election requires or allows, and in which tier. */
 export const REGISTRATION_FIELD = elect('registration_field', 'categorical', ['of', 'supersedes']);
 /** Which selective field an election lets be disclosed, and to whom. */

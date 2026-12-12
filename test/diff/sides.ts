@@ -19,16 +19,38 @@ import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../../src/cli/cli';
 import {
-  AUTH8,
+  AUTHORITY,
+  BALLOT,
+  SECRET_PREFIX,
+  PRIVATE_FILE_PREFIX,
+  writePrivateFile,
+  REQUEST,
+  NO_REQUEST,
+  REGISTRANT,
+  NO_REGISTRANT,
+  DEVICE,
+  NO_DEVICE,
+  NONCE,
+  NO_NONCE,
+  REASSOCIATION,
+  NO_REASSOCIATION,
+  SHARE_PREFIX,
   ELECTION,
   ME8,
   NET,
+  OFFICER_NET,
+  NO_AUTHORITY,
+  NO_BALLOT,
   NEW_SHARE,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
   PEERS,
   SHARE,
+  REVISION,
+  REVISION_FILE,
+  RELAYS,
+  RELAYS_FILE,
   TOKEN,
   type Label,
   type Step,
@@ -149,10 +171,16 @@ async function until(test: () => boolean, ms: number, what: string): Promise<voi
 class Made {
   private readonly nets = new Map<Label, string>();
   private readonly me8s = new Map<Label, string>();
-  private readonly auth8s = new Map<Label, string>();
   /** Each peer's share paths, in the order its calls named them. */
   private readonly shares = new Map<Label, string[]>();
   private readonly elections = new Map<Label, string>();
+  private readonly authorities = new Map<Label, string>();
+  private readonly ballots = new Map<Label, string>();
+  private readonly requests = new Map<Label, string>();
+  private readonly registrants = new Map<Label, string>();
+  private readonly devices = new Map<Label, string>();
+  private readonly nonces = new Map<Label, string>();
+  private readonly reassociations = new Map<Label, string>();
   private made = 0;
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
@@ -164,58 +192,130 @@ class Made {
     this.shares.set(label, [...(this.shares.get(label) ?? []), path]);
     return path;
   }
+  revisionFile(): string {
+    const path = join(this.scratch, 'tokens', 'revision.json');
+    if (!existsSync(path)) writeFileSync(path, REVISION_FILE, { mode: 0o600, flag: 'wx' });
+    return path;
+  }
+  relaysFile(): string {
+    const path = join(this.scratch, 'tokens', 'relays.txt');
+    if (!existsSync(path)) writeFileSync(path, RELAYS_FILE, { mode: 0o600, flag: 'wx' });
+    return path;
+  }
   token(label: Label): string {
     const path = join(this.scratch, 'tokens', `${label}.token`);
     if (!existsSync(path))
       writeFileSync(path, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600, flag: 'wx' });
     return path;
   }
+  /** A file in this side's private `secrets` directory, which is made 0700 on first use. */
+  secret(name: string): string {
+    const dir = join(this.scratch, 'secrets');
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    return join(dir, name);
+  }
+  /** A file of `PRIVATE_FILES`, written 0600 into the `secrets` directory. */
+  privateFile(name: string): string {
+    return writePrivateFile(this.secret(name), name);
+  }
   resolve(label: Label, flags: readonly string[]): string[] {
-    return flags.map((f) => {
-      switch (f) {
-        case TOKEN:
-          return this.token(label);
-        case NET:
-          return this.nets.get(label) ?? NO_NET;
-        case ME8:
-          return this.me8s.get(label) ?? NO_ME8;
-        case ELECTION:
-          return this.elections.get(label) ?? NO_ELECTION;
-        case AUTH8:
-          return this.auth8s.get(label) ?? NO_ME8;
-        case NEW_SHARE:
-          return this.newShare(label);
-        case SHARE:
-          return (
-            [...(this.shares.get(label) ?? [])].reverse().find((p) => existsSync(p)) ??
-            join(this.scratch, 'secrets', 'none.share')
-          );
-        default:
-          return f;
-      }
-    });
+    return flags.map((f) =>
+      f === TOKEN
+        ? this.token(label)
+        : f === NET
+          ? (this.nets.get(label) ?? NO_NET)
+          : f === OFFICER_NET
+            ? (this.nets.get('officer') ?? NO_NET)
+            : f === ME8
+              ? (this.me8s.get(label) ?? NO_ME8)
+              : f === ELECTION
+                ? (this.elections.get(label) ?? NO_ELECTION)
+                : f === AUTHORITY
+                  ? (this.authorities.get(label) ?? NO_AUTHORITY)
+                  : f === BALLOT
+                    ? (this.ballots.get(label) ?? NO_BALLOT)
+                    : f === RELAYS
+                      ? this.relaysFile()
+                      : f === REVISION
+                        ? this.revisionFile()
+                        : f === REQUEST
+                          ? (this.requests.get(label) ?? NO_REQUEST)
+                          : f === REGISTRANT
+                            ? (this.registrants.get(label) ?? NO_REGISTRANT)
+                            : f === DEVICE
+                              ? (this.devices.get(label) ?? NO_DEVICE)
+                              : f === NONCE
+                                ? (this.nonces.get(label) ?? NO_NONCE)
+                                : f === REASSOCIATION
+                                  ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
+                                  : f === NEW_SHARE
+                                    ? this.newShare(label)
+                                    : f === SHARE
+                                      ? ([...(this.shares.get(label) ?? [])].reverse().find((p) => existsSync(p)) ??
+                                        join(this.scratch, 'secrets', 'none.share'))
+                                  : f.startsWith(SECRET_PREFIX)
+                                    ? this.secret(f.slice(SECRET_PREFIX.length))
+                                    : f.startsWith(PRIVATE_FILE_PREFIX)
+                                      ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
+                                      : f,
+    );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
     if (raw.exit !== 0) return;
     let answer: {
       networkHash?: unknown;
       me8?: unknown;
-      authorityId8?: unknown;
       electionId?: unknown;
+      authorityId8?: unknown;
+      id?: unknown;
+      ballotId?: unknown;
+      rows?: unknown;
+      associations?: unknown;
+      challenges?: unknown;
+      pending?: unknown;
+      requestId?: unknown;
     };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
     } catch {
       return; // not an answer
     }
-    if (step.verb === 'found' && typeof answer.networkHash === 'string')
+    if ((step.verb === 'found' || step.verb === 'join') && typeof answer.networkHash === 'string')
       this.nets.set(step.label, answer.networkHash);
     if (step.verb === 'admin' && typeof answer.me8 === 'string')
       this.me8s.set(step.label, answer.me8);
     if (step.verb === 'admin' && typeof answer.authorityId8 === 'string')
-      this.auth8s.set(step.label, answer.authorityId8);
+      this.authorities.set(step.label, answer.authorityId8);
     if (step.verb === 'create-election' && typeof answer.electionId === 'string')
       this.elections.set(step.label, answer.electionId);
+    if (step.verb === 'authority-id' && typeof answer.authorityId8 === 'string')
+      this.authorities.set(step.label, answer.authorityId8);
+    const first = Array.isArray(answer.rows) ? (answer.rows[0] as { requestId?: unknown }) : null;
+    if (step.verb === 'registrations' && typeof first?.requestId === 'string')
+      this.requests.set(step.label, first.requestId);
+    const firstOf = (list: unknown, key: string): unknown =>
+      Array.isArray(list) ? (list[0] as Record<string, unknown> | undefined)?.[key] : undefined;
+    const registrant = firstOf(answer.rows, 'registrantId');
+    if (step.verb === 'registrants' && typeof registrant === 'string')
+      this.registrants.set(step.label, registrant);
+    const device = firstOf(answer.associations, 'deviceKey8');
+    if (step.verb === 'associations' && typeof device === 'string')
+      this.devices.set(step.label, device);
+    const nonce = firstOf(answer.challenges, 'nonce');
+    if (step.verb === 'attestation-challenges' && typeof nonce === 'string')
+      this.nonces.set(step.label, nonce);
+    const reassociation =
+      step.verb === 'reassociate' ? answer.requestId : firstOf(answer.pending, 'requestId');
+    if (
+      (step.verb === 'reassociations' || step.verb === 'reassociate') &&
+      typeof reassociation === 'string'
+    )
+      this.reassociations.set(step.label, reassociation);
+    // A voter learns an election's id from its card.
+    if (step.role === 'voter' && step.verb === 'election' && typeof answer.id === 'string')
+      this.elections.set(step.label, answer.id);
+    if (step.verb === 'ballot-submit' && typeof answer.ballotId === 'string')
+      this.ballots.set(step.label, answer.ballotId);
   }
 }
 
@@ -247,6 +347,7 @@ export async function runScript(
           join(scratch, 'relay.env'),
           '--party',
           party,
+          ...(step.flags ?? []),
         ];
         const p = launch(side.vt, argv);
         daemons.set(step.label, p);
@@ -267,7 +368,14 @@ export async function runScript(
         results.push({ exit: code ?? 0, out: shown.join('\n'), err: '' });
         continue;
       }
-      const flags = made.resolve(step.label, step.flags);
+      const flags = made.resolve(
+        step.label,
+        step.flags.map((f) =>
+          f.startsWith(SHARE_PREFIX)
+            ? join(dir('officer'), 'secrets', `${f.slice(SHARE_PREFIX.length)}.share`)
+            : f,
+        ),
+      );
       const argv = [step.role, step.verb, '--peer', dir(step.label), ...flags];
       const raw = side.call ? await side.call(argv) : await spawnCall(side.vt, argv);
       made.saw(step, raw);

@@ -295,3 +295,263 @@ test('election reads one election with its keyholders, timeline and each ballot 
     done();
   }
 });
+
+test('certifications reads none before the daemon counts', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    expect(await result(d, 'certifications', { network: net, election: electionId })).toMatchObject(
+      { electionId, certifications: [] },
+    );
+    expect(await code(d, 'certifications', { network: net })).toBe('election-required');
+    expect(await code(d, 'certifications', { network: net, election: 'election-1' })).toBe(
+      'election-unknown',
+    );
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
+
+test('keyholder-policy and revise-election write private drafts that only this officer reads', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    const before = (await d.peer.storage.log()).length;
+    expect(
+      await result(d, 'keyholder-policy', { network: net, election: electionId }),
+    ).toMatchObject({
+      mode: 'read',
+      electionId,
+      revision: 0,
+      threshold: 2,
+      seats: 2,
+      invitedSeats: 0,
+    });
+    expect(
+      await result(d, 'keyholder-policy', { check: true, keyholders: 'kh-a,kh-b', threshold: '2' }),
+    ).toMatchObject({ mode: 'check', seats: 2, threshold: 2 });
+    expect(
+      await code(d, 'keyholder-policy', { check: true, keyholders: 'kh-a,KH-A', threshold: '2' }),
+    ).toBe('duplicate-keyholder-name');
+    expect(
+      await code(d, 'keyholder-policy', { network: net, election: electionId, tokenFile: token }),
+    ).toBe('bad-arg');
+    expect(
+      await result(d, 'keyholder-policy', {
+        network: net,
+        election: electionId,
+        keyholders: 'kh-a,kh-b,kh-c',
+        threshold: '3',
+      }),
+    ).toMatchObject({ mode: 'propose', electionId, proposedRevision: 1, threshold: 3, seats: 3 });
+
+    const root = join(d.peer.secretsDir, '..');
+    const file = join(root, 'revision.json');
+    writeFileSync(file, JSON.stringify({ tags: ['revised'], threshold: 2 }), { mode: 0o600 });
+    expect(
+      await result(d, 'revise-election', {
+        network: net,
+        election: electionId,
+        revisionFile: file,
+      }),
+    ).toMatchObject({ electionId, proposedRevision: 1, fields: ['threshold', 'tags'] });
+    expect(
+      await code(d, 'revise-election', {
+        network: net,
+        election: electionId,
+        revisionFile: 'r.json',
+      }),
+    ).toBe('secret-path-relative');
+    writeFileSync(file, JSON.stringify({ timeline: { closed: 1 } }), { mode: 0o600 });
+    expect(
+      await code(d, 'revise-election', { network: net, election: electionId, revisionFile: file }),
+    ).toBe('timeline-order');
+
+    // Nothing reached the shared store; the officer's own read lists the latest draft, unsigned.
+    expect((await d.peer.storage.log()).length).toBe(before);
+    expect((await d.peer.drafts.log()).length).toBe(2);
+    expect((await result(d, 'elections', { network: net })).proposed).toEqual([
+      { id: electionId, revision: 1, signers: 0 },
+    ]);
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
+
+test('withdraw-ballot unlocks the submitter’s ballot as a draft, and is a no-op after', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    await result(d, 'ballot-submit', {
+      network: net,
+      election: electionId,
+      tokenFile: token,
+      ballotId: 'chair',
+    });
+    const args = { network: net, election: electionId, ballot: 'chair' };
+    expect(await result(d, 'withdraw-ballot', args)).toMatchObject({
+      electionId,
+      ballotId: 'chair',
+      locked: false,
+      confirmed: false,
+    });
+    expect(await result(d, 'withdraw-ballot', args)).toMatchObject({ locked: false });
+    expect(await result(d, 'withdraw-ballot', { ...args, ballot: 'nope' })).toMatchObject({
+      locked: false,
+      confirmed: false,
+    });
+    expect(await code(d, 'withdraw-ballot', { ...args, ballot: 'bad id' })).toBe('ballot-required');
+    expect((await d.peer.drafts.log()).length).toBe(1);
+    expect((await result(d, 'election', { network: net, election: electionId })).ballots).toEqual([
+      { id: 'chair', locked: false, confirmed: false },
+    ]);
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
+
+test('tasks lists the submitter’s confirmation task, and task-sign confirms the ballot with a session', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    await result(d, 'ballot-submit', {
+      network: net,
+      election: electionId,
+      tokenFile: token,
+      ballotId: 'chair',
+    });
+    const listed = (await result(d, 'tasks', { network: net })) as {
+      tasks: { key: string }[];
+    };
+    expect(listed).toMatchObject({
+      tasks: [
+        { signatureType: 'ballot', threshold: 1, signatures: 0, openTasks: 1, reached: false },
+      ],
+      deviceRequests: null,
+      hidden: 0,
+    });
+    const ballot = { network: net, election: electionId, ballot: 'chair' };
+    expect(await code(d, 'task-sign', { ...ballot, reject: true, tokenFile: token })).toBe(
+      'bad-arg',
+    );
+    expect(await code(d, 'task-sign', ballot)).toBe('token-absent');
+    expect(await code(d, 'task-sign', { ...ballot, ballot: 'nope', tokenFile: token })).toBe(
+      'no-task',
+    );
+    expect(await result(d, 'task-sign', { ...ballot, tokenFile: token })).toMatchObject({
+      electionId,
+      ballotId: 'chair',
+      accepted: true,
+      confirmed: true,
+      signatures: 1,
+    });
+    expect((await result(d, 'election', { network: net, election: electionId })).ballots).toEqual([
+      { id: 'chair', locked: false, confirmed: true },
+    ]);
+    expect((await result(d, 'tasks', { network: net })).tasks).toEqual([]);
+    expect(
+      await code(d, 'task-sign', { network: net, task: listed.tasks[0]!.key, tokenFile: token }),
+    ).toBe('no-task');
+    // The signature is a shared record a replica validates.
+    const session = (await d.peer.storage.log()).find((r) => r.concept === 'signing_session@1');
+    expect(session).toBeDefined();
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
+
+test('task-sign --reject closes the task as a private draft, signing nothing', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    await result(d, 'ballot-submit', {
+      network: net,
+      election: electionId,
+      tokenFile: token,
+      ballotId: 'chair',
+    });
+    const before = (await d.peer.storage.log()).length;
+    expect(
+      await result(d, 'task-sign', {
+        network: net,
+        election: electionId,
+        ballot: 'chair',
+        reject: true,
+      }),
+    ).toMatchObject({ accepted: false, confirmed: false, signatures: 0, digestMs: null });
+    expect((await d.peer.storage.log()).length).toBe(before);
+    expect((await result(d, 'election', { network: net, election: electionId })).ballots).toEqual([
+      { id: 'chair', locked: false, confirmed: false },
+    ]);
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
+
+test('invite-keyholder writes a seat invitation a replica validates, and the share only to a 0600 file', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const { electionId } = await result(d, 'create-election', { network: net, tokenFile: token });
+    expect(await code(d, 'invite-keyholder', { network: net, election: electionId })).toBe(
+      'name-required',
+    );
+    expect(
+      await code(d, 'invite-keyholder', {
+        network: net,
+        election: electionId,
+        name: 'kh-a',
+        expiryHours: '5',
+      }),
+    ).toBe('expiry-not-preset');
+    expect(
+      await code(d, 'invite-keyholder', { network: net, election: electionId, name: 'kh-a' }),
+    ).toBe('token-absent');
+    const before = (await d.peer.storage.log()).length;
+    const answer = await result(d, 'invite-keyholder', {
+      network: net,
+      election: electionId,
+      name: 'kh-a',
+      tokenFile: token,
+    });
+    expect(answer).toMatchObject({
+      electionId,
+      name: 'kh-a',
+      expiryHours: 24,
+      invitedSeats: 1,
+      signatures: 1,
+    });
+    const file = String(answer.shareFile);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    const share = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    expect(share).toMatchObject({ type: 'k', name: 'kh-a' });
+    expect(String(share.inviteKey).endsWith(String(answer.inviteKey8))).toBe(true);
+    const log = await d.peer.storage.log();
+    expect(log.length).toBe(before + 1);
+    const seat = log.at(-1)!;
+    expect(JSON.stringify(seat.body)).not.toContain(String(share.invitePrivate));
+    const replica = PenLog.of(log.slice(0, -1));
+    const k = log.find((r) => r.concept === key(USER_KEY));
+    const directory = new Directory();
+    directory.add(k?.author ?? '', String((k?.body as { key?: unknown }).key), 'person');
+    expect(validate(seat, replica, { concepts: authorityRegistry(), directory })).toBe('valid');
+    expect(
+      await result(d, 'keyholder-policy', { network: net, election: electionId }),
+    ).toMatchObject({ invitedSeats: 1 });
+    expect(
+      await code(d, 'invite-keyholder', {
+        network: net,
+        election: electionId,
+        name: 'kh-a',
+        tokenFile: token,
+      }),
+    ).toBe('share-file-exists');
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});

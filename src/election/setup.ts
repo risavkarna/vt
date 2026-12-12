@@ -278,7 +278,7 @@ export function managersOf(
   log: PenLog,
   authority: string,
   at: number,
-  scope: 'mel' | 'ceb' = 'mel',
+  scope: 'mel' | 'ceb' | 'vrg' = 'mel',
 ): { readonly threshold: number; readonly officers: readonly string[] } | null {
   const admins = log
     .records()
@@ -355,5 +355,66 @@ export function defaultQuestions(
       refs: [{ role: 'of', target: proposal.id }],
       body: { election: proposal.body.election, ...q },
     }),
+  );
+}
+
+/** The events upstream requires strictly increasing (`TIMELINE_STRICT_CHAIN`). */
+const STRICT_CHAIN: readonly ElectionEvent[] = EVENTS.filter(
+  (e) => e !== 'registrationEnds' && e !== 'ballotsFinal',
+);
+
+/** Upstream's `findTimelineOrderViolation`: the first pair of the strict chain not increasing. */
+export function timelineOrderViolation(t: Timeline): boolean {
+  return STRICT_CHAIN.some((e, i) => i > 0 && t[STRICT_CHAIN[i - 1]!] >= t[e]);
+}
+
+const iso = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)}Z`;
+const DAY_MS = 86_400_000;
+
+/**
+ * The conflicts upstream's engine refuses a revised timeline for (`assertTimelineAcceptable`, after
+ * the strict chain): a preparation event after voting starts, ballots final after the ballot
+ * deadline, a preparation event or voting past election day, or the close before the election's
+ * date. Its message, as upstream's `TimelineInvalidError` writes it, or null.
+ */
+export function timelineConflicts(
+  t: Timeline,
+  election: { readonly date: number; readonly ballotDeadline: number },
+  method: string,
+): string | null {
+  const found: { code: string; event: string; detail: string }[] = [];
+  for (const e of ['registrationEnds', 'ballotsFinal'] as const)
+    if (t[e] > t.votingStarts)
+      found.push({
+        code: 'OUT_OF_ORDER',
+        event: e,
+        detail: `${e} (${iso(t[e])}) falls after votingStarts (${iso(t.votingStarts)})`,
+      });
+  if (t.ballotsFinal > election.ballotDeadline)
+    found.push({
+      code: 'BALLOTS_FINAL_AFTER_DEADLINE',
+      event: 'ballotsFinal',
+      detail: `ballotsFinal (${iso(t.ballotsFinal)}) falls after Election.BallotDeadline (${iso(election.ballotDeadline)})`,
+    });
+  const d = new Date(election.date);
+  const dayEnd = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + DAY_MS;
+  for (const e of ['registrationEnds', 'ballotsFinal', 'votingStarts'] as const)
+    if (t[e] >= dayEnd)
+      found.push({
+        code: 'EVENT_AFTER_ELECTION_DATE',
+        event: e,
+        detail: `${e} (${iso(t[e])}) falls after the end of election day (Election.Date ${iso(election.date)})`,
+      });
+  if (t.closed < election.date)
+    found.push({
+      code: 'CLOSED_BEFORE_ELECTION_DATE',
+      event: 'closed',
+      detail: `closed (${iso(t.closed)}) precedes Election.Date (${iso(election.date)})`,
+    });
+  if (found.length === 0) return null;
+  return (
+    `${method}: the election timeline would make voters' apps refuse this election: ` +
+    found.map((c) => `${c.code}(${c.event})`).join(', ') +
+    ` -- ${found.map((c) => c.detail).join('; ')}`
   );
 }

@@ -223,6 +223,60 @@ admitted only while the pairing stands (law D1). The records follow upstream's e
    officer record with a key the token unseals, so those two verbs wait for a decision on how a
    daemon signs without one (plan 2.1).
 
+Added the same day, `certifications` (plan track 6): it checks its arguments and the election in
+upstream's order and reads the election's certifications. A certification names a sealed tally
+(`certify.ts`, law E5), and the daemon does not count yet, so the read answers an empty list, as
+upstream does before a tally. `certify-election` comes with the daemon's count: before it, the verb
+could only refuse, and a served verb must also answer.
+
+## Amendment, 2026-12-11: upstream's unsigned officer writes are private drafts (Risav)
+
+Upstream writes three officer changes with no signature: a proposed election revision
+(`revise-election`, and `keyholder-policy` with a new policy, through `adjustElection`) and the
+withdrawal of a ballot's confirmation (`withdraw-ballot`). Its replicas take them on the writer's
+key membership alone, and other officers see them at once.
+
+vt keeps every shared record signed by a person (item 3). These writes are **drafts on the
+officer's own peer**: records in the peer's private draft store, which no courier reads and no other
+party receives. A draft names the officer who made it, is not signed, and is never validated as a
+shared record. A newer draft of the same change supersedes the older one, as upstream replaces its
+outstanding proposal; nothing is overwritten. The officer's own reads (`elections`, `election`,
+`keyholder-policy`) show their drafts as upstream shows its unsigned rows, with no signers. A draft
+reaches the network only when a person signs it with the token (`task-sign`), and then as a signed
+record like any other.
+
+What differs from upstream is registered as X9: another officer sees a draft only once its maker has
+signed it. A one-officer run reads the same as upstream.
+
+Rejected, both on the decision card of 2026-12-11:
+
+- **A device agent key signs the draft.** It shares the draft at once, but needs a new binding
+  record from person to device, a law for it, and a check on every replica, for writes that still
+  wait on a person's signature.
+- **Ask for the token anyway.** The simplest code, but upstream refuses a token on these verbs, so
+  they would stop being bisimilar for no gain a draft does not already give.
+
+Added the same day, `task-sign` and `tasks` for a ballot's confirmation (plan 2.2). The `ceb`
+officers sign a ballot proposal through a signing session, as an administration change is signed at
+`rad`: the first signer opens a `SIGNING_SESSION` whose subject is the ballot proposal, at scope
+`ceb`, and each later one cosigns it. A submitter who signed at submission counts too. The ballot
+is confirmed once as many have signed as the `ceb` threshold asks, a fold over the records. A replica
+takes such a session only from a `ceb` officer of the administration current when it opens.
+`task-sign --reject` closes the officer's task without the token, which upstream writes unsigned,
+so vt keeps the rejection as a private draft (X9). Task keys are `ballot-` and 16 hex digits of a
+hash of the ballot proposal's id; the runner compares them as names. Open against upstream: other
+kinds of task (an administration change above a `rad` threshold of 1, registrations) and
+`tasks --authority`'s device-change requests.
+
+Added the same day, the network revision verbs. Upstream's `propose-network-revision`,
+`cancel-network-revision` and `resend-network-revision` write unsigned rows, so vt keeps them as
+drafts (X9): a `network_proposal` that revises the live network, numbered one more than the highest
+revision under its name, and a `network_proposal_close` for a withdrawal, a resend or an applied
+proposal. `network` shows the officer's own open proposal as upstream shows its proposed row.
+`apply-network-revision` signs a new `network` record that supersedes the live one, which a replica
+takes only from an officer holding `rn` in the current administration at an `rn` threshold of 1, as
+upstream's engine refuses above it. A revised network may name an image by its url; the founding
+record still names none.
 ## Amendment, 2026-12-11: the invitation verbs (plan 2.1, third slice, part 2)
 
 The officer daemon serves `invite-officer`, `accept-invite`, `invites` and `tasks` over the

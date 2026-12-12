@@ -48,6 +48,8 @@ import {
   timelineArgs,
   type ElectionProposalBody,
 } from '../election/setup';
+import { seenOf } from '../election/confirm';
+import { revisionDraftOf } from '../election/drafts';
 import { Signer } from '../signing';
 import { validate } from '../validation';
 import { TokenRefused } from '../vault';
@@ -87,7 +89,7 @@ const csv = (v: unknown, fallback: readonly string[], code: string): string[] =>
 };
 
 /** The approval token's file, as upstream's `withCallApproval` checks the two ways to give it. */
-function approvalFile(a: Json): string {
+export function approvalFile(a: Json): string {
   const hasFile = Object.hasOwn(a, 'tokenFile');
   const hasToken = Object.hasOwn(a, 'approvalToken');
   if (!hasFile && !hasToken) throw approvalRefusal('token-absent');
@@ -98,7 +100,7 @@ function approvalFile(a: Json): string {
   return a.tokenFile;
 }
 
-function party(peer: Peer): void {
+export function party(peer: Peer): void {
   const p = peer.info.party.trim();
   if (p === '') throw verbRefusal('party-missing');
   if (p.toLowerCase() === PRODUCTION_PARTY) throw verbRefusal('production-party');
@@ -179,6 +181,8 @@ async function createElection(peer: Peer, args: Answer): Promise<Answer> {
     // unseals the key again to sign, so `create-election` counts two prompts and one signature.
     peer.authPrompts++;
     const signed = unsigned.map((r) => signer.sign(r));
+    // Upstream's vault opens the key once for the preflight and once for the batched signature.
+    peer.authPrompts++;
     let all = await held(peer);
     const at = { concepts: peer.concepts, directory: directoryOf(all) };
     // Every record is checked before any is written, so an election is all written or none is.
@@ -215,6 +219,18 @@ async function createElection(peer: Peer, args: Answer): Promise<Answer> {
   }
 }
 
+/** An authority's election proposals, oldest first. */
+function proposalsOf(log: PenLog, authority: string): Rec<ElectionProposalBody>[] {
+  return log
+    .records()
+    .filter(
+      (r): r is Rec<ElectionProposalBody> =>
+        r.concept === key(ELECTION_PROPOSAL) &&
+        (r.body as ElectionProposalBody).authority === authority,
+    )
+    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
+}
+
 async function elections(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
   const a = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'peer'));
@@ -225,15 +241,23 @@ async function elections(peer: Peer, args: Answer): Promise<Answer> {
   const now = Date.now();
   const managers = managersOf(log, authority, now);
   const view = electionsOf(log, authority, managers?.threshold ?? 1, now);
+  // This officer's own revision drafts, unsigned, as upstream lists its unsigned revisions.
+  const drafts = await peer.drafts.log();
+  const revisions = proposalsOf(log, authority)
+    .filter((p) => view.current.some((e) => e.id === p.body.election))
+    .flatMap((p) => {
+      const d = revisionDraftOf(drafts, p);
+      return d ? [{ id: p.body.election, revision: d.body.revision, signers: 0 }] : [];
+    });
   return {
     current: view.current.map((e) => ({ ...e })),
-    proposed: view.proposed.map((p) => ({ ...p })),
+    proposed: [...view.proposed.map((p) => ({ ...p })), ...revisions],
     history: view.history.map((e) => ({ ...e })),
     ms: Math.round(performance.now() - began),
   };
 }
 
-const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
+export const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const BALLOT_ARGS = [
   'network',
   'election',
@@ -289,7 +313,7 @@ function readBallotFile(path: unknown): { questions: Question[]; districts: stri
 }
 
 /** Writes a new 0600 file, never over one; false when it is there already (upstream's `createPrivateFileOnce`). */
-function privateFileOnce(path: string, data: string): boolean {
+export function privateFileOnce(path: string, data: string): boolean {
   const tmp = `${path}.${base36(8)}.tmp`;
   try {
     writeFileSync(tmp, data, { mode: 0o600, flag: 'wx' });
@@ -306,7 +330,7 @@ function privateFileOnce(path: string, data: string): boolean {
 }
 
 /** The current election a call names: upstream's `openElection`. */
-function currentElection(
+export function currentElection(
   log: PenLog,
   authority: string,
   id: unknown,
@@ -324,6 +348,25 @@ function currentElection(
         (r.body as ElectionProposalBody).authority === authority &&
         (r.body as ElectionProposalBody).election === id,
     ) as Rec<ElectionProposalBody>;
+}
+
+/** The call's arguments without the colocation label; any other key is `bad-arg`. */
+export function pick(args: Answer, allowed: readonly string[]): Json {
+  const a = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'peer'));
+  if (Object.keys(a).some((k) => !allowed.includes(k))) throw verbRefusal('bad-arg');
+  return a;
+}
+
+/** Upstream's `openElection` of the configuration verbs: the id's shape first, then the network. */
+export async function openConfigElection(
+  peer: Peer,
+  a: Json,
+): Promise<{ log: PenLog; me: string; authority: string; election: Rec<ElectionProposalBody> }> {
+  if (typeof a.election !== 'string' || !ELECTION_ID.test(a.election))
+    throw verbRefusal('election-required');
+  const { net, log, me } = await openOfficerNetwork(peer, { network: a.network });
+  const authority = String((net.body as Json).authority);
+  return { log, me, authority, election: currentElection(log, authority, a.election, Date.now()) };
 }
 
 /**
@@ -400,6 +443,8 @@ async function ballotSubmit(peer: Peer, args: Answer): Promise<Answer> {
       submitterSigned: ceb.threshold > 1,
     };
     const signed = new Signer(me, 'person', secret).sign(submitBallot(me, election, body, now));
+    // The key opens again only when the submitter signs, as upstream's lazy signer does.
+    if (body.submitterSigned) peer.authPrompts++;
     const all = await held(peer);
     const at = { concepts: peer.concepts, directory: directoryOf(all) };
     if (validate(signed, all, at) !== 'valid') throw verbRefusal('ballot-invalid');
@@ -441,18 +486,24 @@ async function election(peer: Peer, args: Answer): Promise<Answer> {
   const now = Date.now();
   const e = currentElection(log, authority, a.election, now);
   const ceb = managersOf(log, authority, now, 'ceb');
+  const drafts = await peer.drafts.log();
   // A ballot names its election's proposal, not the network, so it is read from the whole store.
-  const ballots = (await held(peer))
-    .records()
+  const all = (await held(peer)).records();
+  const ballots = all
     .filter(
       (r): r is Rec<BallotProposalBody> =>
         r.concept === key(BALLOT_PROPOSAL) && r.refs.some((x) => x.target === e.id),
     )
     .sort((x, y) => x.stamp - y.stamp || (x.id < y.id ? -1 : 1))
     .map((b) => {
-      const v = ballotConfirmation(b, me, ceb?.threshold ?? 1);
+      const v = ballotConfirmation(b, me, ceb?.threshold ?? 1, seenOf(all, drafts, b));
       return { id: b.body.ballot, locked: v.locked, confirmed: v.confirmed };
-    });
+    })
+    // Upstream's `getBallots`: confirmed ballots first, then the proposed ones, each by id.
+    .sort(
+      (x, y) =>
+        Number(y.confirmed) - Number(x.confirmed) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0),
+    );
   return {
     electionId: e.body.election,
     title: e.body.title,

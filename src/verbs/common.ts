@@ -14,11 +14,26 @@ import { sha256Hex } from '@cosys/crypto';
 import { noArgs, type Answer, type Role } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import { ADMIN_CHANGE_VERBS } from './admin-change';
+import { KEYHOLDER_JOIN_VERBS, OFFICER_JOIN_VERBS } from './authority-join';
+import { CERTIFY_VERBS } from './certify';
 import { ELECTION_VERBS } from './elections';
+import { VOTER_READ_VERBS } from './voter-reads';
+import { MINT_VERBS, VOTER_JOIN_VERBS } from './join';
+import { INTAKE_VERBS } from './intake';
+import { KEYHOLDER_VERBS } from './keyholders';
+import { KEYHOLDER_SEAT_VERBS } from './keyholder-seat';
+import { NETWORK_REVISION_VERBS } from './network-revision';
+import { REVISION_VERBS } from './revisions';
+import { USER_REVISION_VERBS } from './revise-user';
+import { TASK_VERBS } from './tasks';
+import { INTAKE_CEREMONY_VERBS } from './intake-ceremony';
+import { VOTER_CEREMONY_VERBS } from './voter-ceremony';
+import { VOTER_CONTINUITY_VERBS } from './voter-continuity';
+import { REGISTRANT_VERBS } from './registrants';
+import { REASSOCIATION_VERBS } from './reassociations';
 import { INVITE_VERBS } from './invite';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
-import { TASK_VERBS } from './tasks';
 
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 
@@ -72,10 +87,27 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...OFFICER_VERBS,
     ...ADMIN_CHANGE_VERBS,
     ...INVITE_VERBS,
-    ...TASK_VERBS,
     ...ELECTION_VERBS,
     ...REGISTRATION_POLICY_VERBS,
+    ...INTAKE_VERBS,
+    ...CERTIFY_VERBS,
+    ...REVISION_VERBS,
+    ...INTAKE_CEREMONY_VERBS,
+    ...REGISTRANT_VERBS,
+    ...REASSOCIATION_VERBS,
+    ...MINT_VERBS,
+    ...TASK_VERBS,
+    ...KEYHOLDER_VERBS,
+    ...NETWORK_REVISION_VERBS,
+    ...USER_REVISION_VERBS,
+    ...OFFICER_JOIN_VERBS,
   },
-  keyholder: { ...COMMON },
-  voter: { ...COMMON },
+  keyholder: { ...COMMON, ...KEYHOLDER_JOIN_VERBS, ...KEYHOLDER_SEAT_VERBS },
+  voter: {
+    ...COMMON,
+    ...VOTER_JOIN_VERBS,
+    ...VOTER_READ_VERBS,
+    ...VOTER_CEREMONY_VERBS,
+    ...VOTER_CONTINUITY_VERBS,
+  },
 };

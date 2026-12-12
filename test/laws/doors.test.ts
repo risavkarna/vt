@@ -1,9 +1,8 @@
 /**
  * C3, doors: for every input, every door gives the same answer (ADR-0007 §1). vt's doors today are
  * the command line over the control endpoint and the in-process door an agent tool or a test uses;
- * both hand the call to the one handler. The law runs the differential runner's two scripted seeds,
- * which reach every built verb's answer, then draws calls of every role, built verb, malformed verb
- * and flag shape, and compares what is printed and the exit code, with bookkeeping times and
+ * both hand the call to the one handler. The law draws calls of every role, built verb, malformed
+ * verb and flag shape, and compares what is printed and the exit code, with bookkeeping times and
  * host measures normalised (ADR-0009). A write changes what the next call sees, so each door has a
  * twin set of daemons, and every call goes to both in the same order: the command line to one, the
  * in-process door to the other, each on the same state.
@@ -13,38 +12,66 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { gen, jsonEquals } from '@cosys/meta';
+import { gen, jsonEquals, PenLog, targets } from '@cosys/meta';
 import { afterAll, beforeAll, describe, expect } from 'vitest';
 
 import { runCli, type Caller } from '../../src/cli/cli';
-import { NETWORK, key } from '../../src/concepts';
 import { EXIT, ROLES, type Role } from '../../src/ctl/protocol';
 import { handle } from '../../src/daemon/peer';
 import { runDaemon, type Daemon } from '../../src/daemon/main';
 import { userIdOf } from '../../src/governance/found';
 import { startRelay } from '../../src/relay/server';
-import { h16 } from '../../src/translation/network';
 import { builtVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
+import { isCeremonyRequest } from '../../src/election/ceremony';
+import { isReassociation } from '../../src/election/reassociation';
+import { associationStateOf, statusOf } from '../../src/verbs/intake-ceremony';
+import { challengesOf } from '../../src/verbs/registrants';
+import { liveAssociations, registrantsOf } from '../../src/election/registrant';
+import { networkByHash } from '../../src/verbs/officer';
 import {
-  AUTH8,
+  AUTHORITY,
   ELECTION,
   FIXED,
+  TOUR_SEED,
+  makeScript,
+  type Step,
   FLAGS,
   ME8,
   NET,
   NEW_SHARE,
+  OFFICER_NET,
+  NO_AUTHORITY,
   NO_ELECTION,
   NO_ME8,
   NO_NET,
   PEERS,
   SHARE,
+  SECRET_PREFIX,
+  PRIVATE_FILE_PREFIX,
+  REQUEST,
+  NO_REQUEST,
+  REGISTRANT,
+  NO_REGISTRANT,
+  NONCE,
+  NO_NONCE,
+  DEVICE,
+  NO_DEVICE,
+  REASSOCIATION,
+  NO_REASSOCIATION,
+  writePrivateFile,
+  SHARE_PREFIX,
   TOKEN,
-  TOUR_SEED,
   VERB_FLAGS,
-  makeScript,
   verbPool,
+  FLOW,
+  BALLOT,
+  NO_BALLOT,
+  REVISION,
+  REVISION_FILE,
+  RELAYS,
+  RELAYS_FILE,
 } from '../diff/script';
 
 const LABEL: Record<Role, string> = { officer: 'officer', keyholder: 'kh-a', voter: 'v1' };
@@ -55,22 +82,33 @@ const TWINS: readonly Twin[] = ['cli', 'door'];
 
 let scratch = '';
 let tokenFile = '';
+let revisionFile = '';
+let relaysFile = '';
 const daemons = new Map<Twin, Map<Role, Daemon>>(TWINS.map((t) => [t, new Map()]));
 let closeRelay: () => void = () => {};
+let generation = 0;
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'vt-doors-'));
   const { address, stop } = await startRelay('doorsrelay0000000000', 0);
   closeRelay = () => void stop();
-  for (const twin of TWINS) mkdirSync(secretsOf(twin), { recursive: true, mode: 0o700 });
   tokenFile = join(scratch, 'officer.token');
   writeFileSync(tokenFile, `${'ab'.repeat(32)}\n`, { mode: 0o600 });
+  revisionFile = join(scratch, 'revision.json');
+  writeFileSync(revisionFile, REVISION_FILE, { mode: 0o600 });
+  relaysFile = join(scratch, 'relays.txt');
+  writeFileSync(relaysFile, RELAYS_FILE, { mode: 0o600 });
   const relayEnv = join(scratch, 'relay.env');
   writeFileSync(
     relayEnv,
     `RELAY_MULTIADDR=/ip4/127.0.0.1/tcp/${address.port}/p2p/${address.relayId}\n`,
     { mode: 0o600 },
   );
+  await bootAll();
+});
+
+/** Boots every role on both twins, in the directories of the current generation. */
+async function bootAll(acceptTokenAttestations = false): Promise<void> {
   for (const twin of TWINS)
     for (const role of ROLES) {
       const d = await runDaemon(
@@ -79,9 +117,9 @@ beforeAll(async () => {
           label: LABEL[role],
           party: 'cosys-doors',
           peerDir: dirOf(role, twin),
-          relayEnv,
+          relayEnv: join(scratch, 'relay.env'),
           posture: 'production',
-          acceptTokenAttestations: false,
+          acceptTokenAttestations: role === 'officer' && acceptTokenAttestations,
           relayReadyMs: 5000,
         },
         { out: () => {}, exit: () => {} },
@@ -89,7 +127,20 @@ beforeAll(async () => {
       if (!d) throw new Error(`${twin} ${role} did not boot`);
       daemons.get(twin)?.set(role, d);
     }
-});
+}
+
+/**
+ * Stops every daemon and boots fresh ones in new directories, so a written-out script starts from
+ * empty peers as it does in the live record, whatever the scripts before it left behind.
+ */
+async function rebootAll(acceptTokenAttestations = false): Promise<void> {
+  for (const twin of daemons.values()) {
+    for (const d of twin.values()) await d.stop('test');
+    twin.clear();
+  }
+  generation += 1;
+  await bootAll(acceptTokenAttestations);
+}
 
 afterAll(async () => {
   for (const twin of daemons.values()) for (const d of twin.values()) await d.stop('test');
@@ -98,7 +149,7 @@ afterAll(async () => {
 });
 
 const dirOf = (role: Role, twin: Twin = 'cli'): string =>
-  join(scratch, 'run', `cosys-doors-${twin}`, LABEL[role]);
+  join(scratch, 'run', `g${generation}`, `cosys-doors-${twin}`, LABEL[role]);
 const daemonOf = (role: Role, twin: Twin): Daemon | undefined => daemons.get(twin)?.get(role);
 
 /** The in-process door: straight into the handler of the daemon whose directory was named. A peer
@@ -168,50 +219,162 @@ async function latestElection(twin: Twin): Promise<string> {
   return last ? String((last.body as { election: unknown }).election) : NO_ELECTION;
 }
 
-/** The authority id prefix of a twin's latest network, once it has one. */
-async function auth8(twin: Twin): Promise<string> {
-  const d = daemonOf('officer', twin);
-  const hash = d?.peer.recentNetworks[0];
-  if (!d || hash === undefined) return NO_ME8;
-  const net = (await d.peer.storage.log()).find(
-    (r) => r.concept === key(NETWORK) && h16(String((r.body as { id: unknown }).id)) === hash,
-  );
-  return net ? String((net.body as { authority: unknown }).authority).slice(0, 8) : NO_ME8;
+/** A file in a twin's own private `secrets` directory, made 0700 on first use. */
+function secretOf(twin: Twin, name: string): string {
+  const dir = join(scratch, `g${generation}`, `secrets-${twin}`, 'secrets');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return join(dir, name);
 }
 
-/** Each twin's share files: a private directory, and the paths its calls named. */
-const shares = new Map<Twin, string[]>();
-const secretsOf = (twin: Twin): string => join(scratch, twin, 'secrets');
+/** The primary authority of the network an officer twin opened last, as `authority-id` names it. */
+async function lastAuthority(twin: Twin): Promise<string> {
+  const d = daemonOf('officer', twin);
+  const hash = d?.peer.recentNetworks[0];
+  if (!d || hash === undefined) return NO_AUTHORITY;
+  const net = networkByHash(PenLog.of(await d.peer.storage.log()), hash);
+  const authority = (net?.body as { authority?: unknown } | undefined)?.authority;
+  return typeof authority === 'string' ? authority.slice(0, 8) : NO_AUTHORITY;
+}
+
+/** A twin's officer's latest ballot, as its store holds it. */
+async function latestBallot(twin: Twin): Promise<string> {
+  const d = daemonOf('officer', twin);
+  const all = d ? await d.peer.storage.log() : [];
+  const last = all
+    .filter((r) => r.concept === 'ballot_proposal@1')
+    .sort((a, b) => b.stamp - a.stamp)[0];
+  return last ? String((last.body as { ballot: unknown }).ballot) : NO_BALLOT;
+}
+
+/**
+ * `$request` as the officer twin's latest `registrations` read would name it in the written-out
+ * scripts: its authority's oldest pending request, or its oldest once none is pending.
+ */
+async function firstRequest(twin: Twin, authority8: string): Promise<string> {
+  const d = daemonOf('officer', twin);
+  if (!d) return NO_REQUEST;
+  const all = PenLog.of(await d.peer.storage.log());
+  const mine = all
+    .records()
+    .filter(isCeremonyRequest)
+    .filter((r) => {
+      const p = all.get(targets(r, 'of')[0] ?? '');
+      return String((p?.body as { authority?: unknown } | undefined)?.authority).startsWith(
+        authority8,
+      );
+    })
+    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
+  const first = mine.find((r) => statusOf(all, r) === 'p') ?? mine[0];
+  return first ? first.body.registrant : NO_REQUEST;
+}
+
+/** A twin's officer's first registrant by id, first open challenge by nonce, and first device. */
+async function firstRoster(
+  twin: Twin,
+): Promise<{ registrant: string; nonce: string; device: string; reassociation: string }> {
+  const d = daemonOf('officer', twin);
+  if (!d)
+    return {
+      registrant: NO_REGISTRANT,
+      nonce: NO_NONCE,
+      device: NO_DEVICE,
+      reassociation: NO_REASSOCIATION,
+    };
+  const all = PenLog.of(await d.peer.storage.log());
+  const ids = [...registrantsOf(all).keys()].sort();
+  // The first pending re-association, else the newest: what the officer lists and the voter made.
+  const asked = all
+    .records()
+    .filter(isReassociation)
+    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
+  const reassociation =
+    asked.find((r) => associationStateOf(all, r).status === 'p') ?? asked[asked.length - 1];
+  return {
+    reassociation: reassociation?.body.request ?? NO_REASSOCIATION,
+    registrant: ids[0] ?? NO_REGISTRANT,
+    nonce: challengesOf(all)[0]?.r.body.nonce ?? NO_NONCE,
+    device: liveAssociations(all)[0]?.body.deviceKey.slice(-8) ?? NO_DEVICE,
+  };
+}
+
+/** Each twin's share files, of this generation: the paths its calls named. */
+const shares = new Map<string, string[]>();
 function newShare(twin: Twin): string {
-  const named = shares.get(twin) ?? [];
-  const path = join(secretsOf(twin), `${named.length + 1}.share`);
-  shares.set(twin, [...named, path]);
+  const k = `g${generation}-${twin}`;
+  const named = shares.get(k) ?? [];
+  const path = secretOf(twin, `${named.length + 1}.share`);
+  shares.set(k, [...named, path]);
   return path;
 }
 
 /** The share file a twin wrote last, of those its calls named. */
 const lastShare = (twin: Twin): string =>
-  [...(shares.get(twin) ?? [])].reverse().find((p) => existsSync(p)) ??
-  join(secretsOf(twin), 'none.share');
+  [...(shares.get(`g${generation}-${twin}`) ?? [])].reverse().find((p) => existsSync(p)) ??
+  secretOf(twin, 'none.share');
 
 /**
- * A call as one twin gets it: its peer's directory, and each placeholder as that twin makes it:
- * the officer's token file, its latest network, its officer's and authority's id prefixes, its
- * latest election, and a new share file in its own private directory, or the one it wrote last.
+ * A call as one twin gets it: its peer's directory, and `$token`, `$net`, `$me8`, `$election` and
+ * `$authority` as that twin makes them: the officer's token file, its latest network, its officer's
+ * id prefix, its latest election and that network's authority.
  */
 const made = async ({ peer, role, verb, flags }: Drawn, twin: Twin): Promise<string[]> => {
-  const args: string[] = [];
-  for (const f of flags) {
-    if (f === TOKEN) args.push(tokenFile);
-    else if (f === NET) args.push(daemonOf('officer', twin)?.peer.recentNetworks[0] ?? NO_NET);
-    else if (f === ME8) args.push(me8(twin));
-    else if (f === AUTH8) args.push(await auth8(twin));
-    else if (f === ELECTION) args.push(await latestElection(twin));
-    else if (f === NEW_SHARE) args.push(newShare(twin));
-    else if (f === SHARE) args.push(lastShare(twin));
-    else args.push(f);
-  }
-  return [role, verb, '--peer', dirOf(peer, twin), ...args];
+  const election = await latestElection(twin);
+  const authority = await lastAuthority(twin);
+  const ballot = await latestBallot(twin);
+  const request = await firstRequest(twin, authority);
+  const roster = await firstRoster(twin);
+  return [
+    role,
+    verb,
+    '--peer',
+    dirOf(peer, twin),
+    ...flags.map((f) =>
+      f === TOKEN
+        ? tokenFile
+        : f === NET || f === OFFICER_NET
+          ? (daemonOf('officer', twin)?.peer.recentNetworks[0] ?? NO_NET)
+          : f === ME8
+            ? me8(twin)
+            : f === ELECTION
+              ? election
+              : f === AUTHORITY
+                ? authority
+                : f === BALLOT
+                  ? ballot
+                  : f === RELAYS
+                    ? relaysFile
+                    : f === REVISION
+                      ? revisionFile
+                      : f === REQUEST
+                        ? request
+                        : f === REGISTRANT
+                          ? roster.registrant
+                          : f === NONCE
+                            ? roster.nonce
+                            : f === DEVICE
+                              ? roster.device
+                              : f === REASSOCIATION
+                                ? roster.reassociation
+                                : f === NEW_SHARE
+                                  ? newShare(twin)
+                                  : f === SHARE
+                                    ? lastShare(twin)
+                                : f.startsWith(SECRET_PREFIX)
+                                  ? secretOf(twin, f.slice(SECRET_PREFIX.length))
+                                  : f.startsWith(SHARE_PREFIX)
+                                    ? join(
+                                        dirOf('officer', twin),
+                                        'secrets',
+                                        `${f.slice(SHARE_PREFIX.length)}.share`,
+                                      )
+                                    : f.startsWith(PRIVATE_FILE_PREFIX)
+                                      ? writePrivateFile(
+                                          secretOf(twin, f.slice(PRIVATE_FILE_PREFIX.length)),
+                                          f.slice(PRIVATE_FILE_PREFIX.length),
+                                        )
+                                      : f,
+    ),
+  ];
 };
 
 describe('doors', () => {
@@ -220,32 +383,55 @@ describe('doors', () => {
     'the command line and the in-process door give the same answer for every call',
     async () => {
       const answered = new Set<string>();
-      const agree = async (drawn: Drawn): Promise<boolean> => {
+      // The happy path first, so the verbs that need an election answer through both doors too.
+      // Then a change that stays pending, so cancelling it answers too.
+      const path: (readonly [string, number])[] = [
+        ...FLOW.map((v) => [v, 0] as const),
+        ['propose-admin', 3],
+        ['cancel-admin-change', 0],
+      ];
+      for (const [verb, n] of path) {
+        const drawn: Drawn = {
+          peer: 'officer',
+          role: 'officer',
+          verb,
+          flags: VERB_FLAGS[verb]?.[n] ?? [],
+        };
         const cli = await through(await made(drawn, 'cli'));
-        if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(drawn.verb);
-        return jsonEquals(cli, await through(await made(drawn, 'door'), inProcess));
-      };
-      // The runner's scripted seeds first, the happy path and the tour, which between them reach
-      // every built verb's answer by construction, so the law covers each answer whatever the draws
-      // reach; then the draws, from the state they leave.
-      const built = [...new Set(ROLES.flatMap((r) => builtVerbs(r)))];
-      for (const seed of [0, TOUR_SEED])
-        for (const step of makeScript(seed, built)) {
-          if (step.kind !== 'call' || step.verb === 'stop') continue;
-          const drawn = {
-            peer: PEERS[step.label],
-            role: step.role,
-            verb: step.verb,
-            flags: step.flags,
-          };
-          expect(await agree(drawn), `seed ${seed}: ${step.verb} ${step.flags.join(' ')}`).toBe(
-            true,
-          );
-        }
-      const runs = await forAllAsync('C3 doors agree', calls, agree, { seed: 1, runs: 600 });
+        if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(verb);
+        expect(jsonEquals(cli, await through(await made(drawn, 'door'), inProcess)), verb).toBe(
+          true,
+        );
+      }
+      const runs = await forAllAsync(
+        'C3 doors agree',
+        calls,
+        async (drawn) => {
+          const cli = await through(await made(drawn, 'cli'));
+          if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(drawn.verb);
+          return jsonEquals(cli, await through(await made(drawn, 'door'), inProcess));
+        },
+        { seed: 1, runs: 600 },
+      );
       expect(runs).toBe(600);
-      // The runner's written-out scripts, call by call, reach answers the draws seldom do.
-      for (const [name, script] of Object.entries(FIXED))
+      // Scripts, call by call, reach answers the draws seldom do.
+      // The written-out scripts, and the happy path and administration tour the runner writes.
+      const built = [...new Set(ROLES.flatMap((r) => builtVerbs(r)))];
+      const scripts: [string, readonly Step[]][] = [
+        ['flow', makeScript(0, built)],
+        ['tour', makeScript(TOUR_SEED, built)],
+        ...Object.entries(FIXED),
+      ];
+      for (const [name, script] of scripts) {
+        // A script's officer may start in test posture, accepting token attestations.
+        await rebootAll(
+          script.some(
+            (x) =>
+              x.kind === 'start' &&
+              x.label === 'officer' &&
+              (x.flags ?? []).includes('--accept-token-attestations'),
+          ),
+        );
         for (const step of script) {
           if (step.kind !== 'call' || step.verb === 'stop') continue;
           const peer = PEERS[step.label];
@@ -255,7 +441,8 @@ describe('doors', () => {
           expect(jsonEquals(cli, door), `script ${name}: ${step.verb}`).toBe(true);
           if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(step.verb);
         }
-      // The law has teeth only if the calls reached every verb's answer, not just its refusals.
+      }
+      // The law has teeth only if the draws reached every verb's answer, not just its refusals.
       expect([...answered].sort()).toEqual(
         [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort(),
       );

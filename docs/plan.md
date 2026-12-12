@@ -145,9 +145,14 @@ signature tasks, elections and election.
       election is one `ELECTION_PROPOSAL` of its authority with upstream's default registration
       questions, current at the `mel` threshold, checked on arrival with upstream's keyholder policy and timeline rules; ADR-0007's amendment of that day
       records the rules and what stays open. `ballot-submit` locks a ballot for confirmation.
-      Confirming (`task-sign`), revising, withdrawing and the core's `ELECTION` record come next.
       The differential runner's seed 0 is the officer's happy path, so each built verb's answer
-      is compared, not only its refusals.)*
+      is compared, not only its refusals. Then `election`, `certifications`, and, as private
+      drafts on the officer's peer (deviation X9), `revise-election`, `keyholder-policy` and
+      `withdraw-ballot`. `task-sign` and `tasks` confirm a ballot through a `ceb` signing
+      session. Signing revision drafts and the core's `ELECTION` record come next.)*
+      *(Same day: the network revision verbs, proposals as private drafts (X9) and applying as a
+      signed `network` record that supersedes the live one, and `revise-user`, a user record
+      that supersedes the officer's own.)*
 
 ## Track 3: registration (verbs track 3)
 
@@ -166,6 +171,66 @@ signature tasks, elections and election.
       the seeded ones, and the `registration-policy` script reaches every verb's answer; all eight
       are `bisimilar`. Registrants, an input of the confirmation gate, are none until the registrant
       engine writes them.)*
+      *(Same day, second slice: `bridge-config`, `set-bridge-url`, `enable-intake` and
+      `renew-intake-key` (`src/verbs/intake.ts` over `src/election/intake.ts`). The bridge URL is an
+      `intake_policy` of the authority, each revision superseding the one before, by a `vrg`
+      officer; the officer's intake key is a `user_encryption_key` it signs, its secret kept at rest
+      in write-once files (`src/intake-keys.ts`). Validators for both. All four are `bisimilar`
+      (script `intake`). Open: a `vrg` threshold above 1 (co-signed URL), and a stranded key's
+      renewal, both after administration and key changes.)*
+      *(Same day, third slice: officer `mint` and voter `join` (`src/verbs/join.ts`). A voter's code
+      carries the network's founding anchor and a pass the officer's peer holds (`src/cadre.ts`,
+      `src/governance/join-code.ts`); the voter's peer sends a request signed with the pass over the
+      courier, and stores the network the officer's peer sends back only if its founding records
+      hash to the code's digest. Both are `bisimilar` (script `join`), under deviation X8 and
+      ADR-0010's amendment on joining. Open: records written after a join reach the voter once
+      replication between daemons is built.)*
+      *(Same day, fourth slice: the voter's reads on a network it joined, `election`, `timeline`,
+      `keyholders`, `registration-fields` and `forget-networks` (`src/verbs/voter-reads.ts`): the
+      election upstream's `pickElectionId` picks, its lifecycle from the last passed timeline
+      event, and the registration form one question a kind. All five are `bisimilar` (script
+      `voter-reads`). `forget-networks` clears the recent list; the joined network stays held.)*
+      *(Same day, fifth slice: the registration ceremony's first half, voter `register`,
+      `stage-association` and `read-decision`, officer `peer-sync`, `registrations` and
+      `association-requests` (`src/verbs/voter-ceremony.ts`, `src/verbs/intake-ceremony.ts` over
+      `src/election/ceremony.ts`). The voter signs its registration request with its own key, its
+      answers sealed to an officer's intake key, and its association request, and deposits both in
+      the mailbox of the officer it joined through; the officer's `peer-sync` takes them through the
+      arrival door. Validators for the ceremony's `registration_request` and for
+      `association_request`. All six are `bisimilar` (script `ceremony`), under deviation X8 and
+      ADR-0010's amendment on the ceremony.)*
+      *(Same day, sixth slice: the ceremony's second half, officer `approve` and `refuse`, the
+      challenge `peer-sync` issues once a registration is approved and its verdict on the answer,
+      and voter `answer-challenge`. Decisions, the challenge and the verdict are signed records
+      deposited back to the voter's mailbox; a refusal's reason stays with the officer, its digest
+      in the decision. Validators for the ceremony's `registration_decision`,
+      `association_decision`, `attestation_challenge` and `attestation_answer`. All three are
+      `bisimilar` (script `decisions`). Open: the registrant records an approval publishes, and
+      accepting a token attestation in test posture, with associations.)*
+      *(Same day, seventh slice: the registrant roster, officer `registrants`, `registrant`,
+      `set-registrant-status`, `associations`, `attestation-challenges` and
+      `remove-attestation-challenge`. An approval enacts a signed `registrant` and
+      `registrant_public`; lifecycle actions supersede the registrant; a removed challenge is
+      retracted. Validators for `registrant`, `registrant_public` and the retraction of a
+      challenge. All six are `bisimilar` (script `roster`), under deviation X8 and ADR-0010's
+      amendment on the roster. The doors law now also runs the happy path and the administration
+      tour.)*
+      *(Same day, eighth slice: accepted devices. An officer started with
+      `--accept-token-attestations` associates a device whose token answer arrives; officer
+      `remove-association` and voter `registration-code` are `bisimilar` (script `associated`),
+      and the voter's `read-decision` reads `registered` and `indeterminate` as upstream's does.
+      Validators for `association` and its retraction. Runner scripts may start a daemon with
+      test-posture flags, and the doors law boots that officer the same way.)*
+      *(Same day, ninth slice: re-association. The registration code is sealed and bound at
+      `register`; officer `reassociations`, `reassociation-review`, `approve-reassociation`,
+      `reject-reassociation` and voter `reassociate`, `reassociate-advance`,
+      `reassociation-status`, `device-retired` are `bisimilar` (script `reassociated`), under
+      deviation X8 and ADR-0010's amendment on re-association. Validators for the re-association
+      request, its steps, and an association that supersedes others.)*
+      *(Same day, tenth slice: officer `disclosure-preview` is `bisimilar` (script `disclosed`),
+      over vt's own salted-leaf commitment (`src/election/disclosure.ts`), with salts derived
+      from the intake secret. `bridge-sync` stays open: upstream answers it only with refusals
+      until a REST bridge runs.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*
@@ -196,6 +261,20 @@ signature tasks, elections and election.
       `overdue` in `dkg-status`, a flag for officers that ends nothing. `test/election/dkg-faults.test.ts`
       keeps F7 over all of it. Still open: the R0 commit-reveal, and officers revoking a keyholder,
       which waits for election revisions (2.2).)*
+- [ ] **4.2 Seats.** Officer `invite-keyholder`, keyholder `join`, `accept` and `decline`.
+      *(2026-12-11, first slice: `invite-keyholder` writes an INVITATION of type `k` of the election
+      proposal (`src/election/keyholders.ts`), signed by an officer of the current administration,
+      valid for one of upstream's presets (1, 12, 24, 72 or 168 hours). The private half of the seat
+      key goes only into the share, a new 0600 file in the peer's `secrets/`. `keyholder-policy`
+      counts these seats. Next: the keyholder's answer to the share, through `join` and `accept`.)*
+      *(Same day, second slice: officer and keyholder `join` share one body, upstream's
+      `authorityJoin` (`src/verbs/authority-join.ts`), over the voter's join through the code's
+      members (X8); the keyholder's verb checks its arguments as upstream's `parseKeyholderArgs`
+      does first. A peer that founded a network may not join one (upstream's founder guard).
+      `decline` answers a seat no with the share's one-time key; `accept` writes the keyholder's
+      user and key records, then the answer naming that user, signed with the share's key. The
+      peers do not yet replicate records after the join, so an answer stays on the keyholder's
+      peer until the daemons replicate; DKG waits on that too.)*
 
 ## Track 5: the vote (verbs track 5; ADR-0005)
 
