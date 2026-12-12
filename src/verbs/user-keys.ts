@@ -20,7 +20,7 @@
 import { bytesToHex, generateSigningKey, signingPublicKey } from '@cosys/crypto';
 import { targets, type Rec } from '@cosys/meta';
 
-import { RETRACTION, USER_KEY, key } from '../concepts';
+import { NETWORK, RETRACTION, USER, USER_KEY, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer } from '../daemon/peer';
 import { KEY_LIFETIME_MS, MEMBER_KEY } from '../governance/found';
@@ -38,7 +38,7 @@ const TAIL = /^[0-9a-f]{8}$/;
 const tail8 = (k: string): string => k.slice(-8);
 const ms = (began: number): number => Math.round(performance.now() - began);
 
-/** A user's live keys in a network: neither revoked nor expired, in the order they were added. */
+/** A user's live keys in a network: neither revoked nor expired, by public key as upstream reads them. */
 export function liveKeys(
   records: readonly Rec[],
   user: string,
@@ -57,7 +57,7 @@ export function liveKeys(
         !revoked.has(r.id) &&
         (bodyOf(r).expiration as number) > now,
     )
-    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
+    .sort((a, b) => (String(bodyOf(a).key) < String(bodyOf(b).key) ? -1 : 1));
 }
 
 /** The officer's user in the network a call names, or upstream's `user-unknown`. */
@@ -118,7 +118,6 @@ async function addKey(peer: Peer, args: Answer): Promise<Answer> {
     let pub: string;
     if (recovery === true) {
       if (peer.vault.recoveryPublicKey() !== null) throw verbRefusal('recovery-key-exists');
-      peer.authPrompts++;
       try {
         pub = peer.vault.provisionRecovery(again);
       } catch (e) {
@@ -174,7 +173,54 @@ async function revokeKey(peer: Peer, args: Answer): Promise<Answer> {
   }
 }
 
+/**
+ * Upstream's `getHistory`, newest first: the user's creation (`C`, but not for the network's
+ * founder, whom founding writes without an event) with the keys it was made with, each revision
+ * (`R`), each key added later (`AK`) and each key revoked (`RK`).
+ */
+async function userHistory(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  pickArgs(args, ['network']);
+  assertTestParty(peer);
+  const { records, me, network } = await userOf(peer, args['network']);
+  const users = records.filter(
+    (r) => r.concept === key(USER) && bodyOf(r).id === me && bodyOf(r).network === network,
+  );
+  const created = users.find((r) => targets(r, 'supersedes').length === 0);
+  // Upstream writes no creation event for the founder: founding inserts the user row directly.
+  const founding = records.find(
+    (r) =>
+      r.concept === key(NETWORK) &&
+      bodyOf(r).id === network &&
+      targets(r, 'supersedes').length === 0,
+  );
+  const founder = founding?.author === me;
+  const keys = records.filter(
+    (r) => r.concept === key(USER_KEY) && bodyOf(r).user === me && bodyOf(r).network === network,
+  );
+  const keyIds = new Set(keys.map((k) => k.id));
+  const events: { event: string; at: Rec }[] = [
+    ...users
+      .filter((u) => !(founder && u === created))
+      .map((u) => ({ event: u === created ? 'C' : 'R', at: u })),
+    ...keys.filter((k) => k.stamp !== created?.stamp).map((k) => ({ event: 'AK', at: k })),
+    ...records
+      .filter((r) => r.concept === key(RETRACTION) && keyIds.has(targets(r, 'retracts')[0] ?? ''))
+      .map((r) => ({ event: 'RK', at: r })),
+  ];
+  // Upstream reads by sequence: at one stamp, the later write first.
+  const order = new Map(records.map((r, i) => [r.id, i]));
+  const newest = events
+    .sort((a, b) => b.at.stamp - a.at.stamp || order.get(b.at.id)! - order.get(a.at.id)!)
+    .slice(0, 200);
+  return {
+    events: newest.map((e) => ({ event: e.event, timestamp: e.at.stamp })),
+    ms: ms(began),
+  };
+}
+
 export const USER_KEY_VERBS = {
+  'user-history': userHistory,
   user,
   'add-key': addKey,
   'revoke-key': revokeKey,

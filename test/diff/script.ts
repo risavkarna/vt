@@ -26,9 +26,11 @@ export const PEERS = {
   officer: 'officer',
   'kh-a': 'keyholder',
   v1: 'voter',
+  /** A second keyholder, for the written-out scripts only: drawn scripts run the first three. */
+  'kh-b': 'keyholder',
 } as const satisfies Record<string, Role>;
 export type Label = keyof typeof PEERS;
-const LABELS = Object.keys(PEERS) as Label[];
+const LABELS: readonly Label[] = ['officer', 'kh-a', 'v1'];
 const ROLE_LIST: Role[] = ['officer', 'keyholder', 'voter'];
 
 export type Step =
@@ -70,6 +72,8 @@ export const TOKEN = '$token';
 export const NET = '$net';
 /** The network the officer founded, named by a peer that has not founded one (a joining keyholder). */
 export const OFFICER_NET = '$net@officer';
+/** The election the officer made, named by another peer. */
+export const OFFICER_ELECTION = '$election@officer';
 /** A flag value each side makes: the id of the election the peer created last. */
 export const ELECTION = '$election';
 /** A flag value each side makes: the id of the ballot the peer submitted last. */
@@ -119,12 +123,18 @@ export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
 export const PRIVATE_FILE_PREFIX = '$file/';
 /** The authority peer `add-authority-peer` lists, the same on both sides. */
 export const AUTHORITY_PEER_ID = '12D3KooWCosysVtAuthorityPeer0001';
+/** Another device's cadre owner key, the same on both sides. */
+// A real Ed25519 public key (seed 32 × 0x09): upstream's cadre removes only a key on the curve.
+export const OWNER_KEY_TEXT = '_RckOFqgx1tk-3jNYC-h2ZH96_drE8WO1wLqyDXp9hg';
 const DEVICE_A = 'a'.repeat(64);
 const DEVICE_B = `B${'b'.repeat(63)}`;
 export const PRIVATE_FILES: Readonly<Record<string, string>> = {
   // An authority peer's id, as `add-authority-peer` reads it, and one too short to be one.
   'peer-id.txt': AUTHORITY_PEER_ID,
   'bad-peer-id.txt': 'short',
+  // A cadre owner key, as `owner-key` writes one, and text that is not one.
+  'owner-key.txt': OWNER_KEY_TEXT,
+  'bad-owner-key.txt': 'not-a-key',
   // Every field the default form requires.
   'registrant-full.json': JSON.stringify({
     firstName: 'Asha',
@@ -1493,6 +1503,102 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
   associated: ASSOCIATED,
   reassociated: REASSOCIATED,
   disclosed: DISCLOSED,
+  // One keyholder seat, so the keyholder runs the whole DKG alone (track 4).
+  // Two keyholders take turns: each `dkg` call drives once and gives up at its bound (track 4).
+  dkg: (() => {
+    const o = (verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label: 'officer',
+      role: 'officer',
+      verb,
+      flags,
+    });
+    const k = (label: Label, verb: string, ...flags: string[]): Step => ({
+      kind: 'call',
+      label,
+      role: 'keyholder',
+      verb,
+      flags,
+    });
+    const code = secret('kh-code');
+    const fp = secret('kh-fp');
+    const at = ['--network', OFFICER_NET, '--election', OFFICER_ELECTION];
+    const once = ['--token-file', TOKEN, '--bound-ms', '1000'];
+    const join = (label: 'kh-a' | 'kh-b'): Step =>
+      k(
+        label,
+        'join',
+        '--code-file',
+        code,
+        '--expect-fingerprint-file',
+        fp,
+        '--network-hash',
+        OFFICER_NET,
+        '--expect-name',
+        'River Town',
+        '--token-file',
+        TOKEN,
+      );
+    const accept = (label: 'kh-a' | 'kh-b'): Step =>
+      k(
+        label,
+        'accept',
+        '--network',
+        OFFICER_NET,
+        '--share-file',
+        share(`seat-${label}`),
+        '--token-file',
+        TOKEN,
+      );
+    const turns: Step[] = [];
+    for (let i = 0; i < 6; i++)
+      turns.push(
+        k('kh-a', 'dkg', ...at, ...once),
+        k('kh-a', 'dkg-status', ...at),
+        k('kh-b', 'dkg', ...at, ...once),
+        k('kh-b', 'dkg-status', ...at),
+      );
+    return [
+      { kind: 'start', label: 'officer' },
+      o('found', '--name', 'River Town', '--token-file', TOKEN),
+      o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', fp),
+      o(
+        'create-election',
+        '--network',
+        NET,
+        '--token-file',
+        TOKEN,
+        '--keyholders',
+        'kh-a',
+        '--threshold',
+        '1',
+      ),
+      o('create-election', '--network', NET, '--token-file', TOKEN),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-a'),
+      o('invite-keyholder', ...IN_ELECTION, '--token-file', TOKEN, '--name', 'kh-b'),
+      { kind: 'start', label: 'kh-a' },
+      { kind: 'start', label: 'kh-b' },
+      k('kh-a', 'dkg-status', ...at),
+      join('kh-a'),
+      k('kh-a', 'dkg-status', ...at),
+      k('kh-a', 'dkg', ...at, '--token-file', TOKEN),
+      accept('kh-a'),
+      k('kh-a', 'dkg-status', ...at),
+      k('kh-a', 'dkg-status', '--network', OFFICER_NET),
+      k('kh-a', 'dkg-status', ...at, '--x', '1'),
+      k('kh-a', 'dkg', ...at, '--bound-ms', '1000'),
+      k('kh-a', 'dkg', ...at, ...once),
+      join('kh-b'),
+      accept('kh-b'),
+      k('kh-b', 'dkg-status', ...at),
+      ...turns,
+      o('election', ...IN_ELECTION),
+      k('kh-a', 'readback'),
+      o('stop'),
+      k('kh-a', 'stop'),
+      k('kh-b', 'stop'),
+    ];
+  })(),
   'authority-join': (() => {
     const o = (verb: string, ...flags: string[]): Step => ({
       kind: 'call',
@@ -1605,6 +1711,30 @@ function tour(built: readonly string[]): Step[] {
     ['network', net],
     ['authority-id', ['--network-hash', NET]],
     ['admin', net],
+    // While the founder still holds `cap`: this phone serves its authority, then stops.
+    ['served-authorities', net],
+    ['serve-authority', [...net, '--authority', AUTHORITY, ...token]],
+    ['served-authorities', net],
+    ['authority-peers', net],
+    ['unserve-authority', [...net, '--authority', AUTHORITY, ...token]],
+    ['served-authorities', net],
+    // The founding bundle exports only while the founding administration stands (upstream D-38).
+    [
+      'export-founding-bundle',
+      [
+        ...net,
+        '--bundle-file',
+        '$secret/founding.bundle',
+        '--fingerprint-file',
+        '$secret/founding.fp',
+        ...token,
+      ],
+    ],
+    ['inspect-founding-bundle', ['--bundle-file', '$secret/founding.bundle']],
+    [
+      'import-founding-bundle',
+      ['--bundle-file', '$secret/founding.bundle', '--fingerprint-file', '$secret/founding.fp'],
+    ],
     ['propose-admin', [...net, '--threshold', 'rad=1', ...token]],
     ['admin', net],
     ['propose-admin', [...net, '--threshold', 'rad=1', '--delay-ms', '0', ...token]],
@@ -1733,6 +1863,7 @@ function tour(built: readonly string[]): Step[] {
     ['remove-polling-device', [...net, '--hash', 'x', ...token]],
     ['polling-devices', net],
     ['user', net],
+    ['user-history', net],
     ['add-key', [...net, ...token]],
     ['user', net],
     ['revoke-key', [...net, '--key', ADDED_KEY, ...token]],
@@ -1743,6 +1874,79 @@ function tour(built: readonly string[]): Step[] {
     ['add-key', [...net, '--recovery', ...token]],
     ['add-key', [...net, '--recovery', 'yes', ...token]],
     ['user', net],
+    ['user-history', net],
+    ['user-history', [...net, '--x', '1']],
+    ['capability', []],
+    ['owners', []],
+    ['owner-key', ['--key-file', '$secret/own-owner.key']],
+    ['owner-key', ['--key-file', '$secret/own-owner.key']],
+    ['owner-key', []],
+    ['add-owner', ['--key-file', '$file/owner-key.txt', '--label', 'Backup phone']],
+    ['owner-setup', []],
+    ['owner-setup', []],
+    ['owner-setup', ['--x', '1']],
+    ['capability', []],
+    ['capability', ['--x', '1']],
+    ['owners', []],
+    ['add-owner', ['--key-file', '$file/owner-key.txt', '--label', 'Backup phone']],
+    ['add-owner', ['--key-file', '$file/owner-key.txt']],
+    ['add-owner', ['--key-file', '$file/bad-owner-key.txt']],
+    ['add-owner', ['--key-file', '$file/owner-key.txt', '--label', '<x>']],
+    ['owners', []],
+    ['owners', []],
+    ['sync-status', []],
+    ['sync-status', []],
+    ['sync-status', ['--x', '1']],
+    ['inspect-founding-bundle', ['--bundle-file', '$secret/net.bundle']],
+    [
+      'export-founding-bundle',
+      [
+        ...net,
+        '--bundle-file',
+        '$secret/net.bundle',
+        '--fingerprint-file',
+        '$secret/net.fp',
+        ...token,
+      ],
+    ],
+    [
+      'export-founding-bundle',
+      [
+        ...net,
+        '--bundle-file',
+        '$secret/net.bundle',
+        '--fingerprint-file',
+        '$secret/net.fp',
+        ...token,
+      ],
+    ],
+    [
+      'export-founding-bundle',
+      [
+        ...net,
+        '--bundle-file',
+        '$secret/x.bundle',
+        '--fingerprint-file',
+        '$secret/x.bundle',
+        ...token,
+      ],
+    ],
+    ['export-founding-bundle', [...net, '--fingerprint-file', '$secret/y.fp', ...token]],
+    ['inspect-founding-bundle', ['--bundle-file', '$secret/net.bundle']],
+    ['inspect-founding-bundle', ['--bundle-file', '$file/bad-owner-key.txt']],
+    ['inspect-founding-bundle', ['--bundle-file', 'rel']],
+    [
+      'import-founding-bundle',
+      ['--bundle-file', '$secret/net.bundle', '--fingerprint-file', '$secret/net.fp'],
+    ],
+    [
+      'import-founding-bundle',
+      ['--bundle-file', '$secret/net.bundle', '--fingerprint-file', '$file/bad-owner-key.txt'],
+    ],
+    [
+      'import-founding-bundle',
+      ['--bundle-file', '$file/bad-owner-key.txt', '--fingerprint-file', '$secret/net.fp'],
+    ],
     ['readback', []],
   ];
   return [
@@ -1830,6 +2034,9 @@ function flowScript(built: readonly string[]): Step[] {
   for (const label of ['kh-a', 'v1'] as const) {
     const role = PEERS[label];
     steps.push({ kind: 'start', label });
+    // A keyholder answers whether it can mint voter codes.
+    if (role === 'keyholder' && built.includes('capability'))
+      steps.push({ kind: 'call', label, role, verb: 'capability', flags: [] });
     steps.push({ kind: 'call', label, role, verb: 'readback', flags: [] });
     steps.push({ kind: 'call', label, role, verb: 'stop', flags: [] });
   }

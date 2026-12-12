@@ -66,6 +66,9 @@ export function callDaemon(
         port,
         method: 'POST',
         path: '/ctl',
+        // One connection per call, as one command line process makes one call. A pooled socket
+        // left idle past the server's keep-alive is closed under the next call that reuses it.
+        agent: false,
         headers: {
           'content-type': 'application/json',
           'content-length': Buffer.byteLength(payload),

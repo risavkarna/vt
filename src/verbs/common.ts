@@ -21,6 +21,7 @@ import { VOTER_READ_VERBS } from './voter-reads';
 import { MINT_VERBS, VOTER_JOIN_VERBS } from './join';
 import { INTAKE_VERBS } from './intake';
 import { KEYHOLDER_VERBS } from './keyholders';
+import { DKG_VERBS } from './dkg';
 import { KEYHOLDER_SEAT_VERBS } from './keyholder-seat';
 import { NETWORK_REVISION_VERBS } from './network-revision';
 import { REVISION_VERBS } from './revisions';
@@ -37,6 +38,9 @@ import { REASSOCIATION_VERBS } from './reassociations';
 import { INVITE_VERBS } from './invite';
 import { AUTHORITY_CONFIG_VERBS } from './authority-config';
 import { USER_KEY_VERBS } from './user-keys';
+import { FOUNDING_BUNDLE_VERBS } from './founding-bundle';
+import { SYNC_VERBS } from './sync-status';
+import { CAPABILITY_VERBS, OWNER_VERBS } from './owners';
 import { OFFICER_VERBS } from './officer';
 import { REGISTRATION_POLICY_VERBS } from './registration-policy';
 
@@ -65,7 +69,7 @@ function readback(peer: Peer, args: Answer): Answer {
     nonCircuitAddrs: at.directAddrs,
     controlConnections: at.connections,
     // Owner trust is `ok` while every owner key is one this peer pinned; with none, trivially.
-    ownerSetTag: authority(info.role) ? ownerSetTag(peer.owners) : null,
+    ownerSetTag: authority(info.role) ? ownerSetTag(peer.owners.keys()) : null,
     ownerTrust: authority(info.role) ? 'ok' : null,
     recentCount: peer.recentNetworks.length,
     recent0: peer.recentNetworks[0]?.slice(0, 8) ?? null,
@@ -94,6 +98,10 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...INVITE_VERBS,
     ...AUTHORITY_CONFIG_VERBS,
     ...USER_KEY_VERBS,
+    ...FOUNDING_BUNDLE_VERBS,
+    ...SYNC_VERBS,
+    ...OWNER_VERBS,
+    ...CAPABILITY_VERBS,
     ...ELECTION_VERBS,
     ...REGISTRATION_POLICY_VERBS,
     ...INTAKE_VERBS,
@@ -111,7 +119,13 @@ export const REGISTRIES: Readonly<Record<Role, Registry>> = {
     ...USER_REVISION_VERBS,
     ...OFFICER_JOIN_VERBS,
   },
-  keyholder: { ...COMMON, ...KEYHOLDER_JOIN_VERBS, ...KEYHOLDER_SEAT_VERBS },
+  keyholder: {
+    ...COMMON,
+    ...KEYHOLDER_JOIN_VERBS,
+    ...KEYHOLDER_SEAT_VERBS,
+    ...CAPABILITY_VERBS,
+    ...DKG_VERBS,
+  },
   voter: {
     ...COMMON,
     ...VOTER_JOIN_VERBS,

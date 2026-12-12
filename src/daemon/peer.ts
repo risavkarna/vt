@@ -16,6 +16,7 @@ import type { Cadre } from '../cadre';
 import type { CourierBox } from '../boxes/courier';
 import type { StorageBox } from '../boxes/storage';
 import type { Recents } from '../governance/recents';
+import type { Owners } from '../owners';
 import type { Vault } from '../vault';
 import {
   VERBS_VERB,
@@ -73,7 +74,7 @@ export interface Peer {
   readonly recentNetworks: readonly string[];
   /** The officer keys that own this peer's networks (an authority peer only). */
   /** The control database's owner keys: this device's own key once an authority join wires it. */
-  readonly owners: string[];
+  readonly owners: Owners;
   /** Hands what this peer holds of its networks to the peers it knows there (law C6). */
   readonly replicate?: () => Promise<void>;
   /** Asks the daemon to stop once the reply is written. */

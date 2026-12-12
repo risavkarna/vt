@@ -35,6 +35,7 @@ import { openSqliteStorage, type SqliteStorage } from '../boxes/sqlite';
 import { dialRelay } from '../relay/client';
 import { readRelayEnv, relayMultiaddr } from '../relay/wire';
 import { Recents } from '../governance/recents';
+import { Owners } from '../owners';
 import { Vault } from '../vault';
 import {
   DRAFTS_FILE,
@@ -160,8 +161,11 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   const onArrival: Arrival = async (r) => {
     if (await cadre.take(r)) return;
     await door(r);
-    // An officer's peer hands what one member wrote on to the others (law C6).
-    void replicator.push();
+    // An officer's peer hands what one member wrote on to the others (law C6) before it acknowledges
+    // the record, so a member's verb returns once every member reachable now holds what it wrote.
+    // Only the hub waits: a member that waited too could wait on the hub while the hub waits on it.
+    if (cadre.hosts()) await replicator.push();
+    else void replicator.push();
   };
   /** A boot that fails after the store is open closes it and gives the lock back. */
   const release = (): void => {
@@ -251,7 +255,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     get recentNetworks() {
       return recents.list();
     },
-    owners: [],
+    owners: new Owners(peerDir),
     replicate: () => replicator.push(),
     // The reply is written before the daemon goes.
     stop: (reason) => void setTimeout(() => void stop(reason), 50),

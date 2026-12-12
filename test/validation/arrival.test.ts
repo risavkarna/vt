@@ -380,7 +380,7 @@ async function election(): Promise<Signed[]> {
     const { concept, author, stamp: at, entity } = r;
     return record<ShareBody>({ concept, author, stamp: at, entity, body: { ...b, box } });
   };
-  for (let round = 0; round < 8; round++)
+  for (let round = 0; round < 16; round++)
     for (const k of E.keyholders)
       for (const r of w.keyholder(k, E, id).step(await w.log(k), 12))
         await publish(k, await forge(r));
