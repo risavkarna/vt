@@ -175,8 +175,7 @@ keep are recoverable from the intake secret anyway.
 
 *Open.* `bridge-sync` stays `todo`: U's only answers without a REST bridge are refusals (no URL, or
 the listing failed), and a served verb needs a recorded success. Above a `vrg` threshold of 1, U's approval opens a co-signed review; C's single officer
-decides, as everywhere else in track 3 until co-signed sessions reach the intake verbs. The
-access trail is not read yet (`access-history`, track 1).
+decides, as everywhere else in track 3 until co-signed sessions reach the intake verbs.
 **Officer and keyholder `join`** (written 2026-12-11, tracks 1 and 4). U's `authorityJoin` serves
 both roles over the same cadre join as the voter's; C's (`src/verbs/authority-join.ts`) does the
 same over the voter's join above. The code, the expected name, the expected fingerprint and the
