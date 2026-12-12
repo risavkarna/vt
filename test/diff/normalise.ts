@@ -84,6 +84,8 @@ const TIMES = new Set([
 ]);
 /** The lists of invitations `invites` answers. */
 const INVITATIONS = new Set(['officer', 'authority']);
+/** An invitation's slot and the one a resend superseded, which neither side chooses. */
+const SLOTS = new Set(['slot', 'previous']);
 const isRows = (x: unknown): x is Record<string, unknown>[] =>
   Array.isArray(x) && x.every((y) => typeof y === 'object' && y !== null && !Array.isArray(y));
 const MEASURES = new Set(['rssMb', 'heapUsedMb', 'chars']);
@@ -115,6 +117,12 @@ const IDS = new Set([
   'cid',
   'removed',
   'viewer8',
+  'pinned',
+  'unpinned',
+  'authority8',
+  'key8',
+  'added',
+  'revoked',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
 const INSTANTS = new Set([
@@ -144,6 +152,13 @@ export function normaliseValue(
     else if (MEASURES.has(k) && typeof x === 'number') out[k] = '<measure>';
     else if (IDS.has(k) && typeof x === 'string') out[k] = ids.name(x);
     else if (ORDERED_INSTANTS.has(k) && typeof x === 'string') out[k] = ids.instant(x);
+    else if (SLOTS.has(k) && typeof x === 'string') out[k] = '<slot>';
+    // An authority's peers: this daemon's own id differs by side, so the list compares as a set.
+    else if (k === 'peers' && isRows(x))
+      out[k] = x
+        .map((row) => (row.presence === 'this-phone' ? { ...row, peer8: '<self>' } : row))
+        .map((row) => normaliseValue(row, ids, built))
+        .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
     else if (INVITATIONS.has(k) && isRows(x))
       out[k] = x
         .map((row) => ({ ...row, ...('slot' in row ? { slot: '<slot>' } : {}) }))

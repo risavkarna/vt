@@ -314,3 +314,22 @@ upstream checks them.
 5. **What waits.** `task-sign`, `join`, `mint` and `invite-authority` need a second officer peer
    in the runner, so they come with the next slice. `resend-invite` and `cancel-invite` wait for
    the decision in item 5 of the amendment above.
+
+## Amendment, 2026-12-12: authority invitations, and resending or withdrawing an invitation
+
+1. **`invite-authority`** writes an invitation of type `au` for a one-time key, signed by an
+   officer holding `iad` in the current administration, as upstream saves it signed under `iad`.
+   It offers a name only, expires an hour on, and is never resent. Its share has upstream's fields
+   for an authority invitation: no title. `accept-invite --kind authority` answers it with the
+   invitation key; the acceptance names no user, as upstream's answer carries no invoked id.
+   `invites` lists every authority invitation with its answer, in record order (upstream's
+   `getAuthorityInvites`; the runner compares the list as a set).
+2. **`resend-invite` and `cancel-invite` are drafts (X9).** Upstream writes both unsigned and
+   takes no token, so they follow the amendment on private drafts: a resend is a new version that
+   supersedes the head and a withdrawal names the head, both kept in the officer's draft box.
+   `invites` and `accept-invite` on that peer read the drafts with the shared records, so the
+   officer's own peer answers as upstream does. An acceptance of a resent invitation answers the
+   newest version the network holds. Other officers see neither until a signing path for them
+   exists; until then a withdrawn invitation can still be accepted on another officer's peer, and
+   only the inviting officer's own peer refuses it.
+

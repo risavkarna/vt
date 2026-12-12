@@ -1,0 +1,181 @@
+/**
+ * The officer's own user and keys (plan 2.1), with upstream's arguments, refusals and answers
+ * (`vote-cli/src/verbs/officer/user-verbs.ts` `runUser`, `runAddKey`, `runRevokeKey`, and
+ * `workflows/src/authority/user-keys.ts`, read at a8b3835):
+ *
+ * - `user` reads this officer's user: its name and its live keys by their last 8 hex, which is the
+ *   signing key and which the recovery key;
+ * - `add-key` adds a key: with `--recovery`, a recovery key the vault makes and keeps sealed under
+ *   the same token; without it, a key whose secret half is thrown away at once, as upstream's
+ *   AddKeyScreen does;
+ * - `revoke-key` revokes a key by its last 8 hex: a `RETRACTION` of its `USER_KEY` record, by the
+ *   user. The signing key cannot be revoked.
+ *
+ * Each key is a `USER_KEY` record the user signs with the signing key. vt's directory names one key
+ * a user signs with, the first it holds, so an added key signs nothing yet.
+ *
+ * @module
+ */
+
+import { bytesToHex, generateSigningKey, signingPublicKey } from '@cosys/crypto';
+import { targets, type Rec } from '@cosys/meta';
+
+import { RETRACTION, USER_KEY, key } from '../concepts';
+import type { Answer } from '../ctl/protocol';
+import type { Peer } from '../daemon/peer';
+import { KEY_LIFETIME_MS, MEMBER_KEY } from '../governance/found';
+import { record } from '../records';
+import { Signer } from '../signing';
+import { TokenRefused } from '../vault';
+import { APPROVAL_ARGS, approvalOf, officerKey, write } from './admin-change';
+import { assertTestParty, openNetwork, pickArgs } from './officer';
+import { verbRefusal } from './refusals';
+import { liveUser } from './revise-user';
+
+type Body = Readonly<Record<string, unknown>>;
+const bodyOf = (r: Rec): Body => r.body as Body;
+const TAIL = /^[0-9a-f]{8}$/;
+const tail8 = (k: string): string => k.slice(-8);
+const ms = (began: number): number => Math.round(performance.now() - began);
+
+/** A user's live keys in a network: neither revoked nor expired, in the order they were added. */
+export function liveKeys(
+  records: readonly Rec[],
+  user: string,
+  network: string,
+  now: number,
+): Rec[] {
+  const revoked = new Set(
+    records.filter((r) => r.concept === key(RETRACTION)).flatMap((r) => targets(r, 'retracts')),
+  );
+  return records
+    .filter(
+      (r) =>
+        r.concept === key(USER_KEY) &&
+        bodyOf(r).user === user &&
+        bodyOf(r).network === network &&
+        !revoked.has(r.id) &&
+        (bodyOf(r).expiration as number) > now,
+    )
+    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
+}
+
+/** The officer's user in the network a call names, or upstream's `user-unknown`. */
+async function userOf(
+  peer: Peer,
+  network: unknown,
+): Promise<{ records: readonly Rec[]; me: string; network: string; user: Rec }> {
+  const { log, net, me } = await openNetwork(peer, network);
+  const id = String(bodyOf(net).id);
+  const user = liveUser(log.records(), me, id);
+  if (!user) throw verbRefusal('user-unknown');
+  return { records: log.records(), me, network: id, user };
+}
+
+async function user(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  pickArgs(args, ['network']);
+  assertTestParty(peer);
+  const { records, me, network, user: u } = await userOf(peer, args['network']);
+  const signing = peer.vault.publicKey();
+  const recovery = peer.vault.recoveryPublicKey();
+  return {
+    id8: me.slice(0, 8),
+    name: bodyOf(u).name,
+    keys: liveKeys(records, me, network, Date.now()).map((k) => ({
+      key8: tail8(String(bodyOf(k).key)),
+      type: bodyOf(k).type,
+      signing: bodyOf(k).key === signing,
+      recovery: bodyOf(k).key === recovery,
+    })),
+    ms: ms(began),
+  };
+}
+
+/** A key of the user's, as upstream's `userKeyRecord` makes one: a mobile key, ten years on. */
+const keyRecord = (u: Rec, me: string, network: string, pub: string, at: number): Rec =>
+  record({
+    concept: key(USER_KEY),
+    author: me,
+    stamp: at,
+    entity: `network/${network}/user/${me}/key/${pub}`,
+    refs: [{ role: 'of', target: u.id }],
+    body: { user: me, network, type: MEMBER_KEY, key: pub, expiration: at + KEY_LIFETIME_MS },
+  });
+
+async function addKey(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  pickArgs(args, ['network', 'recovery', ...APPROVAL_ARGS]);
+  assertTestParty(peer);
+  const recovery = args['recovery'];
+  if (recovery !== undefined && recovery !== true) throw verbRefusal('bad-arg');
+  const token = approvalOf(args);
+  // `officerKey` zeroes a carried token once it has opened the key; the recovery key needs it again.
+  const again = typeof token === 'string' ? token : Uint8Array.from(token);
+  const { me, network, user: u } = await userOf(peer, args['network']);
+  const secret = officerKey(peer, token);
+  try {
+    let pub: string;
+    if (recovery === true) {
+      if (peer.vault.recoveryPublicKey() !== null) throw verbRefusal('recovery-key-exists');
+      peer.authPrompts++;
+      try {
+        pub = peer.vault.provisionRecovery(again);
+      } catch (e) {
+        if (e instanceof TokenRefused) throw verbRefusal('token-refused');
+        throw e;
+      }
+    } else {
+      const discarded = generateSigningKey();
+      pub = bytesToHex(signingPublicKey(discarded));
+      discarded.fill(0);
+    }
+    await write(
+      peer,
+      [keyRecord(u, me, network, pub, Date.now())],
+      new Signer(me, 'person', secret),
+    );
+    return { added: tail8(pub), recovery: recovery === true, signatures: 1, ms: ms(began) };
+  } finally {
+    secret.fill(0);
+    if (typeof again !== 'string') again.fill(0);
+  }
+}
+
+async function revokeKey(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  pickArgs(args, ['network', 'key', ...APPROVAL_ARGS]);
+  assertTestParty(peer);
+  const tail = args['key'];
+  if (typeof tail !== 'string' || !TAIL.test(tail)) throw verbRefusal('key-required');
+  const token = approvalOf(args);
+  const { records, me, network } = await userOf(peer, args['network']);
+  const hits = liveKeys(records, me, network, Date.now()).filter(
+    (k) => tail8(String(bodyOf(k).key)) === tail,
+  );
+  if (hits.length === 0) throw verbRefusal('key-unknown');
+  if (hits.length > 1) throw verbRefusal('key-ambiguous');
+  const target = hits[0]!;
+  if (bodyOf(target).key === peer.vault.publicKey()) throw verbRefusal('key-is-signing-key');
+  const secret = officerKey(peer, token);
+  try {
+    const revocation = record({
+      concept: key(RETRACTION),
+      author: me,
+      stamp: Math.max(Date.now(), target.stamp),
+      entity: `${target.entity}/retraction`,
+      refs: [{ role: 'retracts', target: target.id }],
+      body: {},
+    });
+    await write(peer, [revocation], new Signer(me, 'person', secret));
+    return { revoked: tail, signatures: 1, ms: ms(began) };
+  } finally {
+    secret.fill(0);
+  }
+}
+
+export const USER_KEY_VERBS = {
+  user,
+  'add-key': addKey,
+  'revoke-key': revokeKey,
+};
