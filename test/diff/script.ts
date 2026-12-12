@@ -14,6 +14,8 @@
  * @module
  */
 
+import { existsSync, writeFileSync } from 'node:fs';
+
 import { gen, mulberry32 } from '@cosys/meta';
 
 import type { Role } from '../../src/ctl/protocol';
@@ -29,7 +31,12 @@ const LABELS = Object.keys(PEERS) as Label[];
 const ROLE_LIST: Role[] = ['officer', 'keyholder', 'voter'];
 
 export type Step =
-  | { readonly kind: 'start'; readonly label: Label }
+  | {
+      readonly kind: 'start';
+      readonly label: Label;
+      /** Test-posture start flags, such as the officer's `--accept-token-attestations`. */
+      readonly flags?: readonly string[];
+    }
   | {
       readonly kind: 'call';
       readonly label: Label;
@@ -85,10 +92,65 @@ export const AUTHORITY = '$authority';
  * of that side's own (0700, outside the repository), where `mint` writes and `join` reads.
  */
 export const SECRET_PREFIX = '$secret/';
+/** The id of the first request the label's latest `registrations` read listed. */
+export const REQUEST = '$request';
+export const NO_REQUEST = '00000000-0000-4000-8000-000000000000';
+/** The id of the first registrant the label's latest `registrants` read listed. */
+export const REGISTRANT = '$registrant';
+export const NO_REGISTRANT = '00000000-0000-4000-8000-00000000000r';
+/** The device tail (`deviceKey8`) of the first device the label's latest `associations` read listed. */
+export const DEVICE = '$device';
+export const NO_DEVICE = 'nodevice';
+/** The nonce of the first challenge the label's latest `attestation-challenges` read listed. */
+export const NONCE = '$nonce';
+/** The request id of the first pending re-association the label's latest `reassociations` listed. */
+export const REASSOCIATION = '$reassociation';
+export const NO_REASSOCIATION = '00000000-0000-4000-8000-0000000000ra';
+export const NO_NONCE = 'no-such-nonce';
 /** A flag value naming a seat share the officer's `invite-keyholder` wrote in its peer's `secrets/`. */
 export const SHARE_PREFIX = '$share/';
 export const share = (name: string): string => `${SHARE_PREFIX}${name}`;
 export const secret = (name: string): string => `${SECRET_PREFIX}${name}`;
+/**
+ * A flag value each side makes: the path of a 0600 file in that side's `secrets` directory, written
+ * with the text `PRIVATE_FILES` gives its name: a registrant's answers, or an officer's reason.
+ */
+export const PRIVATE_FILE_PREFIX = '$file/';
+export const PRIVATE_FILES: Readonly<Record<string, string>> = {
+  // Every field the default form requires.
+  'registrant-full.json': JSON.stringify({
+    firstName: 'Asha',
+    lastName: 'Rai',
+    dob: '1990-01-01',
+    email: 'asha@example.org',
+    phone: '9800000000',
+    addressLine1: 'Ward 4',
+    addressLine2: '',
+    addressLine3: '',
+    party: '',
+  }),
+  // The required fields and a district, for a selectively disclosed tier.
+  'registrant-district.json': JSON.stringify({
+    firstName: 'Asha',
+    lastName: 'Rai',
+    dob: '1990-01-01',
+    email: 'asha@example.org',
+    phone: '9800000000',
+    addressLine1: 'Ward 4',
+    district: 'Ilam',
+  }),
+  // The two names only: the default form's other required fields are blank.
+  'registrant-names.json': JSON.stringify({ firstName: 'Bimal', lastName: 'Thapa' }),
+  'reason.txt': 'Duplicate of an earlier entry',
+};
+export const privateFile = (name: string): string => `${PRIVATE_FILE_PREFIX}${name}`;
+/** Writes the file a `$file/<name>` flag names at `path`, once. */
+export function writePrivateFile(path: string, name: string): string {
+  const text = PRIVATE_FILES[name];
+  if (text !== undefined && !existsSync(path))
+    writeFileSync(path, `${text}\n`, { mode: 0o600, flag: 'wx' });
+  return path;
+}
 /** The authority a call names before its peer has read one: well formed, and no authority's. */
 export const NO_AUTHORITY = '0'.repeat(8);
 /** The network hash a call names before its peer has founded one. */
@@ -409,6 +471,581 @@ export const VERB_FLAGS: Readonly<Record<string, readonly (readonly string[])[]>
 };
 
 /**
+ * The registration ceremony's first half, between an officer and a voter: the voter registers and
+ * stages its association, the officer's sync imports both, and each side reads them back.
+ */
+const CEREMONY: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('ceremony-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  return [
+    { kind: 'start', label: 'officer' },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('cer-fp')),
+    { kind: 'start', label: 'v1' },
+    v('read-decision', ...n),
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('read-decision', ...n),
+    v('read-decision', ...n, '--wait-for', 'nope'),
+    v('read-decision', ...n, '--wait-ms', 'x'),
+    v('stage-association', ...n, ...t),
+    v('register', ...n, '--election', ELECTION, ...t),
+    v('register', ...n, '--registrant-file', 'relative.json', ...t),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-names.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-full.json'),
+      '--election',
+      ELECTION,
+    ),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-full.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-full.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v('read-decision', ...n),
+    o('registrations', ...at),
+    o('association-requests', ...at),
+    v('stage-association', ...n),
+    v('stage-association', ...n, ...t),
+    v('stage-association', ...n, ...t),
+    v('read-decision', ...n),
+    o('peer-sync', ...at),
+    o('registrations', ...at),
+    o('registrations', ...at, '--detail', 'true'),
+    o('registrations', ...at, '--status', 'a'),
+    o('registrations', ...at, '--status', 'x'),
+    o('registrations', ...at, '--max', '0'),
+    o('association-requests', ...at),
+    o('association-requests', ...at, '--status', 'P'),
+    o('peer-sync', ...at, ...t),
+    o('peer-sync', '--network', NET),
+    v('read-decision', ...n, '--wait-for', 'decided', '--wait-ms', '0'),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * A device that passes: an officer that accepts token attestations (test posture) associates the
+ * voter's device once it answers its challenge; the voter reads itself registered and writes its
+ * registration code; the officer removes the association and the voter is no longer registered.
+ */
+const ASSOCIATED: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('assoc-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rg = ['--registrant', REGISTRANT];
+  const full = ['--registrant-file', privateFile('registrant-full.json'), '--election', ELECTION];
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('as-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('read-decision', ...n),
+    v('registration-code', ...n, ...t),
+    v('registration-code', ...n, '--code-file', secret('rc0')),
+    v('registration-code', ...n, '--code-file', secret('rc0'), ...t),
+    v('register', ...n, ...full, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('peer-sync', ...at, ...t),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    v('read-decision', ...n),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('registrations', ...at),
+    o('attestation-challenges', ...at),
+    o('registrants', ...at),
+    o('associations', ...at, ...rg),
+    v('read-decision', ...n),
+    v('read-decision', ...n, '--wait-for', 'registered', '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '2000'),
+    v('registration-code', ...n, '--code-file', secret('rc1'), ...t),
+    v('registration-code', ...n, '--code-file', secret('rc1'), ...t),
+    o('remove-association', ...at, ...rg, '--device', DEVICE),
+    o('remove-association', ...at, ...rg, '--device', 'short', ...t),
+    o('remove-association', ...at, '--device', DEVICE, ...t),
+    o('remove-association', ...at, ...rg, '--device', 'abcdefgh', ...t),
+    o('remove-association', ...at, ...rg, '--device', DEVICE, ...t),
+    o('associations', ...at, ...rg),
+    o('peer-sync', ...at, ...t),
+    v('read-decision', ...n),
+    v('registration-code', ...n, '--code-file', secret('rc2'), ...t),
+    v('stage-association', ...n, ...t),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * Re-association: a registered voter's device asks for its registration again, first with its
+ * registration code (matched, approved, challenged, answered and accepted, superseding the old
+ * association), then with its identity (ranked and rejected), with the refusals on the way.
+ * The voter never reads `reassociation-status` between a request and the officer's import, where
+ * vt's voter already holds its request (deviation X8).
+ */
+const REASSOCIATED: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('reassoc-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rg = ['--registrant', REGISTRANT];
+  const rq = ['--request', REASSOCIATION];
+  const full = privateFile('registrant-full.json');
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('ra-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('reassociation-status', ...n),
+    v('device-retired', ...n),
+    v('register', ...n, '--registrant-file', full, '--election', ELECTION, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('peer-sync', ...at, ...t),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    o('peer-sync', ...at, ...t),
+    o('registrants', ...at),
+    v('read-decision', ...n, '--wait-for', 'registered', '--wait-ms', '5000'),
+    v('registration-code', ...n, '--code-file', secret('rc'), ...t),
+    v('reassociate', ...n, ...t),
+    v('reassociate', ...n, '--code-file', secret('rc'), '--identity-file', full, ...t),
+    v('reassociate', ...n, '--code-file', secret('missing'), ...t),
+    v('reassociate', ...n, '--code-file', 'rel/rc', ...t),
+    v('reassociate-advance', ...n, '--request', 'short', ...t),
+    v(
+      'reassociate-advance',
+      ...n,
+      '--request',
+      'abcdefgh-0000',
+      '--args-json',
+      '{"answered":"yes"}',
+      ...t,
+    ),
+    o('reassociations', ...at),
+    o('reassociation-review', ...at, ...rq),
+    o('reassociation-review', ...at),
+    v('reassociate', ...n, '--code-file', secret('rc'), ...t),
+    o('peer-sync', ...at, ...t),
+    o('reassociations', ...at),
+    o('reassociation-review', ...at, ...rq),
+    o('reassociation-review', ...at, ...rq, ...rg),
+    o('approve-reassociation', ...at, ...rq),
+    o('reject-reassociation', ...at, ...rq, ...rg, ...t),
+    o('approve-reassociation', ...at, ...rq, ...t),
+    o('approve-reassociation', ...at, ...rq, ...t),
+    o('reassociations', ...at),
+    o('association-requests', ...at),
+    o('associations', ...at, ...rg),
+    o('attestation-challenges', ...at),
+    v('reassociation-status', ...n),
+    v('reassociate-advance', ...n, ...rq, ...t),
+    v('reassociate-advance', ...n, ...rq, '--answered', ...t),
+    v('reassociation-status', ...n),
+    v('device-retired', ...n),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('associations', ...at, ...rg),
+    o('attestation-challenges', ...at),
+    v('reassociate-advance', ...n, ...rq, ...t),
+    v('reassociation-status', ...n),
+    v('read-decision', ...n),
+    v('reassociate', ...n, '--identity-file', full, ...t),
+    o('peer-sync', ...at, ...t),
+    o('reassociations', ...at),
+    o('reassociation-review', ...at, ...rq),
+    o('reassociation-review', ...at, ...rq, ...rg),
+    o('approve-reassociation', ...at, ...rq, ...t),
+    o('reject-reassociation', ...at, ...rq, ...t),
+    o('reject-reassociation', ...at, ...rq, ...t),
+    o('reassociations', ...at),
+    v('reassociate-advance', ...n, ...rq, ...t),
+    v('reassociation-status', ...n),
+    v('device-retired', ...n),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * Selective disclosure: a registrant whose district is a selective answer, previewed for each
+ * audience under the election's disclosure policy, with the refusals and an unknown registrant.
+ */
+const DISCLOSED: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('dp-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const e = ['--network', NET, '--election', ELECTION];
+  const preview = (...flags: string[]): Step => o('disclosure-preview', ...at, ...flags);
+  const who = ['--registrant', REGISTRANT, '--election', ELECTION];
+  return [
+    { kind: 'start', label: 'officer', flags: ['--accept-token-attestations'] },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    // The policy is set before the voter joins: vt's voter holds what it took at join.
+    o(
+      'set-registration-field',
+      ...e,
+      '--field',
+      'district',
+      '--tier',
+      'selective',
+      '--requirement',
+      'optional',
+      ...t,
+      '--confirm',
+    ),
+    o(
+      'set-disclosure-policy',
+      ...e,
+      '--field',
+      'district',
+      '--audience',
+      'everyone',
+      ...t,
+      '--confirm',
+    ),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('dp-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v(
+      'register',
+      ...n,
+      '--registrant-file',
+      privateFile('registrant-district.json'),
+      '--election',
+      ELECTION,
+      ...t,
+    ),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('registrants', ...at),
+    preview(),
+    preview('--registrant', REGISTRANT),
+    preview(...who),
+    preview(...who, '--audience', 'nobody'),
+    preview(...who, '--audience', 'district'),
+    preview(...who, '--audience', 'district', '--out-file', secret('dp1')),
+    preview(...who, '--audience', 'everyone', '--out-file', secret('dp2')),
+    preview(...who, '--audience', 'everyone', '--out-file', secret('dp2')),
+    preview(
+      '--registrant',
+      '00000000-0000-4000-8000-000000000000',
+      '--election',
+      ELECTION,
+      '--audience',
+      'everyone',
+      '--out-file',
+      secret('dp3'),
+    ),
+    preview(
+      '--registrant',
+      REGISTRANT,
+      '--election',
+      'election-9',
+      '--audience',
+      'everyone',
+      '--out-file',
+      secret('dp4'),
+    ),
+    preview(
+      '--registrant',
+      REGISTRANT,
+      '--election',
+      'bad id',
+      '--audience',
+      'everyone',
+      '--out-file',
+      secret('dp5'),
+    ),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * The registrant roster: an approved registrant listed and read, its tiers read into private
+ * files, its device's challenge removed, and each lifecycle action taken on it.
+ */
+const ROSTER: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('roster-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rg = ['--registrant', REGISTRANT];
+  const full = ['--registrant-file', privateFile('registrant-full.json'), '--election', ELECTION];
+  const status = (...flags: string[]): Step => o('set-registrant-status', ...at, ...rg, ...flags);
+  return [
+    { kind: 'start', label: 'officer' },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('ros-fp')),
+    o('registrants', ...at),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('register', ...n, ...full, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, '--request', REQUEST, '--checklist', 'id', ...t),
+    o('registrants', ...at),
+    o('registrants', ...at, '--status', 'a'),
+    o('registrants', ...at, '--status', 's'),
+    o('registrants', ...at, '--status', 'x'),
+    o('registrants', ...at, '--cursor', 'zzzz'),
+    o('registrants', ...at, '--cursor', 'bad cursor'),
+    o('registrant', ...at, ...rg),
+    o('registrant', ...at),
+    o('registrant', ...at, '--registrant', 'nope-nope-1'),
+    o('registrant', ...at, ...rg, '--tier', 'public'),
+    o('registrant', ...at, ...rg, '--tier', 'secret'),
+    o('registrant', ...at, ...rg, '--tier', 'private'),
+    o('registrant', ...at, ...rg, '--tier', 'private', '--out-file', secret('ros-private.json')),
+    o('registrant', ...at, ...rg, '--tier', 'selective', '--out-file', secret('ros-sel.json')),
+    o('registrant', ...at, ...rg, '--tier', 'public', '--out-file', secret('ros-x.json')),
+    o('associations', ...at, ...rg),
+    o('associations', ...at),
+    o('attestation-challenges', ...at),
+    o('peer-sync', ...at, ...t),
+    o('associations', ...at, ...rg),
+    o('attestation-challenges', ...at),
+    o('attestation-challenges', ...at, ...rg),
+    o('attestation-challenges', ...at, '--registrant', 'nope-nope-1'),
+    o('remove-attestation-challenge', ...at, '--nonce', NONCE),
+    o('remove-attestation-challenge', ...at, '--nonce', 'x', ...t),
+    o('remove-attestation-challenge', ...at, '--nonce', 'zzzzzzzzzz', ...t),
+    o('remove-attestation-challenge', ...at, '--nonce', NONCE, ...t),
+    o('attestation-challenges', ...at),
+    status('--action', 'reinstate', ...t),
+    status('--action', 'pause', ...t),
+    status('--action', 'suspend'),
+    status('--action', 'suspend', ...t),
+    o('registrants', ...at, '--status', 's'),
+    o('registrant', ...at, ...rg),
+    status('--action', 'renew', ...t),
+    status('--action', 'renew', '--expiration', 'soon', ...t),
+    status('--action', 'renew', '--expiration', '2031-01-01', ...t),
+    status('--action', 'reinstate', '--expiration', '2031-01-01', ...t),
+    status('--action', 'reinstate', ...t),
+    status('--action', 'revoke', ...t),
+    o('set-registrant-status', ...at, '--registrant', 'nope-nope-1', '--action', 'revoke', ...t),
+    o('registrant', ...at, ...rg),
+    o('registrants', ...at),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
+ * The ceremony's second half: the officer approves one voter's request, challenges its device and
+ * refuses the token attestation; a second attempt is refused, and each side reads what it sees.
+ */
+const DECISIONS: Step[] = (() => {
+  const o = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'officer',
+    role: 'officer',
+    verb,
+    flags,
+  });
+  const v = (verb: string, ...flags: string[]): Step => ({
+    kind: 'call',
+    label: 'v1',
+    role: 'voter',
+    verb,
+    flags,
+  });
+  const code = secret('decisions-code');
+  const n = ['--network', NET];
+  const t = ['--token-file', TOKEN];
+  const at = ['--network', NET, '--authority', AUTHORITY];
+  const rq = ['--request', REQUEST];
+  const full = ['--registrant-file', privateFile('registrant-full.json'), '--election', ELECTION];
+  const reason = ['--reason-file', privateFile('reason.txt')];
+  return [
+    { kind: 'start', label: 'officer' },
+    o('found', '--name', 'River Town', ...t),
+    o('authority-id', '--network-hash', NET),
+    o('create-election', ...n, ...t),
+    o('enable-intake', ...at, ...t),
+    o('mint', '--network-hash', NET, '--code-file', code, '--fingerprint-file', secret('dec-fp')),
+    { kind: 'start', label: 'v1' },
+    v('join', '--code-file', code, ...t),
+    v('election', ...n),
+    v('register', ...n, ...full, ...t),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at),
+    o('approve', ...at, ...rq, ...t),
+    o('approve', ...at, ...rq, '--checklist', 'bogus', ...t),
+    o('approve', ...at, ...rq, '--checklist', 'id,none', ...t),
+    o('approve', ...at, '--checklist', 'id', ...t),
+    o('approve', ...at, '--request', 'nope', '--checklist', 'id', ...t),
+    o('approve', ...at, ...rq, '--checklist', 'id,roll'),
+    o('approve', ...at, ...rq, '--checklist', 'roll,id,id', ...t),
+    o('approve', ...at, ...rq, '--checklist', 'id', ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...reason, ...t),
+    o('registrations', ...at, '--status', 'a'),
+    o('association-requests', ...at),
+    v('read-decision', ...n),
+    v('read-decision', ...n, '--wait-for', 'challenge', '--wait-ms', '1000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '999'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '1000'),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('registrations', ...at),
+    v('read-decision', ...n, '--wait-for', 'challenge', '--wait-ms', '5000'),
+    v('answer-challenge', ...n, '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '5000'),
+    v('stage-association', ...n, ...t),
+    o('peer-sync', ...at, ...t),
+    o('association-requests', ...at),
+    o('association-requests', ...at, '--status', 'r'),
+    o('peer-sync', ...at, ...t),
+    v('read-decision', ...n),
+    v('register', ...n, ...full, ...t),
+    o('peer-sync', ...at, ...t),
+    o('registrations', ...at, '--status', 'p'),
+    o('refuse', ...at, '--request', 'nope', '--checklist', 'none', ...reason, ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', '--reason-file', 'relative.txt', ...t),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...reason),
+    o('refuse', ...at, ...rq, '--checklist', 'none', ...reason, ...t),
+    o('registrations', ...at),
+    o('registrations', ...at, '--status', 'r'),
+    v('read-decision', ...n, '--wait-for', 'closed', '--wait-ms', '5000'),
+    v('answer-challenge', ...n, ...t, '--wait-ms', '2000'),
+    v('stage-association', ...n, ...t),
+    o('stop'),
+    v('stop'),
+  ];
+})();
+
+/**
  * Scripts written out, beside the seeded ones, for answers a seeded script seldom reaches: each
  * founds a network, creates an election and works on it. The election's registration stays open
  * (the default lead), so neither side's speed changes an answer.
@@ -669,6 +1306,12 @@ export const FIXED: Readonly<Record<string, readonly Step[]>> = {
       v('stop'),
     ];
   })(),
+  ceremony: CEREMONY,
+  decisions: DECISIONS,
+  roster: ROSTER,
+  associated: ASSOCIATED,
+  reassociated: REASSOCIATED,
+  disclosed: DISCLOSED,
   'authority-join': (() => {
     const o = (verb: string, ...flags: string[]): Step => ({
       kind: 'call',

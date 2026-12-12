@@ -46,8 +46,15 @@ import {
   NETWORK,
   OFFICER,
   REGISTRATION_DECISION,
+  REGISTRANT,
+  REGISTRANT_PUBLIC,
   REGISTRATION_FIELD,
   REGISTRATION_REQUEST,
+  ASSOCIATION,
+  ASSOCIATION_DECISION,
+  ASSOCIATION_REQUEST,
+  ATTESTATION_ANSWER,
+  ATTESTATION_CHALLENGE,
   RESULT_SEAL,
   RETRACTION,
   ROLL_FINAL,
@@ -100,6 +107,41 @@ import {
   type ShareBody,
 } from './election/keys';
 import type { DecisionBody, RequestBody, RollBody } from './election/registration';
+import {
+  CHECKLIST_ITEMS,
+  UUID,
+  answerEntity,
+  associationEntity,
+  challengeEntity,
+  checklistGateMet,
+  decisionEntity,
+  isCeremonyRequest,
+  requestEntity,
+  type AnswerBody,
+  type AssociationDecisionBody,
+  type AssociationRequestBody,
+  type CeremonyDecisionBody,
+  type CeremonyRequestBody,
+  type ChallengeBody,
+  type Envelope,
+} from './election/ceremony';
+import {
+  REGISTRANT_STATUSES,
+  associationRecordEntity,
+  publicEntity,
+  registrantEntity,
+  type AssociationBody,
+  type RegistrantBody,
+  type RegistrantPublicBody,
+} from './election/registrant';
+import {
+  NOT_APPROVED,
+  REASSOCIATION_FIELDS,
+  isReassociation,
+  reassociationEntity,
+  type ReassociationBody,
+  type ReassociationStepBody,
+} from './election/reassociation';
 import type { StampBody } from './election/witness';
 import {
   ADMIN_CHANGE_DELAY_MS,
@@ -113,7 +155,7 @@ import {
   thresholdOf,
   toSecond,
 } from './governance/admin';
-import { ALL_SCOPES, MEMBER_KEY } from './governance/found';
+import { ALL_SCOPES, MEMBER_KEY, userIdOf } from './governance/found';
 import { INVITATION_SPAN_MS, OFFICER_INVITE, chainOf, inviteeOf } from './governance/invite';
 import { KEYHOLDER_INVITE, presetExpiry, seatEntity } from './election/keyholders';
 import { canonicalOf } from './translation/network';
@@ -1060,6 +1102,158 @@ const seatInvitation = (r: Rec, held: PenLog): Verdict =>
     );
   });
 
+const CEREMONY_REQUEST_FIELDS = ['election', 'registrant', 'key', 'sealedTo', 'envelope'];
+const envelope = (x: unknown): x is Envelope =>
+  fields(x, ['epk', 'nonce', 'ct']) &&
+  HASH.test(String((x as Envelope).epk)) &&
+  /^[0-9a-f]{48}$/.test(String((x as Envelope).nonce)) &&
+  /^(?:[0-9a-f]{2}){17,8192}$/.test(String((x as Envelope).ct));
+
+/**
+ * A voter's sealed registration request (track 3): self-keyed (its author is its key's user id),
+ * of an election proposal whose registration is still open, sealed to the intake key of an
+ * officer of that election's authority.
+ */
+const ceremonyRequest = (r: Rec, held: PenLog): Verdict => {
+  const b = r.body as CeremonyRequestBody;
+  return all(
+    () =>
+      ok(typeof b.registrant === 'string' && UUID.test(b.registrant), 'its registrant is a UUID'),
+    () => ok(typeof b.key === 'string' && HASH.test(b.key), 'its key is 32 bytes of hex'),
+    () => ok(r.author === userIdOf(b.key), "its author is its key's user id"),
+    () => ok(envelope(b.envelope), 'its envelope is sealed'),
+    () => ok(typeof b.sealedTo === 'string' && HASH.test(b.sealedTo), 'its intake key'),
+    () => ok(r.refs.length === 1, 'it names only its election proposal'),
+    () =>
+      named(r, 'of', held, (p) => {
+        if (p.concept !== key(ELECTION_PROPOSAL)) return refused('it is of an election proposal');
+        const e = p.body as ElectionProposalBody;
+        return all(
+          () => ok(b.election === e.election, "it names its proposal's election"),
+          () => ok(r.entity === requestEntity(p.entity, b.registrant), "a request's entity"),
+          () => ok(r.stamp < e.timeline.registrationEnds, 'it is made before registration ends'),
+          () => {
+            const k = held
+              .records()
+              .find(
+                (t) =>
+                  t.concept === key(USER_ENCRYPTION_KEY) &&
+                  (t.body as EncryptionKeyBody).key === b.sealedTo,
+              );
+            if (!k) return { pending: `intake key ${b.sealedTo} is not held yet` };
+            const m = managersOf(held, e.authority, r.stamp, 'vrg');
+            const officer = (k.body as EncryptionKeyBody).user;
+            if (!m || !m.officers.includes(officer))
+              return { pending: `${officer} is not held as a vrg officer of ${e.authority}` };
+            return 'valid';
+          },
+        );
+      }),
+  );
+};
+
+const ATTESTATION_REFUSALS = ['token-attestation-refused', 'platform-attestation-refused'];
+
+/** Whether a record's author is a `vrg` officer of the authority whose election a request is for. */
+/** Whether a record's author is a `vrg` officer of an authority when it was made. */
+const vrgOf = (r: Rec, authority: string, held: PenLog): Verdict => {
+  const m = managersOf(held, authority, r.stamp, 'vrg');
+  if (!m || !m.officers.includes(r.author))
+    return { pending: `${r.author} is not held as a vrg officer of ${authority}` };
+  return 'valid';
+};
+
+/** The vrg check for an association request: its registration's authority, or a re-association's. */
+const byVrgFor = (r: Rec, q: Rec, held: PenLog): Verdict =>
+  isReassociation(q)
+    ? vrgOf(r, q.body.authority, held)
+    : named(q, 'of', held, (req) => byVrg(r, req, held));
+
+/** A voter's device asks to take over a registration (track 3, re-association). */
+const reassociationRequest = (r: Rec, held: PenLog): Verdict => {
+  const b = r.body as ReassociationBody;
+  return all(
+    () => ok(typeof b.request === 'string' && UUID.test(b.request), 'its request id is a UUID'),
+    () => ok(typeof b.key === 'string' && HASH.test(b.key), 'its key is 32 bytes of hex'),
+    () => ok(b.deviceKey === b.key, 'its device key is its key (deviation X8)'),
+    () => ok(r.author === userIdOf(b.key), "its author is its key's user id"),
+    () => ok(envelope(b.envelope), 'its evidence is sealed'),
+    () => ok(typeof b.sealedTo === 'string' && HASH.test(b.sealedTo), 'its intake key'),
+    () => ok(r.entity === reassociationEntity(b.authority, b.request), "a request's entity"),
+    () => ok(r.refs.length === 1, 'it names only the intake key it is sealed to'),
+    () =>
+      named(r, 'of', held, (k) => {
+        if (
+          k.concept !== key(USER_ENCRYPTION_KEY) ||
+          (k.body as EncryptionKeyBody).key !== b.sealedTo
+        )
+          return refused('it is of the intake key it is sealed to');
+        const officer = (k.body as EncryptionKeyBody).user;
+        const m = managersOf(held, b.authority, r.stamp, 'vrg');
+        if (!m || !m.officers.includes(officer))
+          return { pending: `${officer} is not held as a vrg officer of ${b.authority}` };
+        return 'valid';
+      }),
+  );
+};
+
+const byVrg = (r: Rec, req: Rec, held: PenLog): Verdict =>
+  named(req, 'of', held, (p) => {
+    const authority = (p.body as ElectionProposalBody).authority;
+    const m = managersOf(held, authority, r.stamp, 'vrg');
+    if (!m || !m.officers.includes(r.author))
+      return { pending: `${r.author} is not held as a vrg officer of ${authority}` };
+    return 'valid';
+  });
+
+/** An officer's decision on a ceremony request: a confirmed checklist, a reason only to refuse. */
+/** An officer removes an attestation challenge: a vrg officer of the request's authority. */
+const challengeRetraction = (r: Rec, c: Rec, held: PenLog): Verdict =>
+  all(
+    () => ok(r.entity === retractionEntity(c), "a retraction's entity"),
+    () =>
+      named(c, 'of', held, (step) =>
+        named(step, 'decides', held, (q) => named(q, 'of', held, (req) => byVrg(r, req, held))),
+      ),
+  );
+
+/** An officer removes a device's association: a vrg officer of the request's authority. */
+const associationRetraction = (r: Rec, a: Rec, held: PenLog): Verdict =>
+  all(
+    () => ok(r.entity === retractionEntity(a), "a retraction's entity"),
+    () => named(a, 'of', held, (q) => byVrgFor(r, q, held)),
+  );
+
+const ceremonyDecision = (r: Rec, held: PenLog): Verdict => {
+  const b = r.body as CeremonyDecisionBody;
+  const items = Array.isArray(b.checklist) ? b.checklist : [];
+  return all(
+    () => ok(b.outcome === 'a' || b.outcome === 'r', 'its outcome is a or r'),
+    () =>
+      ok(
+        Array.isArray(b.checklist) &&
+          json(items) === json(CHECKLIST_ITEMS.filter((i) => items.includes(i))) &&
+          checklistGateMet(items),
+        'its checklist is canonical and met',
+      ),
+    () =>
+      ok(
+        b.outcome === 'r' ? HASH.test(String(b.reasonDigest)) : b.reasonDigest === '',
+        'a refusal names its reason by digest, an approval none',
+      ),
+    () => ok(r.refs.length === 1, 'a decision names only its request'),
+    () =>
+      named(r, 'decides', held, (req) => {
+        if (req.concept !== key(REGISTRATION_REQUEST) || !fields(req.body, CEREMONY_REQUEST_FIELDS))
+          return refused("it decides a ceremony's registration request");
+        return all(
+          () => ok(r.entity === decisionEntity(req.entity), "a decision's entity"),
+          () => byVrg(r, req, held),
+        );
+      }),
+  );
+};
+
 const VALIDATORS: Readonly<Record<string, Validator>> = {
   ...GOVERNANCE,
   [key(ELECTION)]: (r) =>
@@ -1080,36 +1274,309 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
       );
     }),
 
+  // The ceremony's request (track 3) or the in-process core's `{election}`, by its fields.
   [key(REGISTRATION_REQUEST)]: (r, held) =>
-    shaped(r, ['election'], () =>
-      election(held, (r.body as RequestBody).election, (_e, id) =>
-        all(
-          () =>
-            ok(
-              r.entity === `${id}/voter/${r.author}`,
-              "a request's entity is <election>/voter/<author>",
+    fields(r.body, CEREMONY_REQUEST_FIELDS)
+      ? ceremonyRequest(r, held)
+      : shaped(r, ['election'], () =>
+          election(held, (r.body as RequestBody).election, (_e, id) =>
+            all(
+              () =>
+                ok(
+                  r.entity === `${id}/voter/${r.author}`,
+                  "a request's entity is <election>/voter/<author>",
+                ),
+              () => ok(r.refs.length === 0, 'a request names no record'),
             ),
-          () => ok(r.refs.length === 0, 'a request names no record'),
+          ),
         ),
+
+  // A device's association request (track 3): by the voter of the request it is `of`.
+  [key(ASSOCIATION_REQUEST)]: (r, held) =>
+    fields(r.body, REASSOCIATION_FIELDS)
+      ? reassociationRequest(r, held)
+      : shaped(r, ['election', 'registrant', 'request', 'deviceKey'], () => {
+          const b = r.body as AssociationRequestBody;
+          return all(
+            () =>
+              ok(typeof b.request === 'string' && UUID.test(b.request), 'its request id is a UUID'),
+            () => ok(typeof b.deviceKey === 'string' && HASH.test(b.deviceKey), 'its device key'),
+            () => ok(r.refs.length === 1, 'it names only its registration request'),
+            () =>
+              named(r, 'of', held, (q) => {
+                if (
+                  q.concept !== key(REGISTRATION_REQUEST) ||
+                  !fields(q.body, CEREMONY_REQUEST_FIELDS)
+                )
+                  return refused("it is of a ceremony's registration request");
+                const qb = q.body as CeremonyRequestBody;
+                return all(
+                  () => ok(q.author === r.author, 'its author made the request'),
+                  () =>
+                    ok(
+                      b.election === qb.election && b.registrant === qb.registrant,
+                      "it names its request's election and registrant",
+                    ),
+                  () => ok(r.entity === associationEntity(q.entity, b.request), 'its entity'),
+                );
+              }),
+          );
+        }),
+
+  // A decision on the ceremony's request (track 3), or on the in-process core's, by its request.
+  [key(REGISTRATION_DECISION)]: (r, held) =>
+    fields(r.body, ['outcome', 'checklist', 'reasonDigest'])
+      ? ceremonyDecision(r, held)
+      : shaped(r, ['outcome'], () =>
+          named(r, 'decides', held, (req) => {
+            if (
+              req.concept !== key(REGISTRATION_REQUEST) ||
+              fields(req.body, CEREMONY_REQUEST_FIELDS)
+            )
+              return refused("only the core's registration request is decided by outcome alone");
+            const b = r.body as DecisionBody;
+            return election(held, (req.body as RequestBody).election, (e) =>
+              all(
+                () => officer(e, r),
+                () => ok(r.entity === req.entity, 'a decision has the entity of its request'),
+                () => ok(b.outcome === 'a' || b.outcome === 'r', 'its outcome is a or r'),
+                () => ok(r.refs.length === 1, 'a decision names only its request'),
+              ),
+            );
+          }),
+        ),
+
+  // An officer's step on an association request (track 3): a challenge, or a decision.
+  [key(ASSOCIATION_DECISION)]: (r, held) =>
+    named(r, 'decides', held, (q) => {
+      if (q.concept !== key(ASSOCIATION_REQUEST))
+        return refused('it decides an association request');
+      const reassociating = isReassociation(q);
+      return shaped(
+        r,
+        reassociating ? ['status', 'refusal', 'registrant'] : ['status', 'refusal'],
+        () => {
+          const b = r.body as ReassociationStepBody;
+          return all(
+            () => ok(['c', 'a', 'r'].includes(b.status), 'its status is c, a or r'),
+            () =>
+              ok(
+                b.status !== 'r'
+                  ? b.refusal === ''
+                  : reassociating
+                    ? [NOT_APPROVED, ...ATTESTATION_REFUSALS].includes(String(b.refusal))
+                    : ATTESTATION_REFUSALS.includes(String(b.refusal)),
+                'a refusal says why, and nothing else does',
+              ),
+            () =>
+              ok(
+                !reassociating ||
+                  (b.status === 'r' ? b.registrant === '' : UUID.test(String(b.registrant))),
+                'a re-association step names the registrant it resolved',
+              ),
+            () => ok(r.refs.length === 1, 'it names only its association request'),
+            () => ok(r.entity === decisionEntity(q.entity), "a step's entity"),
+            () => byVrgFor(r, q, held),
+          );
+        },
+      );
+    }),
+
+  // The challenge of a `c` step, by the officer who took it.
+  [key(ATTESTATION_CHALLENGE)]: (r, held) =>
+    shaped(r, ['nonce'], () =>
+      all(
+        () =>
+          ok(HASH.test(String((r.body as ChallengeBody).nonce)), 'its nonce is 32 bytes of hex'),
+        () => ok(r.refs.length === 1, 'it names only its step'),
+        () =>
+          named(r, 'of', held, (step) =>
+            all(
+              () =>
+                ok(
+                  step.concept === key(ASSOCIATION_DECISION) &&
+                    (step.body as AssociationDecisionBody).status === 'c',
+                  'it is of a challenge step',
+                ),
+              () => ok(step.author === r.author, 'the officer who took the step'),
+              () => ok(r.entity === challengeEntity(step.entity), "a challenge's entity"),
+            ),
+          ),
       ),
     ),
 
-  [key(REGISTRATION_DECISION)]: (r, held) =>
-    shaped(r, ['outcome'], () =>
-      named(r, 'decides', held, (req) => {
-        if (req.concept !== key(REGISTRATION_REQUEST))
-          return refused('only a registration request can be decided');
-        const b = r.body as DecisionBody;
-        return election(held, (req.body as RequestBody).election, (e) =>
-          all(
-            () => officer(e, r),
-            () => ok(r.entity === req.entity, 'a decision has the entity of its request'),
-            () => ok(b.outcome === 'a' || b.outcome === 'r', 'its outcome is a or r'),
-            () => ok(r.refs.length === 1, 'a decision names only its request'),
+  // A device's answer to its challenge, by the voter whose association request it is.
+  [key(ATTESTATION_ANSWER)]: (r, held) =>
+    shaped(r, ['kind', 'nonce'], () => {
+      const b = r.body as AnswerBody;
+      return all(
+        () => ok(b.kind === 'token', 'its kind is token'),
+        () => ok(r.refs.length === 1, 'it names only its challenge'),
+        () =>
+          named(r, 'answers', held, (c) => {
+            if (c.concept !== key(ATTESTATION_CHALLENGE)) return refused('it answers a challenge');
+            return all(
+              () =>
+                ok(b.nonce === (c.body as ChallengeBody).nonce, "it signs the challenge's nonce"),
+              () => ok(r.entity === answerEntity(c.entity), "an answer's entity"),
+              () =>
+                named(c, 'of', held, (step) =>
+                  named(step, 'decides', held, (q) =>
+                    ok(q.author === r.author, 'the voter whose association request it is'),
+                  ),
+                ),
+            );
+          }),
+      );
+    }),
+
+  // A registrant an approval enacts, or a lifecycle action on one, by a vrg officer (track 3).
+  [key(REGISTRANT)]: (r, held) =>
+    shaped(r, ['registrant', 'status', 'expiration'], () => {
+      const b = r.body as RegistrantBody;
+      const prior = targets(r, 'supersedes');
+      return all(
+        () => ok(REGISTRANT_STATUSES.includes(b.status), 'its status is a, s or r'),
+        () =>
+          ok(
+            typeof b.expiration === 'string' &&
+              !Number.isNaN(Date.parse(b.expiration)) &&
+              new Date(b.expiration).toISOString() === b.expiration,
+            'its expiration is an ISO instant in UTC',
           ),
-        );
-      }),
-    ),
+        () =>
+          ok(
+            r.refs.length === 1 + prior.length && prior.length <= 1,
+            'it names its decision and at most the registrant it supersedes',
+          ),
+        () =>
+          named(r, 'enacts', held, (d) => {
+            if (
+              d.concept !== key(REGISTRATION_DECISION) ||
+              (d.body as CeremonyDecisionBody).outcome !== 'a'
+            )
+              return refused('it enacts an approval');
+            return named(d, 'decides', held, (req) =>
+              all(
+                () =>
+                  ok(
+                    isCeremonyRequest(req) && req.body.registrant === b.registrant,
+                    'it is the registrant of the request approved',
+                  ),
+                () => ok(r.entity === registrantEntity(req.entity), "a registrant's entity"),
+                () => byVrg(r, req, held),
+              ),
+            );
+          }),
+        () =>
+          prior.length === 0
+            ? ok(b.status === 'a', 'an approval enacts an active registrant')
+            : named(r, 'supersedes', held, (p) =>
+                ok(
+                  p.concept === key(REGISTRANT) &&
+                    p.entity === r.entity &&
+                    json(targets(p, 'enacts')) === json(targets(r, 'enacts')),
+                  'it supersedes the same registrant',
+                ),
+              ),
+      );
+    }),
+
+  // A device's association, enacted by an officer's `a` step on its request (track 3).
+  [key(ASSOCIATION)]: (r, held) =>
+    shaped(r, ['registrant', 'deviceKey', 'expiration'], () => {
+      const b = r.body as AssociationBody;
+      const prior = targets(r, 'supersedes');
+      return all(
+        () =>
+          ok(
+            typeof b.expiration === 'string' &&
+              !Number.isNaN(Date.parse(b.expiration)) &&
+              new Date(b.expiration).toISOString() === b.expiration,
+            'its expiration is an ISO instant in UTC',
+          ),
+        () =>
+          ok(
+            r.refs.length === 2 + prior.length,
+            'it names its request, the step that enacts it and the associations it supersedes',
+          ),
+        () =>
+          named(r, 'of', held, (q) => {
+            if (q.concept !== key(ASSOCIATION_REQUEST))
+              return refused('it is of an association request');
+            const qb = q.body as AssociationRequestBody;
+            return all(
+              () =>
+                ok(
+                  qb.deviceKey === b.deviceKey &&
+                    (isReassociation(q) || qb.registrant === b.registrant),
+                  "it binds its request's device key and registrant",
+                ),
+              () => ok(r.entity === associationRecordEntity(q.entity), "an association's entity"),
+              () =>
+                named(r, 'enacts', held, (step) =>
+                  ok(
+                    step.concept === key(ASSOCIATION_DECISION) &&
+                      (step.body as AssociationDecisionBody).status === 'a' &&
+                      targets(step, 'decides')[0] === q.id &&
+                      step.author === r.author &&
+                      (!isReassociation(q) ||
+                        (step.body as ReassociationStepBody).registrant === b.registrant),
+                    "it enacts its officer's a step on that request, for its registrant",
+                  ),
+                ),
+            );
+          }),
+        ...prior.map((t) => (): Verdict => {
+          const p = held.get(t);
+          if (!p) return { pending: `${t} is not held yet` };
+          return ok(
+            p.concept === key(ASSOCIATION) &&
+              (p.body as AssociationBody).registrant === b.registrant,
+            'it supersedes an association of the same registrant',
+          );
+        }),
+      );
+    }),
+
+  // A registrant's public tier, by the officer who enacted it.
+  [key(REGISTRANT_PUBLIC)]: (r, held) => {
+    const b = r.body as RegistrantPublicBody;
+    const keys = obj(b) ? Object.keys(b) : [];
+    return all(
+      () =>
+        ok(
+          keys.includes('registrant') &&
+            keys.includes('extraFields') &&
+            keys.every((k) =>
+              ['registrant', 'lastName', 'firstName', 'district', 'extraFields'].includes(k),
+            ),
+          'its body is a registrant, its public names and its extra fields',
+        ),
+      () =>
+        ok(
+          ['lastName', 'firstName', 'district'].every(
+            (k) =>
+              !keys.includes(k) || typeof (b as unknown as Record<string, unknown>)[k] === 'string',
+          ) && obj(b.extraFields),
+          'its names are text and its extra fields an object',
+        ),
+      () => ok(r.refs.length === 1, 'it names only its registrant'),
+      () =>
+        named(r, 'of', held, (g) =>
+          all(
+            () =>
+              ok(
+                g.concept === key(REGISTRANT) &&
+                  (g.body as RegistrantBody).registrant === b.registrant,
+                'it is of its registrant',
+              ),
+            () => ok(g.author === r.author, 'by the officer who enacted it'),
+            () => ok(r.entity === publicEntity(g.entity), "a public tier's entity"),
+          ),
+        ),
+    );
+  },
 
   [key(ROLL_FINAL)]: (r, held) =>
     shaped(r, ['election', 'voters'], () => {
@@ -1508,16 +1975,21 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         () => ok(r.refs.length === 1, 'it names only what it retracts'),
         () =>
           named(r, 'retracts', held, (t) =>
-            all(
-              () => ok(RETRACTABLE.includes(t.concept), `no engine retracts ${t.concept} yet`),
-              () => ok(r.entity === retractionEntity(t), "a retraction's entity"),
-              () =>
-                ok(
-                  (t.body as { election?: unknown }).election !== undefined,
-                  'it retracts a policy of an election',
-                ),
-              () => ofProposal(t, held, () => manages(r, held, t)),
-            ),
+            t.concept === key(ATTESTATION_CHALLENGE)
+              ? challengeRetraction(r, t, held)
+              : t.concept === key(ASSOCIATION)
+                ? associationRetraction(r, t, held)
+                : all(
+                    () =>
+                      ok(RETRACTABLE.includes(t.concept), `no engine retracts ${t.concept} yet`),
+                    () => ok(r.entity === retractionEntity(t), "a retraction's entity"),
+                    () =>
+                      ok(
+                        (t.body as { election?: unknown }).election !== undefined,
+                        'it retracts a policy of an election',
+                      ),
+                    () => ofProposal(t, held, () => manages(r, held, t)),
+                  ),
           ),
       ),
     ),

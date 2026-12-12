@@ -14,8 +14,8 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter, officer and keyholder `join` | mapping per verb, written below when each verb is built; `readback`, `mint` and `join` are written, the others are `open` |
-| X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, `propose-network-revision`, `cancel-network-revision`, `resend-network-revision`, then `network`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter, officer and keyholder `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`), `disclosure-preview` | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
+| X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, then `elections`, `election`, `tasks` and `task-sign` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
 
@@ -57,6 +57,124 @@ of checks, refusal codes and the 0600 files in a 0700 `secrets` directory are U'
 | `mint`: `members` | addresses of the officer's peer in the code | one or more on both sides |
 | `join`: every field | the same as U's (`outcome` `joined` or `already-joined`, `admittedVia` `redeemed` or `already-member`, four steps or three) | equal; `ms` kind only |
 
+**The registration ceremony: `register`, `stage-association`, `read-decision`, `peer-sync`,
+`registrations`, `association-requests`** (written 2026-12-11, track 3). U's voter stages its
+sealed registration and association requests on the authority's strand, and the officer's
+`peer-sync` imports them from it. C's voter signs the same two requests as records
+(`src/election/ceremony.ts`) and deposits them in the courier mailbox of each officer party it
+joined through; the officer's `peer-sync` empties its mailbox and takes each through the arrival
+door, which knows a voter it has never seen by the key the request carries (its author is that
+key's user id). U seals the registrant's three tiers to an officer's intake key; C seals the same
+tiers to the same key, an X25519 box under HKDF-SHA-256 and XChaCha20-Poly1305. U keeps a device
+key and a voting key apart from the voter's identity key; C's device key is the voter's identity
+key until voting keys come with the vote track, so `deviceKeyTag` is the tag of that key.
+Arguments, the order of checks, refusal codes and the 0600 registrant file are U's.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `registrantId`, `associationRequestId`, `requestId`, `deviceKeyTag`, `deviceKey8` | random ids, and the tag and tail of the device key | ids, by first appearance |
+| `receivedAt`, `submittedAt`, `decidedAt` | the request's stamp; `decidedAt` is `null` until a decision | kind only |
+| `peer-sync`: `imported`, `pending`, `errors` | records the mailbox held that this sync newly holds, that wait for what they name, and that the door refused | equal |
+| `registrations`: `payloadAccess` | `opened` when this officer's intake key opens the envelope, `not-a-recipient` when it holds no such key, `unreadable` when it does not open | equal |
+| every other field | the same as U's | equal; `ms` and `detailMs` kind only |
+
+The decisions travel back the same way (written 2026-12-11, the ceremony's second half). U's
+officer publishes each decision and challenge on the strand, where the voter's peer polls them;
+C's officer signs each as a record (`registration_decision`, `association_decision`,
+`attestation_challenge`) and deposits it in the mailbox of the party the voter joined from, and
+the voter's `read-decision` and `answer-challenge` take their mailbox through the door before they
+read. A refusal's reason stays in the officer's file; the decision carries its SHA-256 only, as U
+keeps the reason off argv and out of replies. In production posture both refuse a token
+attestation at the next sync (`token-attestation-refused`).
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `approve`: `readMs`, `decideMs`, `publishMs` | finding the request, signing the decision, depositing the notice | kind only |
+| `read-decision`: `status` | `pending` once any officer notice on this voter's requests has arrived, `notRegistered` before. U's voter reads the officer's import on the strand, so between an officer's sync and its first decision U shows `pending` where C shows `notRegistered`; the scripts read `status` outside that window | equal |
+| `registrations`: `hasPriorRejections` | another request of the same voter was refused | equal |
+
+**The registrant roster** (written 2026-12-11, track 3). U's approval writes a `Registrant` row,
+its public, private and selective tier rows and their cids, and each lifecycle action updates the
+`Registrant` row under a signed mutation. C's approval signs a `registrant` record (status and
+expiration, enacting the decision) and a `registrant_public` record beside the decision; the
+private and selective tiers stay in the request's sealed envelope, which the officer opens with
+its intake key when `registrant --tier private|selective` writes them to the 0600 file. A
+lifecycle action is a new `registrant` record that supersedes the head of its chain, and removing
+a challenge is a retraction of it. U records the private field names an officer opened as an
+access event signed by the officer; a C signature needs the token, which a read does not take, so
+C appends the event, field names only, to the officer peer's own `access.log`. Arguments, the
+order of checks, refusal codes and paging are U's: 25 rows a page, ordered by registrant id, the
+cursor the last id, and `total` only on a page without a cursor.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `registrant`: `public.cid` | the id of the `registrant_public` record (U: the row's content id) | ids, by first appearance |
+| `expiration` | the approval's instant plus 365 days (U's default validity with no policy), or the renewal's date | instants, by first appearance |
+| `nonce`, `remove-attestation-challenge`: `removed` | the challenge's nonce, 32 bytes of hex (U: a UUID) | ids, by first appearance |
+| `registrant`: `outFile` | the 0600 file written | kind only |
+| `associations`: `associations` | associations an accepted attestation enacted; in production posture none is accepted, on either side | equal |
+| every other field | the same as U's | equal; `ms` kind only |
+
+**Accepted devices** (written 2026-12-11, track 3). An officer daemon started with
+`--accept-token-attestations` (test posture, as U's) accepts a token attestation at its next
+sync: it signs an `a` step and an `association` record enacting it (U: the `Association` row and
+a `pass` verdict), deposits both to the voter, and the challenge the answer used is no longer
+listed, as U's associate consumes it. `remove-association` retracts the association and tells the
+voter. The voter's `read-decision` status follows U's `resolveRegistrationStatus` over what the
+voter holds: `registered` with a live association to an active registrant, `indeterminate` once
+an accepted request has lost its association. `registration-code` derives U's code (the same
+domain strings, alphabet and length) from a deterministic signature of the registrant id by the
+voter's identity key, which in C is Ed25519 (U: secp256k1), so the two sides' codes differ for
+the same registrant; neither is stored, and the file is the only place it goes.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `peer-sync`, `registrations`: `posture` | `token` on a daemon that accepts token attestations, else the start posture | equal |
+| `associations`: `verdict` | `pass`: an association is enacted only by an attestation that passed | equal |
+| `registration-code`: `codeFile` | the 0600 file written | kind only |
+| every other field | the same as U's | equal; `ms` kind only |
+
+**Re-association** (written 2026-12-11, track 3). At `register` the voter now seals its
+registration code into the request with its signature binding the code to the registrant id (U's
+`registrationCodeBindingDigest`). `reassociate` deposits a self-keyed `association_request` with
+U's sentinel registrant, `of` the intake key its evidence is sealed to, to the officer mailboxes,
+as the ceremony's requests go. The officer's review opens the evidence: a code matches only where
+the binding verifies against the key the approved request carried (U's V-3); identity evidence is
+ranked over the approved registrants' public and private fields with U's normalisation.
+`approve-reassociation` is a `c` step that names the registrant, with its challenge;
+`reject-reassociation` is an `r` step with U's `reassociation-not-approved`. An accepted answer
+enacts an `association` that supersedes the registrant's live associations (U deletes their rows
+and writes a retirement record); `device-retired` reads that supersession. As in U, the challenge
+of a re-association stays listed after its association.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `reassociation-status` | read from what the voter holds, so its own request shows `pending` at once; U's shows `fresh` until an officer imports it | equal after the import; the runner reads it only then |
+| every other field | the same as U's | equal; `ms` kind only |
+
+**Selective disclosure** (written 2026-12-11, track 3). U's approval writes a
+`RegistrantSelective` row: the selective answers as salted leaves, committed to a root by the
+crypto plugin's `setCommit`. C writes no such record. `disclosure-preview` opens the registration
+request's envelope with this officer's intake secret and derives each salt from that secret, the
+registrant id and the field's name (HKDF-SHA-256), so the same officer gets the same leaves and
+root at every read, and an audience can check a disclosure against the root as U's can. The
+commitment is C's own (SHA-256 over a domain, the name, the value and the salt; the root over the
+sorted leaf digests); C imports nothing from the plugin. A registrant with no selective answer
+discloses nothing (`null`), as U's missing row does. The file holds C's leaves, salts and root.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `disclosure-preview`: `outFile` | the 0600 file written; its root and salts are C's | kind only |
+| `disclosure-preview`: `fields` | the keys of what was disclosed, as U counts them | equal |
+
+*Rejected.* A sealed `registrant_selective` record at approval: it is an authority-only concept,
+so the shared stores that replicate the arrival law's election refuse it, and the salts it would
+keep are recoverable from the intake secret anyway.
+
+*Open.* `bridge-sync` stays `todo`: U's only answers without a REST bridge are refusals (no URL, or
+the listing failed), and a served verb needs a recorded success. Above a `vrg` threshold of 1, U's approval opens a co-signed review; C's single officer
+decides, as everywhere else in track 3 until co-signed sessions reach the intake verbs. The
+access trail is not read yet (`access-history`, track 1).
 **Officer and keyholder `join`** (written 2026-12-11, tracks 1 and 4). U's `authorityJoin` serves
 both roles over the same cadre join as the voter's; C's (`src/verbs/authority-join.ts`) does the
 same over the voter's join above. The code, the expected name, the expected fingerprint and the

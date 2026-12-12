@@ -63,18 +63,18 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `remove-attestation-policy` | Revert to the default attestation requirement | 3 registration | bisimilar |
 | officer | `certifications` | Every authority's certification of an election, certified or waiting for co-signers | 6 results | bisimilar |
 | officer | `certify-election` | Certify the published tally for the network's authority: `--outcome positive/negative`, optional `--statement` | 2 elections | todo |
-| officer | `registrants` | List the registrant roster | 3 registration | todo |
-| officer | `registrant` | Read one registrant and its lifecycle actions (sealed tiers to a 0600 `--out-file`) | 3 registration | todo |
+| officer | `registrants` | List the registrant roster | 3 registration | bisimilar |
+| officer | `registrant` | Read one registrant and its lifecycle actions (sealed tiers to a 0600 `--out-file`) | 3 registration | bisimilar |
 | officer | `access-history` | Read a registrant's access history | 1 network and officers | todo |
-| officer | `set-registrant-status` | Renew, reinstate, suspend or revoke a registrant | 3 registration | todo |
-| officer | `associations` | List a registrant's device associations | 3 registration | todo |
-| officer | `remove-association` | Remove a device association | 3 registration | todo |
-| officer | `attestation-challenges` | List attestation challenges | 3 registration | todo |
-| officer | `remove-attestation-challenge` | Remove an attestation challenge | 3 registration | todo |
-| officer | `reassociations` | List pending re-association requests | 3 registration | todo |
-| officer | `reassociation-review` | Review one re-association request | 3 registration | todo |
-| officer | `approve-reassociation` | Approve a re-association request | 3 registration | todo |
-| officer | `reject-reassociation` | Reject a re-association request | 3 registration | todo |
+| officer | `set-registrant-status` | Renew, reinstate, suspend or revoke a registrant | 3 registration | bisimilar |
+| officer | `associations` | List a registrant's device associations | 3 registration | bisimilar |
+| officer | `remove-association` | Remove a device association | 3 registration | bisimilar |
+| officer | `attestation-challenges` | List attestation challenges | 3 registration | bisimilar |
+| officer | `remove-attestation-challenge` | Remove an attestation challenge | 3 registration | bisimilar |
+| officer | `reassociations` | List pending re-association requests | 3 registration | bisimilar |
+| officer | `reassociation-review` | Review one re-association request | 3 registration | bisimilar |
+| officer | `approve-reassociation` | Approve a re-association request | 3 registration | bisimilar |
+| officer | `reject-reassociation` | Reject a re-association request | 3 registration | bisimilar |
 | officer | `user` | Read this officer's user record and keys | 1 network and officers | todo |
 | officer | `add-key` | Add a key (`--recovery` for a vault-held recovery key) | 1 network and officers | todo |
 | officer | `revoke-key` | Revoke a key | 1 network and officers | todo |
@@ -98,12 +98,12 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | todo |
 | officer | `election` | Read one election: details, ballots and confirmation states | 2 elections | bisimilar |
 | officer | `user-history` | Read this officer's user event history | 1 network and officers | todo |
-| officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | todo |
-| officer | `association-requests` | List the authority's association requests | 3 registration | todo |
+| officer | `disclosure-preview` | Preview a registrant's disclosure to an audience (values to a 0600 `--out-file`) | 3 registration | bisimilar |
+| officer | `association-requests` | List the authority's association requests | 3 registration | bisimilar |
 | officer | `enable-intake` | Enable encrypted registration intake | 3 registration | bisimilar |
-| officer | `approve` | Approve a registration | 3 registration | todo |
-| officer | `refuse` | Refuse a registration (negative control) | 3 registration | todo |
-| officer | `peer-sync` | Sync peer registrations | 3 registration | todo |
+| officer | `approve` | Approve a registration | 3 registration | bisimilar |
+| officer | `refuse` | Refuse a registration (negative control) | 3 registration | bisimilar |
+| officer | `peer-sync` | Sync peer registrations | 3 registration | bisimilar |
 | officer | `release-window` | Open the release window | 6 results | todo |
 | officer | `tally` | Tally the votes | 6 results | todo |
 | officer | `publish` | Publish the tally | 6 results | todo |
@@ -112,7 +112,7 @@ daemon serves it, and the runner compares it from the first build.
 | officer | `capability` | Read the shared voter-invite capability | 1 network and officers | todo |
 | officer | `owner-setup` | Set up the network owner | 1 network and officers | todo |
 | officer | `authority-id` | Read the authority id | 1 network and officers | bisimilar |
-| officer | `registrations` | Read the registration queue | 3 registration | todo |
+| officer | `registrations` | Read the registration queue | 3 registration | bisimilar |
 | officer | `readback` | Read peer readiness and memory use | 1 network and officers | bisimilar |
 | officer | `stop` | Stop this peer daemon | 1 network and officers | bisimilar |
 | keyholder | `join` | Join the officer's network | 4 keys | built |
@@ -126,18 +126,18 @@ daemon serves it, and the runner compares it from the first build.
 | keyholder | `readback` | Read peer readiness and memory use | 4 keys | bisimilar |
 | keyholder | `stop` | Stop this peer daemon | 4 keys | bisimilar |
 | voter | `join` | Join with the code | 3 registration | bisimilar |
-| voter | `register` | Register the device | 3 registration | todo |
-| voter | `stage-association` | Stage the association request | 3 registration | todo |
-| voter | `answer-challenge` | Answer the registration challenge | 3 registration | todo |
-| voter | `read-decision` | Read the registration decision | 3 registration | todo |
+| voter | `register` | Register the device | 3 registration | bisimilar |
+| voter | `stage-association` | Stage the association request | 3 registration | bisimilar |
+| voter | `answer-challenge` | Answer the registration challenge | 3 registration | bisimilar |
+| voter | `read-decision` | Read the registration decision | 3 registration | bisimilar |
 | voter | `cast` | Build and sign the vote | 5 vote | todo |
 | voter | `send` | Pool and send the vote | 5 vote | todo |
 | voter | `results` | Read the election results | 5 vote | todo |
-| voter | `registration-code` | Write the registration code to a 0600 `--code-file` (registered device) | 3 registration | todo |
-| voter | `reassociate` | Re-associate a new device with a code or identity file | 3 registration | todo |
-| voter | `reassociate-advance` | Advance a pending re-association | 3 registration | todo |
-| voter | `reassociation-status` | Read the re-association resume state | 3 registration | todo |
-| voter | `device-retired` | Read whether this device was retired | 3 registration | todo |
+| voter | `registration-code` | Write the registration code to a 0600 `--code-file` (registered device) | 3 registration | bisimilar |
+| voter | `reassociate` | Re-associate a new device with a code or identity file | 3 registration | bisimilar |
+| voter | `reassociate-advance` | Advance a pending re-association | 3 registration | bisimilar |
+| voter | `reassociation-status` | Read the re-association resume state | 3 registration | bisimilar |
+| voter | `device-retired` | Read whether this device was retired | 3 registration | bisimilar |
 | voter | `receipt` | Reveal the saved vote receipt into a 0600 `--out-file` | 5 vote | todo |
 | voter | `eligibility` | Read whether this voter may vote now | 3 registration | todo |
 | voter | `registration-fields` | Read the registration form an election asks for (its field policy) | 3 registration | bisimilar |

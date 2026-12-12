@@ -22,6 +22,18 @@ import {
   AUTHORITY,
   BALLOT,
   SECRET_PREFIX,
+  PRIVATE_FILE_PREFIX,
+  writePrivateFile,
+  REQUEST,
+  NO_REQUEST,
+  REGISTRANT,
+  NO_REGISTRANT,
+  DEVICE,
+  NO_DEVICE,
+  NONCE,
+  NO_NONCE,
+  REASSOCIATION,
+  NO_REASSOCIATION,
   SHARE_PREFIX,
   ELECTION,
   ME8,
@@ -160,6 +172,11 @@ class Made {
   private readonly elections = new Map<Label, string>();
   private readonly authorities = new Map<Label, string>();
   private readonly ballots = new Map<Label, string>();
+  private readonly requests = new Map<Label, string>();
+  private readonly registrants = new Map<Label, string>();
+  private readonly devices = new Map<Label, string>();
+  private readonly nonces = new Map<Label, string>();
+  private readonly reassociations = new Map<Label, string>();
   constructor(private readonly scratch: string) {
     mkdirSync(join(scratch, 'tokens'), { recursive: true, mode: 0o700 });
   }
@@ -185,6 +202,10 @@ class Made {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     return join(dir, name);
   }
+  /** A file of `PRIVATE_FILES`, written 0600 into the `secrets` directory. */
+  privateFile(name: string): string {
+    return writePrivateFile(this.secret(name), name);
+  }
   resolve(label: Label, flags: readonly string[]): string[] {
     return flags.map((f) =>
       f === TOKEN
@@ -205,9 +226,21 @@ class Made {
                       ? this.relaysFile()
                       : f === REVISION
                         ? this.revisionFile()
-                        : f.startsWith(SECRET_PREFIX)
-                          ? this.secret(f.slice(SECRET_PREFIX.length))
-                          : f,
+                        : f === REQUEST
+                          ? (this.requests.get(label) ?? NO_REQUEST)
+                          : f === REGISTRANT
+                            ? (this.registrants.get(label) ?? NO_REGISTRANT)
+                            : f === DEVICE
+                              ? (this.devices.get(label) ?? NO_DEVICE)
+                              : f === NONCE
+                                ? (this.nonces.get(label) ?? NO_NONCE)
+                                : f === REASSOCIATION
+                                  ? (this.reassociations.get(label) ?? NO_REASSOCIATION)
+                                  : f.startsWith(SECRET_PREFIX)
+                                    ? this.secret(f.slice(SECRET_PREFIX.length))
+                                    : f.startsWith(PRIVATE_FILE_PREFIX)
+                                      ? this.privateFile(f.slice(PRIVATE_FILE_PREFIX.length))
+                                      : f,
     );
   }
   saw(step: Extract<Step, { kind: 'call' }>, raw: Raw): void {
@@ -219,6 +252,11 @@ class Made {
       authorityId8?: unknown;
       id?: unknown;
       ballotId?: unknown;
+      rows?: unknown;
+      associations?: unknown;
+      challenges?: unknown;
+      pending?: unknown;
+      requestId?: unknown;
     };
     try {
       answer = JSON.parse(raw.out.split('\n')[0] ?? '') as typeof answer;
@@ -233,6 +271,27 @@ class Made {
       this.elections.set(step.label, answer.electionId);
     if (step.verb === 'authority-id' && typeof answer.authorityId8 === 'string')
       this.authorities.set(step.label, answer.authorityId8);
+    const first = Array.isArray(answer.rows) ? (answer.rows[0] as { requestId?: unknown }) : null;
+    if (step.verb === 'registrations' && typeof first?.requestId === 'string')
+      this.requests.set(step.label, first.requestId);
+    const firstOf = (list: unknown, key: string): unknown =>
+      Array.isArray(list) ? (list[0] as Record<string, unknown> | undefined)?.[key] : undefined;
+    const registrant = firstOf(answer.rows, 'registrantId');
+    if (step.verb === 'registrants' && typeof registrant === 'string')
+      this.registrants.set(step.label, registrant);
+    const device = firstOf(answer.associations, 'deviceKey8');
+    if (step.verb === 'associations' && typeof device === 'string')
+      this.devices.set(step.label, device);
+    const nonce = firstOf(answer.challenges, 'nonce');
+    if (step.verb === 'attestation-challenges' && typeof nonce === 'string')
+      this.nonces.set(step.label, nonce);
+    const reassociation =
+      step.verb === 'reassociate' ? answer.requestId : firstOf(answer.pending, 'requestId');
+    if (
+      (step.verb === 'reassociations' || step.verb === 'reassociate') &&
+      typeof reassociation === 'string'
+    )
+      this.reassociations.set(step.label, reassociation);
     // A voter learns an election's id from its card.
     if (step.role === 'voter' && step.verb === 'election' && typeof answer.id === 'string')
       this.elections.set(step.label, answer.id);
@@ -269,6 +328,7 @@ export async function runScript(
           join(scratch, 'relay.env'),
           '--party',
           party,
+          ...(step.flags ?? []),
         ];
         const p = launch(side.vt, argv);
         daemons.set(step.label, p);

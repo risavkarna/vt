@@ -11,6 +11,7 @@
 
 import type { Registry as Concepts } from '@cosys/meta';
 
+import type { Attempts } from '../attempts';
 import type { Cadre } from '../cadre';
 import type { CourierBox } from '../boxes/courier';
 import type { StorageBox } from '../boxes/storage';
@@ -64,6 +65,8 @@ export interface Peer {
   readonly vault: Vault;
   /** The networks this peer knows, in upstream's recent order. */
   readonly recents: Recents;
+  /** The voter's registration attempt (track 3). */
+  readonly attempts: Attempts;
   /** Approval prompts this boot has made: each use of a key the token must open. */
   authPrompts: number;
   /** Network hashes this peer knows, most recent first. */

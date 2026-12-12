@@ -12,7 +12,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { sealTo } from '@cosys/crypto';
+import { bytesToHex, sealTo, signingPublicKey } from '@cosys/crypto';
 import { PenLog, gen, mulberry32, type Gen, type Rec } from '@cosys/meta';
 import { expect } from 'vitest';
 
@@ -29,6 +29,14 @@ import {
   sharedRegistry,
 } from '../../src/concepts';
 import { Door } from '../../src/door';
+import {
+  answer,
+  associationRequest,
+  challenge,
+  decideAssociation,
+  decideRequest,
+  registrationRequest,
+} from '../../src/election/ceremony';
 import { cosignCertification, proposeCertification } from '../../src/election/certify';
 import { anchor, signResult } from '../../src/election/count';
 import { createElection, type ElectionBody } from '../../src/election/election';
@@ -38,6 +46,17 @@ import { submitBallot } from '../../src/election/ballots';
 import { publishEncryptionKey, reviseIntakePolicy } from '../../src/election/intake';
 import { addDisclosure, retract, setAttestation } from '../../src/election/policy';
 import { cliTimeline, defaultQuestions, proposeElection } from '../../src/election/setup';
+import {
+  associate,
+  enactRegistrant,
+  lifecycle,
+  registrantPublic,
+} from '../../src/election/registrant';
+import {
+  NOT_APPROVED,
+  decideReassociation,
+  reassociationRequest,
+} from '../../src/election/reassociation';
 import { stamp } from '../../src/election/witness';
 import {
   RAD,
@@ -49,7 +68,7 @@ import {
   proposeRecords,
   type Policy,
 } from '../../src/governance/admin';
-import { ALL_SCOPES, found } from '../../src/governance/found';
+import { ALL_SCOPES, found, userIdOf } from '../../src/governance/found';
 import {
   answerRecord,
   invitationRecord,
@@ -77,12 +96,18 @@ const E: ElectionBody = {
   castingOpens: 21,
   castingCloses: 30,
 };
+const hashed = (text: string): Uint8Array =>
+  new Uint8Array(createHash('sha256').update(`vt-arrival-test/1:${text}`).digest());
+/** A voter of the registration ceremony: named, as every user is, by its key's user id. */
+const CEREMONY_KEY = bytesToHex(signingPublicKey(hashed('ceremony voter')));
+const CEREMONY_VOTER = userIdOf(CEREMONY_KEY);
 const PARTIES: readonly PartySpec[] = [
   { name: 'o1', role: 'officer' },
   { name: 'o2', role: 'officer' },
   { name: 'v1', role: 'voter' },
   { name: 'v2', role: 'voter' },
   { name: 'v3', role: 'voter' },
+  { name: CEREMONY_VOTER, role: 'voter' },
   { name: 't1', role: 'tsa' },
   { name: 'k1', role: 'keyholder' },
   { name: 'k2', role: 'keyholder' },
@@ -92,7 +117,7 @@ const VOTERS = ['v1', 'v2', 'v3'];
 
 /** Each party's key, from its name, so every world here holds the same directory. */
 const secretOf = (name: string): Uint8Array =>
-  new Uint8Array(createHash('sha256').update(`vt-arrival-test/1:${name}`).digest());
+  name === CEREMONY_VOTER ? hashed('ceremony voter') : hashed(name);
 /** The key `o1` invites `o2` with, the same in every world. */
 const invite = (): ReturnType<typeof inviteKeyPair> => inviteKeyPair(secretOf('invitation'));
 /** A record signed by its author: a party of the world, or the holder of the invitation key. */
@@ -158,7 +183,8 @@ async function election(): Promise<Signed[]> {
   const userRecord = founding.records.find(
     (r) => r.concept === key(USER) && (r.body as { id?: unknown }).id === 'o1',
   ) as Rec;
-  await publish('o1', publishEncryptionKey(intakeLog, 'o1', userRecord, 'ab'.repeat(32), 2));
+  const intakeKey = publishEncryptionKey(intakeLog, 'o1', userRecord, 'ab'.repeat(32), 2);
+  await publish('o1', intakeKey);
   const { timeline, votingStarts, date } = cliTimeline(1000, 90_000, 60_000);
   const electionProposal = proposeElection(
     'o1',
@@ -216,6 +242,109 @@ async function election(): Promise<Signed[]> {
       3,
     ),
   );
+  // A voter's sealed registration request to the proposed election, and its device's association.
+  const ceremonyRequest = registrationRequest(
+    CEREMONY_VOTER,
+    electionProposal,
+    {
+      registrant: '5f0c8a52-3d1e-4b6a-9c2d-7e8f9a0b1c2d',
+      key: CEREMONY_KEY,
+      sealedTo: 'ab'.repeat(32),
+      envelope: { epk: 'cd'.repeat(32), nonce: 'ef'.repeat(24), ct: '01'.repeat(40) },
+    },
+    3,
+  );
+  await publish(CEREMONY_VOTER, ceremonyRequest);
+  const device = associationRequest(
+    ceremonyRequest,
+    '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+    CEREMONY_KEY,
+    3,
+  );
+  await publish(CEREMONY_VOTER, device);
+  // The officer approves, challenges the device, the device answers, and the officer refuses it.
+  const approval = decideRequest(
+    'o1',
+    ceremonyRequest,
+    { outcome: 'a', checklist: ['id'], reasonDigest: '' },
+    3,
+  );
+  await publish('o1', approval);
+  // The approval enacts the registrant and its public tier; a lifecycle action supersedes it.
+  const registered = enactRegistrant('o1', ceremonyRequest, approval, 3);
+  await publish('o1', registered);
+  await publish(
+    'o1',
+    registrantPublic('o1', registered, { firstName: 'Asha', lastName: 'Rai' }, 3),
+  );
+  await publish(
+    'o1',
+    lifecycle('o1', registered, { status: 's', expiration: registered.body.expiration }, 4),
+  );
+  const step = decideAssociation('o1', device, { status: 'c', refusal: '' }, 3);
+  await publish('o1', step);
+  const posed = challenge('o1', step, '9a'.repeat(32), 3);
+  await publish('o1', posed);
+  await publish(CEREMONY_VOTER, answer(CEREMONY_VOTER, posed, 3));
+  // An officer removes the challenge.
+  await publish('o1', retract('o1', posed, 4));
+  await publish(
+    'o1',
+    decideAssociation('o1', device, { status: 'r', refusal: 'token-attestation-refused' }, 4),
+  );
+  // A device that passed is associated, and an officer removes the association.
+  const accepted = decideAssociation('o1', device, { status: 'a', refusal: '' }, 4);
+  await publish('o1', accepted);
+  const associated = associate('o1', device, accepted, 4);
+  await publish('o1', associated);
+  // The voter's device asks for its registration again; the officer resolves it, challenges the
+  // device, accepts the answer, and the new association supersedes the old one.
+  const again = reassociationRequest(
+    CEREMONY_VOTER,
+    intakeKey,
+    {
+      authority: authorityId,
+      request: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f',
+      deviceKey: CEREMONY_KEY,
+      key: CEREMONY_KEY,
+      sealedTo: 'ab'.repeat(32),
+      envelope: { epk: 'cd'.repeat(32), nonce: 'ef'.repeat(24), ct: '02'.repeat(40) },
+    },
+    4,
+  );
+  await publish(CEREMONY_VOTER, again);
+  const resolved = decideReassociation(
+    'o1',
+    again,
+    { status: 'c', refusal: '', registrant: registered.body.registrant },
+    4,
+  );
+  await publish('o1', resolved);
+  const posedAgain = challenge('o1', resolved as unknown as typeof step, '8b'.repeat(32), 4);
+  await publish('o1', posedAgain);
+  await publish(CEREMONY_VOTER, answer(CEREMONY_VOTER, posedAgain, 4));
+  const acceptedAgain = decideReassociation(
+    'o1',
+    again,
+    { status: 'a', refusal: '', registrant: registered.body.registrant },
+    4,
+  );
+  await publish('o1', acceptedAgain);
+  const reassociated = associate(
+    'o1',
+    again,
+    acceptedAgain as unknown as typeof accepted,
+    4,
+    registered.body.registrant,
+    [associated],
+  );
+  await publish('o1', reassociated);
+  await publish(
+    'o1',
+    decideReassociation('o1', again, { status: 'r', refusal: NOT_APPROVED, registrant: '' }, 5),
+  );
+  await publish('o1', retract('o1', reassociated, 5));
+  await publish('o1', retract('o1', associated, 5));
   const e = createElection('o1', 1, E);
   const id = e.id;
   await publish('o1', e);

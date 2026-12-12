@@ -182,6 +182,47 @@ signature tasks, elections and election.
       election upstream's `pickElectionId` picks, its lifecycle from the last passed timeline
       event, and the registration form one question a kind. All five are `bisimilar` (script
       `voter-reads`). `forget-networks` clears the recent list; the joined network stays held.)*
+      *(Same day, fifth slice: the registration ceremony's first half, voter `register`,
+      `stage-association` and `read-decision`, officer `peer-sync`, `registrations` and
+      `association-requests` (`src/verbs/voter-ceremony.ts`, `src/verbs/intake-ceremony.ts` over
+      `src/election/ceremony.ts`). The voter signs its registration request with its own key, its
+      answers sealed to an officer's intake key, and its association request, and deposits both in
+      the mailbox of the officer it joined through; the officer's `peer-sync` takes them through the
+      arrival door. Validators for the ceremony's `registration_request` and for
+      `association_request`. All six are `bisimilar` (script `ceremony`), under deviation X8 and
+      ADR-0010's amendment on the ceremony.)*
+      *(Same day, sixth slice: the ceremony's second half, officer `approve` and `refuse`, the
+      challenge `peer-sync` issues once a registration is approved and its verdict on the answer,
+      and voter `answer-challenge`. Decisions, the challenge and the verdict are signed records
+      deposited back to the voter's mailbox; a refusal's reason stays with the officer, its digest
+      in the decision. Validators for the ceremony's `registration_decision`,
+      `association_decision`, `attestation_challenge` and `attestation_answer`. All three are
+      `bisimilar` (script `decisions`). Open: the registrant records an approval publishes, and
+      accepting a token attestation in test posture, with associations.)*
+      *(Same day, seventh slice: the registrant roster, officer `registrants`, `registrant`,
+      `set-registrant-status`, `associations`, `attestation-challenges` and
+      `remove-attestation-challenge`. An approval enacts a signed `registrant` and
+      `registrant_public`; lifecycle actions supersede the registrant; a removed challenge is
+      retracted. Validators for `registrant`, `registrant_public` and the retraction of a
+      challenge. All six are `bisimilar` (script `roster`), under deviation X8 and ADR-0010's
+      amendment on the roster. The doors law now also runs the happy path and the administration
+      tour.)*
+      *(Same day, eighth slice: accepted devices. An officer started with
+      `--accept-token-attestations` associates a device whose token answer arrives; officer
+      `remove-association` and voter `registration-code` are `bisimilar` (script `associated`),
+      and the voter's `read-decision` reads `registered` and `indeterminate` as upstream's does.
+      Validators for `association` and its retraction. Runner scripts may start a daemon with
+      test-posture flags, and the doors law boots that officer the same way.)*
+      *(Same day, ninth slice: re-association. The registration code is sealed and bound at
+      `register`; officer `reassociations`, `reassociation-review`, `approve-reassociation`,
+      `reject-reassociation` and voter `reassociate`, `reassociate-advance`,
+      `reassociation-status`, `device-retired` are `bisimilar` (script `reassociated`), under
+      deviation X8 and ADR-0010's amendment on re-association. Validators for the re-association
+      request, its steps, and an association that supersedes others.)*
+      *(Same day, tenth slice: officer `disclosure-preview` is `bisimilar` (script `disclosed`),
+      over vt's own salted-leaf commitment (`src/election/disclosure.ts`), with salts derived
+      from the intake secret. `bridge-sync` stays open: upstream answers it only with refusals
+      until a REST bridge runs.)*
 - [ ] **3.6 Registration schema split.** When upstream lands its separate registration schema, follow
       it (decision V3).
 - [ ] **3.7 Roll final.** Quorum seal closes registration. *E2.*

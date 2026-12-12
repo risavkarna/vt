@@ -253,3 +253,74 @@ and a voter code admits up to a thousand voters.
 
 *Open.* Records written after the join reach the voter only when replication between daemons is
 built; until then the voter holds the network as it was when it joined.
+
+## Amendment, 2026-12-11: the registration ceremony over officer mailboxes
+
+*Context.* Upstream's voter stages its registration and association requests on the authority's
+strand, and an officer's `peer-sync` imports what is staged there. vt has no strand on the default
+stack, and the voter's peer holds no record that names it to the officer: a joining voter is a
+member of the officer's cadre (the amendment above), not a user of the network.
+
+*Decision.* The voter signs each request as a record of its own key and deposits it in the courier
+mailbox of every officer party it joined through, which the voter's cadre keeps from the join code.
+A request carries that key, and its author is the key's user id, so an officer's door can check a
+voter it has never seen without trusting the key for any other name. The officer's `peer-sync`
+empties its mailbox and takes each record through the arrival door, with the officer's own
+directory and those self-carried keys; what waits for a record it names is tried again at the
+next sync. The registrant's answers travel sealed to an officer's intake key, so the shared store
+holds only the envelope.
+
+*Rejected.* Publishing the voter's `USER` and `USER_KEY` to the network first: upstream's voter is
+not a user of the network, and a network user record per voter would grow every party's store.
+Sending live to the officer's peer: a request must wait for an officer who is offline, which a
+mailbox does and a live send does not.
+
+The officer's decisions, its challenge and its verdict on an answer travel back the same way: the
+officer signs each and deposits it in the mailbox of the party the voter was admitted from (the
+cadre's member record), and the voter takes its mailbox through its door before it reads them.
+
+*Open.* What waits between syncs is kept in memory, so a restarted officer daemon drops it until
+the voter deposits again. Once replication between daemons is built, the voter can read the
+officer's import itself, as upstream's voter reads the strand (deviation X8, `read-decision`).
+
+## Amendment, 2026-12-11: the registrant roster
+
+*Context.* Upstream's approval writes the registrant and its three tiers as rows, and its
+lifecycle actions update the registrant row. vt is pen only.
+
+*Decision.* An approval signs, with the decision, a `registrant` record (status and expiration)
+that enacts it and a `registrant_public` record of the public tier. The private and selective
+tiers are not copied out of the request's envelope: the officer opens it with its intake key when
+a person asks for a tier, and writes it only to a 0600 file. A lifecycle action is a new
+`registrant` record that supersedes the head of its chain; the roster reads the heads. Removing an
+attestation challenge is a retraction of the challenge. An officer's read of a private tier is
+appended, field names only, to its peer's own `access.log`, because a read takes no token and an
+agent does not sign.
+
+*Rejected.* Copying the private tier into a record sealed again to the officers: the envelope
+already is that record, and a second copy is a second thing to keep secret. Signing the access
+event with a standing peer key: an officer signature is reserved to the person (AGENTS rule 5).
+
+Accepted devices (same day). An officer daemon that accepts token attestations (test posture)
+signs, on an answered challenge, an `a` step and an `association` record that enacts it, and
+deposits both to the voter, so the voter reads its own registration from what it holds. Removing
+an association is a retraction of it, deposited to the voter the same way, as are lifecycle
+actions on its registrant.
+
+Re-association (same day). A device that lost its registration asks for it again with a
+self-keyed `association_request` naming no registrant, its evidence sealed to an officer's intake
+key, deposited as the ceremony's requests are. The officer's `c` step names the registrant it
+resolved, and the association the accepted answer enacts supersedes that registrant's live
+associations; a superseded association is retired, with no row deleted and no retirement record
+beside it. The registration code is sealed into the registration request with the voter's
+binding signature, so an officer matches a code without holding the voter's key. Rejected: a
+registrant field on the request filled in by the officer later (a record is never changed), and a
+separate retirement concept (the supersession already says which device went).
+
+Selective disclosure (same day). No record holds a registrant's selective leaves. The officer
+whose intake key opens the registration derives each salt from that key's secret, the registrant
+and the field, and commits the leaves to a root at read time; the disclosure it writes to a 0600
+file can be checked against that root. Rejected: a sealed `registrant_selective` record at
+approval, which only the officers' stores could hold and which would keep salts that the secret
+already gives back.
+

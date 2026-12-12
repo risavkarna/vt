@@ -48,7 +48,7 @@ class NoElection extends VerbError {
 }
 
 /** Upstream's `pickVoterArgs`: every key allow-listed and a string or a flag, or `bad-arg`. */
-function pick(args: Answer, allowed: readonly string[]): Answer {
+export function pick(args: Answer, allowed: readonly string[]): Answer {
   for (const [k, v] of Object.entries(args)) {
     if (k === 'peer') continue;
     if (!allowed.includes(k)) throw voterRefusal('bad-arg');
@@ -57,14 +57,14 @@ function pick(args: Answer, allowed: readonly string[]): Answer {
   return args;
 }
 
-function party(peer: Peer): void {
+export function party(peer: Peer): void {
   const p = peer.info.party.trim();
   if (p === '') throw voterRefusal('party-missing');
   if (p.toLowerCase() === PRODUCTION_PARTY) throw voterRefusal('production-party');
 }
 
 /** Upstream's `requireVoterNetworkArg`. */
-function networkArg(a: Answer): string {
+export function networkArg(a: Answer): string {
   const v = a.network;
   if (typeof v !== 'string' || v.length === 0) throw voterRefusal('network-required');
   if (!NETWORK_HASH.test(v)) throw voterRefusal('bad-arg');
@@ -79,13 +79,13 @@ function electionArg(a: Answer): string {
   return v;
 }
 
-interface Opened {
+export interface Opened {
   readonly log: PenLog;
   readonly authority: string;
 }
 
 /** The records of a network the voter's peer holds, or upstream's `NetworkOpenError`. */
-async function openVoterNetwork(peer: Peer, hash: string): Promise<Opened> {
+export async function openVoterNetwork(peer: Peer, hash: string): Promise<Opened> {
   const all = await held(peer);
   const net = networkByHash(all, hash);
   if (!net)
@@ -97,7 +97,7 @@ async function openVoterNetwork(peer: Peer, hash: string): Promise<Opened> {
 }
 
 /** The elections a voter sees, and the one upstream's `pickElectionId` picks: the only one, or the nearest in date. */
-function pickElection(o: Opened, now: number): Rec<ElectionProposalBody> | undefined {
+export function pickElection(o: Opened, now: number): Rec<ElectionProposalBody> | undefined {
   const threshold = managersOf(o.log, o.authority, now)?.threshold ?? 1;
   const { current, history } = electionsOf(o.log, o.authority, threshold, now);
   const all = [...current, ...history];
@@ -282,7 +282,7 @@ const KIND_BY_NAME: Readonly<Record<string, Exclude<Kind, 'custom'>>> = {
 const kindOf = (name: string): Kind =>
   KIND_BY_NAME[name.toLowerCase().replace(/[\s_-]/g, '')] ?? 'custom';
 
-interface FormField {
+export interface FormField {
   readonly fieldName: string;
   readonly kind: Kind;
   readonly tier: string;

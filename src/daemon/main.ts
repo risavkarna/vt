@@ -46,6 +46,7 @@ import {
 } from '../ctl/protocol';
 import { serveCtl } from '../ctl/server';
 import { REGISTRIES } from '../verbs/common';
+import { Attempts } from '../attempts';
 import { Cadre } from '../cadre';
 import { sharedRegistry } from '../concepts';
 import { CONCEPTS_FOR, arrivalDoor } from './arrival';
@@ -233,6 +234,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     secretsDir: join(peerDir, 'secrets'),
     vault,
     recents,
+    attempts: new Attempts(peerDir),
     authPrompts: 0,
     get recentNetworks() {
       return recents.list();

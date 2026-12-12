@@ -7,13 +7,18 @@
  * - An election's timeline keeps its events, each instant as its kind.
  * - A ballot's id, and the path of a private file a verb wrote (`needleFile`, `codeFile`,
  *   `fingerprintFile`, `shareFile`), keep only their kind; so does a seat's `expiresAt`.
+ *   `fingerprintFile`, `outFile`), keep only their kind.
  * - An election's id, also inside an engine's message, and the instants it derives from the clock (`votingStartsAt`, `closedAt`,
  *   `date`) keep only their kind.
+ * - A registrant's, an association request's and a device key's random ids, a challenge's nonce
+ *   (also as `removed`) and a public tier's `cid` are named as ids, and
+ *   the instants a registration was received, submitted or decided keep only their kind.
  * - Bookkeeping times (`ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`,
- *   `proposeMs`, `submitMs`) and host measures
+ *   `proposeMs`, `submitMs`, `detailMs`, `readMs`, `decideMs`, `publishMs`) and host measures
  *   (`rssMb`, `heapUsedMb`, and `chars`, the length of a join code in its own wire form, deviation
  *   X8) keep only their kind.
- * - Wall-clock instants an answer names (`effectiveAt`, `cancelled`) become `@1`, `@2`, ... in the
+ * - Wall-clock instants an answer names (`effectiveAt`, `cancelled`, a registrant's `expiration`)
+ *   become `@1`, `@2`, ... in the
  *   order each side first shows them, so an administration change compares by which change it
  *   names, not by when the run made it. A list of `officers` that are id prefixes is named as ids.
  * - `verbs` lists keep the built verbs only: a `todo` verb is compared once it is built.
@@ -48,7 +53,13 @@ export class Ids {
   }
 }
 
-const PRIVATE_FILES = new Set(['needleFile', 'codeFile', 'fingerprintFile', 'shareFile']);
+const PRIVATE_FILES = new Set([
+  'needleFile',
+  'codeFile',
+  'fingerprintFile',
+  'shareFile',
+  'outFile',
+]);
 const EMPTY_OWNER_SET = 'e3b0c442:0';
 const TIMES = new Set([
   'ms',
@@ -62,9 +73,13 @@ const TIMES = new Set([
   'waitMs',
   'digestMs',
   'completeMs',
+  'detailMs',
+  'readMs',
+  'decideMs',
+  'publishMs',
 ]);
 const MEASURES = new Set(['rssMb', 'heapUsedMb', 'chars']);
-const ORDERED_INSTANTS = new Set(['effectiveAt', 'cancelled']);
+const ORDERED_INSTANTS = new Set(['effectiveAt', 'cancelled', 'expiration']);
 const ID8 = /^[0-9a-f]{8}$/;
 const IDS = new Set([
   'peerId8',
@@ -82,9 +97,26 @@ const IDS = new Set([
   'userId8',
   'key',
   'task',
+  'registrantId',
+  'associationRequestId',
+  'requestId',
+  'deviceKeyTag',
+  'deviceKey8',
+  'nonce',
+  'challengeNonce',
+  'cid',
+  'removed',
 ]);
 /** Instants an election derives from the clock: compared as their kind. */
-const INSTANTS = new Set(['votingStartsAt', 'closedAt', 'date', 'expiresAt']);
+const INSTANTS = new Set([
+  'votingStartsAt',
+  'closedAt',
+  'date',
+  'expiresAt',
+  'receivedAt',
+  'submittedAt',
+  'decidedAt',
+]);
 
 export function normaliseValue(
   v: unknown,
