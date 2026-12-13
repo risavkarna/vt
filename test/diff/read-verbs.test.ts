@@ -15,9 +15,10 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { jsonEquals } from '@cosys/meta';
-import { afterAll, describe, expect, test } from 'vitest';
+import { afterAll, expect, test } from 'vitest';
 
 import { builtVerbs } from '../support/catalogue';
+import { describeRecorded, sayWhySkipped } from '../support/recording';
 import { Ids, lines, normaliseLine, type Outcome } from './normalise';
 import { FIXED, makeScript, type Step } from './script';
 import { cosys, readTranscript, runScript, upstream, type Raw } from './sides';
@@ -120,7 +121,9 @@ async function check(
   related(name, script, want, normaliseAll(await runScript(cosys, script, party)));
 }
 
-describe('differential: vt answers the read verbs as upstream vt does', () => {
+sayWhySkipped('the differential run against upstream/read-verbs.json');
+
+describeRecorded('differential: vt answers the read verbs as upstream vt does', () => {
   for (const seed of SEEDS) {
     test(`seed ${seed}`, { timeout: LIVE ? 900_000 : 120_000 }, async () => {
       const script = makeScript(seed, verbsInScripts());

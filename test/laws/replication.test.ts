@@ -66,9 +66,40 @@ const sharedIds = async (d: Daemon): Promise<string[]> =>
     .map((r) => r.id)
     .sort();
 
-/** Waits until the in-flight forwards settle: every replicator push runs in order. */
+/** What each peer holds of the shared records, in the order given: its sorted ids. */
+const holdings = async (ds: readonly Daemon[]): Promise<string> =>
+  JSON.stringify(await Promise.all(ds.map(sharedIds)));
+
+/** Rounds every wait runs, as the fixed wait did, before it looks for quiet. */
+const MIN_ROUNDS = 3;
+/** Rounds in a row that change nothing before the forwards count as settled. */
+const QUIET_ROUNDS = 2;
+/** Rounds after which replication that has not settled is a failure of its own. */
+const MAX_ROUNDS = 50;
+
+/**
+ * Waits until the in-flight forwards settle: every replicator push runs in order, round after
+ * round, at least `MIN_ROUNDS` and then until `QUIET_ROUNDS` rounds in a row leave every peer's
+ * shared ids as they were. A member forwards an arrival with a push it does not wait for
+ * (`daemon/main.ts`), so one quiet round can fall between such a push and its delivery; two in a
+ * row, judged by the ids themselves rather than their count, cannot. A fixed three rounds passed
+ * alone and failed under the pre-push hook's load (2026-12-12), with a peer three records short;
+ * the law is unchanged, and only how long the test waits for it is.
+ */
 const settled = async (...ds: Daemon[]): Promise<void> => {
-  for (let i = 0; i < 3; i++) for (const d of ds) await d.peer.replicate?.();
+  let before = await holdings(ds);
+  let quiet = 0;
+  for (let round = 1; round <= MAX_ROUNDS; round++) {
+    for (const d of ds) await d.peer.replicate?.();
+    const after = await holdings(ds);
+    quiet = after === before ? quiet + 1 : 0;
+    before = after;
+    if (round >= MIN_ROUNDS && quiet >= QUIET_ROUNDS) return;
+  }
+  const counts = (JSON.parse(before) as string[][]).map((ids) => ids.length);
+  throw new Error(
+    `replication still changing after ${MAX_ROUNDS} rounds: ${counts.join(', ')} shared records`,
+  );
 };
 
 keeps(
