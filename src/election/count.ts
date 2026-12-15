@@ -65,7 +65,7 @@ export function formBlocks(
     };
   }
   const onRoll = new Set(roll);
-  const byBallot = new Map<string, Map<string, Rec<FinalBody>>>();
+  const byBallot = new Map<string, Map<string, Rec<FinalBody>[]>>();
   const conflicted = new Set<string>();
   for (const f of finals) {
     if (f.body.election !== electionId) continue;
@@ -73,15 +73,17 @@ export function formBlocks(
       refused.push({ voter: f.author, ballot: f.body.ballot, reason: 'not on the final roll' });
       continue;
     }
-    const m = byBallot.get(f.body.ballot) ?? new Map<string, Rec<FinalBody>>();
-    const had = m.get(f.author);
-    if (had && had.id !== f.id) conflicted.add(`${f.body.ballot}\u0000${f.author}`);
-    m.set(f.author, f);
+    const m = byBallot.get(f.body.ballot) ?? new Map<string, Rec<FinalBody>[]>();
+    const had = m.get(f.author) ?? [];
+    if (had.length > 0 && !had.some((x) => x.id === f.id))
+      conflicted.add(`${f.body.ballot}\u0000${f.author}`);
+    if (!had.some((x) => x.id === f.id)) had.push(f);
+    m.set(f.author, had);
     byBallot.set(f.body.ballot, m);
   }
   const blocks: Rec<BlockBody>[] = [];
   for (const [ballot, m] of [...byBallot.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const ok = [...m.values()].filter((f) => {
+    const ok = [...m.values()].flat().filter((f) => {
       if (!conflicted.has(`${ballot}\u0000${f.author}`)) return true;
       refused.push({ voter: f.author, ballot, reason: 'two different final votes' });
       return false;
@@ -140,9 +142,13 @@ export function tally(
   electionId: string,
   roll: readonly string[],
 ): Tally | null {
-  if (witnessedAt(log, election, electionId, 'polls_closed') === null) return null;
+  const closedAt = witnessedAt(log, election, electionId, 'polls_closed');
+  if (closedAt === null) return null;
   const secret = releasedSecret(log, election, electionId);
   if (!secret) return null;
+  // A counted vote is stamped before the witnessed close, never after it. The election's own
+  // deadline is a floor, so a late witness never admits a block past `castingCloses`.
+  const cutoff = Math.min(closedAt, election.castingCloses);
   const onRoll = new Set(roll);
   const counts: Record<string, Record<string, number>> = {};
   for (const b of election.ballots) counts[b.id] = Object.fromEntries(b.options.map((o) => [o, 0]));
@@ -155,10 +161,12 @@ export function tally(
     if (b.election !== electionId) continue;
     const ballot = counts[b.ballot];
     if (!ballot) excluded.push({ block: r.id, reason: 'no such ballot' });
-    else if (r.stamp < election.castingOpens || r.stamp >= election.castingCloses)
+    else if (r.stamp < election.castingOpens || r.stamp >= cutoff)
       excluded.push({ block: r.id, reason: 'stamped outside the casting period' });
     else if (b.votes.length !== b.voters.length)
       excluded.push({ block: r.id, reason: 'votes and voters differ in number' });
+    else if (new Set(b.voters).size !== b.voters.length)
+      excluded.push({ block: r.id, reason: 'a voter appears twice' });
     else if (!b.voters.every((v) => onRoll.has(v)))
       excluded.push({ block: r.id, reason: 'a voter is not on the roll' });
     else {

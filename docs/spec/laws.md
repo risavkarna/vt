@@ -174,12 +174,11 @@ not yet: A2 A5
 not yet: B1 B2 B4 B5
 not yet: C1 C2 C4
 not yet: D2 D3
-not yet: E1 E3 E4 E7 E8
-not yet: F1 F2 F4 F5 F9
+not yet: E1 E7 E8
+not yet: F4
 not yet: G1 G2 G3 G4
-not yet: H2 H5 H6
-not yet: T2 T3 T5 T6 T7 T8 T9
-not yet: K1 K2
+not yet: H5
+not yet: T2 T7
 ```
 
 Kept so far: C3 for the read verbs, through the command line and the in-process door (plan 0.3).
@@ -193,8 +192,8 @@ Without distinct ids T5 is false: a later copy of a version in the cut, with ano
 change the live version, so the content ids that make ids distinct carry part of this law. `npm run vt:lean` compiles the model
 with warnings as errors, so a `sorry` fails it, and `prepush` runs it after `macer:check`. A proof
 on the model does not move the ratchet, which counts only `keeps` tests: each law leaves the list
-above when a seeded test holds vt's code to it. T4 has left it, with the election core below; T5
-has not yet.
+above when a seeded test holds vt's code to it. T4 left it with the election core below; T5 left it
+on 2026-12-14 with the tests named below.
 
 E2, T4, F3 and B3 are kept on the election core in `src/election/`, by seeded tests in
 `test/election/election.test.ts` (from PR #718, 2026-12-11): a sealed roll does not change, the live
@@ -202,6 +201,27 @@ draft is the latest unstruck one on every device, every vote block holds as many
 and the tally ignores the order records arrive in and any that arrive twice. The script runner
 (`src/script/`) drives that core; vt's daemons do not serve its verbs yet, so plan tasks 3.7, 5.1,
 5.3 and 6.2 stay open until they do, and they carry these tests with them.
+
+Secrecy, one-vote integrity and tally correctness left the list on 2026-12-14, by seeded tests:
+`test/laws/secrecy.test.ts` keeps F2, T9 and H2 (a block keeps votes and voters apart; drafts and
+strike-outs stay on the voter's devices; the pool's rendezvous is memory only, and only a block and
+its consents are records); `test/laws/counted-votes.test.ts` keeps E3, H6 and F1 (a voter counted
+once per ballot, a consent only from the voter or an associated device, every counted voter on the
+sealed roll); `test/laws/tally.test.ts` keeps F5 and F9 (the tally is the sum of the opened votes in
+any block order, and each voter's own sealed entry appears once and unaltered). The close laws are
+kept in `test/election/election.test.ts` and `test/laws/close.test.ts`: T3, T5, T6, T8, and E4's
+rule that a block stamped after the witnessed polls-closed time is not counted. Two code fixes came
+with them: `formBlocks` now refuses both of two different final votes rather than keeping the last,
+and `tally` refuses a block that names one voter twice or is stamped after the witnessed close.
+
+K1 and K2 left the list on 2026-12-14. `test/laws/stacks.test.ts` compares the SQLite box and the
+Quereus bridge box directly over seeded records: the same log, the same view, and the same answer
+at every as-of cut, beside each box's conformance runs against a `PenLog`. K2 is kept by the courier
+suite's delivery test, which runs the same seeded scripts of sends, deposits, collections, leaves
+and returns over the in-process hub and the libp2p bridge courier (and the relay and mailbox
+couriers), and compares each party's holdings with one reference model. G2, G3 and G4 stay on the
+list: G3 and G4 move only as far as the translation covers, and that is the network and admin tables
+today.
 
 H3 is kept at every door a record enters a store by (plan 1.1, 2026-12-11): `World.publish` refuses
 a record of an undeclared concept or with an undeclared role, and the world's arrival step and each
@@ -223,8 +243,10 @@ runs the same code on the writer. An outsider on the courier hands a party every
 election, key ceremony included, in a seeded order, among copies altered eight ways. Every valid
 record ends in the view and no altered one does, and each held record validates against that view.
 Records that arrive all at once, at a store that answers after uneven pauses, end as they would one
-at a time. Fourteen mutations of the door and the validators each fail a law with its seed. The
-device chain is not checked yet: it comes with pairing in plan 2.1, so H6 stays on the list.
+at a time. Fourteen mutations of the door and the validators each fail a law with its seed. H6 left
+the list on 2026-12-14: `test/laws/counted-votes.test.ts` checks that a consent signed by a key not
+associated with the voter, or a block written by it, is refused, and that an association in the
+held log makes the same records valid.
 
 D4 and E6 are kept on administration changes (plan 2.1, second slice, 2026-12-11), by seeded tests
 in `test/governance/admin.test.ts`. D4: outside a test run a replica admits no change that takes

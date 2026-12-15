@@ -165,15 +165,19 @@ describe('registration as records (ADR-0001, B4, E2)', () => {
 });
 
 describe('witnessed time (ADR-0003, T6)', () => {
-  it('closes only with enough declared TSAs, at the need-th earliest stamp', () => {
-    let log = PenLog.of<unknown>([e]);
-    log = log.append(stamp('t1', EID, 'drafts_close', 20));
-    expect(witnessedAt(log, ELECTION, EID, 'drafts_close')).toBeNull();
-    log = log.append(stamp('mallory', EID, 'drafts_close', 5));
-    expect(witnessedAt(log, ELECTION, EID, 'drafts_close')).toBeNull();
-    log = log.append(stamp('t3', EID, 'drafts_close', 22));
-    expect(witnessedAt(log, ELECTION, EID, 'drafts_close')).toBe(22);
-  });
+  keeps(
+    'T6',
+    'closes only with enough declared TSAs, at the need-th earliest stamp',
+    () => {
+      let log = PenLog.of<unknown>([e]);
+      log = log.append(stamp('t1', EID, 'drafts_close', 20));
+      expect(witnessedAt(log, ELECTION, EID, 'drafts_close')).toBeNull();
+      log = log.append(stamp('mallory', EID, 'drafts_close', 5));
+      expect(witnessedAt(log, ELECTION, EID, 'drafts_close')).toBeNull();
+      log = log.append(stamp('t3', EID, 'drafts_close', 22));
+      expect(witnessedAt(log, ELECTION, EID, 'drafts_close')).toBe(22);
+    },
+  );
 });
 
 describe('the vote on the voter’s devices (ADR-0005)', () => {
@@ -193,19 +197,40 @@ describe('the vote on the voter’s devices (ADR-0005)', () => {
     expect(() => d.draft('chair', 'carol', 13)).toThrow(/not an option/);
   });
 
-  it('after the witnessed close no draft is written and the final vote names no draft (T3, T8)', () => {
-    const d = new VoterDevice('v1', ELECTION, EID);
-    d.draft('chair', 'asha', 11);
-    expect(d.finalVote('chair', GROUP)).toBeNull();
-    expect(d.observe(PenLog.of<unknown>([e, stamp('t1', EID, 'drafts_close', 20)]))).toBe(false);
-    expect(d.observe(closedLog)).toBe(true);
-    expect(() => d.draft('chair', 'bimal', 21)).toThrow(/closed/);
-    const f = d.finalVote('chair', GROUP) as Rec<{ sealed: string }>;
-    expect(f).toMatchObject({ concept: key(FINAL_VOTE), refs: [], body: { ballot: 'chair' } });
-    expect(JSON.stringify(f)).not.toContain('asha');
-    expect(openVote(testSecret(), f.body.sealed, EID, 'chair')).toBe('asha');
-    expect(openVote(testSecret(), f.body.sealed, EID, 'treasurer')).toBeNull();
-  });
+  keeps(
+    'T3',
+    'after the witnessed close no strike-out or new draft is admitted',
+    () => {
+      const d = new VoterDevice('v1', ELECTION, EID);
+      d.draft('chair', 'asha', 11);
+      expect(d.finalVote('chair', GROUP)).toBeNull();
+      expect(d.observe(PenLog.of<unknown>([e, stamp('t1', EID, 'drafts_close', 20)]))).toBe(false);
+      expect(d.observe(closedLog)).toBe(true);
+      expect(() => d.draft('chair', 'bimal', 21)).toThrow(/closed/);
+      // A device that has not yet seen the close can still write; the close is witnessed time,
+      // not the writer's clock.
+      const late = new VoterDevice('v1', ELECTION, EID);
+      late.draft('chair', 'asha', 11);
+      expect(() => late.draft('chair', 'bimal', 21)).not.toThrow();
+      late.observe(closedLog);
+      expect(() => late.draft('chair', 'bimal', 22)).toThrow(/closed/);
+    },
+  );
+
+keeps(
+    'T8',
+    'the final vote is the live draft at the close, names no draft, and opens only for its ballot',
+    () => {
+      const d = new VoterDevice('v1', ELECTION, EID);
+      d.draft('chair', 'asha', 11);
+      d.observe(closedLog);
+      const f = d.finalVote('chair', GROUP) as Rec<{ sealed: string }>;
+      expect(f).toMatchObject({ concept: key(FINAL_VOTE), refs: [], body: { ballot: 'chair' } });
+      expect(JSON.stringify(f)).not.toContain('asha');
+      expect(openVote(testSecret(), f.body.sealed, EID, 'chair')).toBe('asha');
+      expect(openVote(testSecret(), f.body.sealed, EID, 'treasurer')).toBeNull();
+    },
+  );
 
   keeps(
     'T4',
@@ -239,18 +264,26 @@ describe('the vote on the voter’s devices (ADR-0005)', () => {
     },
   );
 
-  it('law T5: once a device has closed, a later draft synced from another device changes nothing', () => {
-    const a = new VoterDevice('v1', ELECTION, EID);
-    const b = new VoterDevice('v1', ELECTION, EID);
-    a.draft('chair', 'asha', 11);
-    a.syncWith(b);
-    a.observe(closedLog);
-    b.draft('chair', 'bimal', 25); // b had not seen the close yet
-    a.syncWith(b);
-    expect(a.liveDraft('chair')?.body.choice).toBe('asha');
-    const f = a.finalVote('chair', GROUP);
-    expect(openVote(testSecret(), f?.body.sealed ?? '', EID, 'chair')).toBe('asha');
-  });
+  keeps(
+    'T5',
+    'once a device has closed, a later draft synced from another device changes nothing',
+    () => {
+      for (const later of ['asha', 'bimal'] as const) {
+        for (const at of [25, 26, 30]) {
+          const a = new VoterDevice('v1', ELECTION, EID);
+          const b = new VoterDevice('v1', ELECTION, EID);
+          a.draft('chair', 'asha', 11);
+          a.syncWith(b);
+          a.observe(closedLog);
+          b.draft('chair', later, at); // b had not seen the close yet
+          a.syncWith(b);
+          expect(a.liveDraft('chair')?.body.choice).toBe('asha');
+          const f = a.finalVote('chair', GROUP);
+          expect(openVote(testSecret(), f?.body.sealed ?? '', EID, 'chair')).toBe('asha');
+        }
+      }
+    },
+  );
 
   it('drafts sync only between one voter’s own devices', () => {
     expect(() =>
@@ -285,19 +318,23 @@ function election(choices: Readonly<Record<string, string>>): PenLog {
 }
 
 describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
-  it('a whole election: the tally, a result sealed by a quorum, and a matching anchor', () => {
-    const log = election({ v1: 'asha', v2: 'bimal', v3: 'bimal', v4: 'bimal' });
-    const roll = finalRoll(log, ELECTION, EID) as readonly string[];
-    const t = tally(log, ELECTION, EID, roll);
-    expect(t?.counts).toEqual({ chair: { asha: 1, bimal: 3 } });
-    expect(result(log, ELECTION, EID, roll).status).toBe('pending');
-    const one = log.append(signResult('o1', ELECTION, EID, t as never, 31));
-    expect(result(one, ELECTION, EID, roll).status).toBe('pending');
-    const two = one.append(signResult('o3', ELECTION, EID, t as never, 31));
-    expect(result(two, ELECTION, EID, roll)).toMatchObject({ status: 'sealed' });
-    const anchored = two.append(anchor('o1', EID, two, 'test-store', 32));
-    expect(anchorsMatch(anchored, EID)).toBe(true);
-  });
+  keeps(
+    'T8',
+    'a whole election: one final vote per registrant, a sealed tally, and a matching anchor',
+    () => {
+      const log = election({ v1: 'asha', v2: 'bimal', v3: 'bimal', v4: 'bimal' });
+      const roll = finalRoll(log, ELECTION, EID) as readonly string[];
+      const t = tally(log, ELECTION, EID, roll);
+      expect(t?.counts).toEqual({ chair: { asha: 1, bimal: 3 } });
+      expect(result(log, ELECTION, EID, roll).status).toBe('pending');
+      const one = log.append(signResult('o1', ELECTION, EID, t as never, 31));
+      expect(result(one, ELECTION, EID, roll).status).toBe('pending');
+      const two = one.append(signResult('o3', ELECTION, EID, t as never, 31));
+      expect(result(two, ELECTION, EID, roll)).toMatchObject({ status: 'sealed' });
+      const anchored = two.append(anchor('o1', EID, two, 'test-store', 32));
+      expect(anchorsMatch(anchored, EID)).toBe(true);
+    },
+  );
 
   it('law T9: the shared log holds no draft and no final vote, and the shared registry refuses them', () => {
     const log = election({ v1: 'asha', v2: 'bimal', v3: 'bimal' });
@@ -316,11 +353,15 @@ describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
     expect(reg.refusal(d.finalVote('chair', GROUP) as never)).toMatch(/undeclared concept/);
   });
 
-  it('no tally before polls close are witnessed (E4)', () => {
-    const log = registered(['v1', 'v2', 'v3']);
-    expect(tally(log, ELECTION, EID, ['v1', 'v2', 'v3'])).toBeNull();
-    expect(result(log, ELECTION, EID, ['v1', 'v2', 'v3']).status).toBe('open');
-  });
+  keeps(
+    'E4',
+    'no tally before polls close are witnessed',
+    () => {
+      const log = registered(['v1', 'v2', 'v3']);
+      expect(tally(log, ELECTION, EID, ['v1', 'v2', 'v3'])).toBeNull();
+      expect(result(log, ELECTION, EID, ['v1', 'v2', 'v3']).status).toBe('open');
+    },
+  );
 
   it('refuses casting outside the period, off the roll, and too few to pool', () => {
     const finals = ['v1', 'v2', 'v3'].map((v) => {

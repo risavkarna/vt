@@ -7,8 +7,8 @@
  *
  * Its last test drives seeded scripts of sends, deposits and collections while parties go offline
  * and come back, and checks each party ends holding what a reference model says it should. Every
- * courier that passes it ends with the same holdings for the same script, which is what K2 asks of
- * the CoSys courier and the bridge courier; K2 itself waits for those two.
+ * courier that passes it ends with the same holdings for the same script; K2 is kept there for the
+ * in-process hub and the libp2p bridge courier among the others in `NETWORKS`.
  */
 
 import { gen, type Gen, type Rec } from '@cosys/meta';
@@ -30,7 +30,7 @@ import { joinLibp2p } from '../../src/bridge/libp2p-courier';
 import { dialRelay } from '../../src/relay/client';
 import { startRelay } from '../../src/relay/server';
 import { startCouchDouble } from '../support/couch-double';
-import { forAllAsync } from '../support/law';
+import { forAllAsync, keeps } from '../support/law';
 
 type Body = { readonly n: number; readonly pad?: string };
 
@@ -333,7 +333,7 @@ for (const [name, start] of NETWORKS) {
       await b.close();
     });
 
-    test('delivery: over any pattern of going offline, each party ends holding what the model says', async () => {
+    keeps('K2', `delivery over ${name}: over any pattern of going offline, each party ends holding what the model says`, async () => {
       type Step =
         | {
             readonly op: 'send' | 'deposit';

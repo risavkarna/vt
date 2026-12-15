@@ -23,6 +23,7 @@ import { canonicalJson, sha256 } from '../records';
 import type { BlockBody } from './count';
 import { electionIn } from './election';
 import { identifierOf, openVote, releasedSecret } from './keys';
+import { witnessedAt } from './witness';
 
 /** One answer of an opened vote, as the voter's cast saved it. */
 export interface Answer {
@@ -112,6 +113,8 @@ export function resultsOf(log: PenLog, electionId: string): Results {
   const releasers = goodReleasers(log, electionId);
   const secret = releasers.size >= e.keyholderNeed ? releasedSecret(log, e, electionId) : null;
   if (!secret) return { status: 'awaiting-keys', electionId, releasedCount: releasers.size };
+  const closedAt = witnessedAt(log, e, electionId, 'polls_closed');
+  const cutoff = closedAt === null ? e.castingCloses : Math.min(closedAt, e.castingCloses);
   try {
     const consent = new Set(
       log
@@ -121,7 +124,13 @@ export function resultsOf(log: PenLog, electionId: string): Results {
     );
     const blocks = log
       .records()
-      .filter((r) => r.concept === key(VOTE_BLOCK) && bodyOf(r).election === electionId)
+      .filter(
+        (r) =>
+          r.concept === key(VOTE_BLOCK) &&
+          bodyOf(r).election === electionId &&
+          r.stamp >= e.castingOpens &&
+          r.stamp < cutoff,
+      )
       .sort((a, b) => (a.id < b.id ? -1 : 1)) as Rec<BlockBody>[];
     const ballots = new Map<
       string,
@@ -139,6 +148,7 @@ export function resultsOf(log: PenLog, electionId: string): Results {
       counted.set(b.ballot, seen);
       const whole =
         b.votes.length === b.voters.length &&
+        new Set(b.voters).size === b.voters.length &&
         b.voters.every((v) => consent.has(`${r.id}\u0000${v}`)) &&
         !b.voters.some((v) => seen.has(v));
       if (!whole) {
