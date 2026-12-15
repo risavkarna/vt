@@ -1,0 +1,366 @@
+# ADR-0010: Storage and courier boxes: CoSys's stack by default, a bridge to GotChoices, bisimilar
+
+**Status:** Proposed, 2026-12-10. From Risav, that day: "It should also have a bridge to use sereus,
+optimystic, quereus, fret based storage boxes and transporter/courier boxes. It should by default use
+my stack: sqlite, datafusion, couchdb k3s for mailboxes, iroh. The two storage and networking stack
+should also be bisimilar."
+
+## Decision
+
+### §1. Two kinds of box, and nothing else touches storage or the network
+
+vt's workflows reach storage and the network only through two interfaces. Each is a MAVEN handler:
+a box whose state is a fold of its log (tda ADR-41 §1).
+
+| Box | What it does | Operations |
+| --- | --- | --- |
+| **Storage box** | Holds a party's records, pen only, and answers views | `append(record)`, `log(asOf?)`, `view(name, asOf?)`, `quarantine(record, reason)` |
+| **Courier box** | Moves records between parties: directly when both are online, by mailbox when not | `send(party, record)`, `deposit(party, record)`, `collect()`, `reachable(party)` |
+
+There is no `update` or `delete` in either interface (ADR-0001). Seals stay records (ADR-0004), so a
+stack's own commit or acknowledgement is never read as a seal.
+
+### §2. The default stack is CoSys's
+
+| Box | Default |
+| --- | --- |
+| Storage | **SQLite**, append-only tables behind `penGuard`; **DataFusion** reads the views over the log |
+| Courier, direct | **iroh** between parties' devices |
+| Courier, mailbox | **CouchDB on k3s**, one database per party's mailbox, deposit and collect, deleted on collection |
+
+These are the stacks tda already runs (tda ADR-15 for iroh and the CouchDB mailbox). vt adds no host
+of its own.
+
+*Added 2026-12-10 (plan 7.1):* the SQLite box runs on Node through **`better-sqlite3` 13**, the
+driver tda's `@tapp/data` tests and `@tapp/patient-cli` already use, so vt adds no package to the
+tree. Its triggers abort UPDATE and DELETE on both tables, with `recursive_triggers` on: without it,
+SQLite's INSERT OR REPLACE removes a held row without firing a delete trigger, which the box's tests
+caught. Rejected: Node's built-in `node:sqlite`, which needs no package but is still marked
+experimental in Node 22 and would be a second driver beside the one tda tests against.
+
+### §3. A bridge to the GotChoices stack
+
+Two more boxes implement the same interfaces over upstream's stack:
+
+| Box | Over |
+| --- | --- |
+| Storage | **Quereus** for the schema and SQL, **Optimystic** for blocks, replication and commits, in a **Sereus** strand |
+| Courier | **Sereus** cadre and strand networking, with **FRET** (`p2p-fret`, Optimystic's distributed hash table) finding the nodes that hold a block, over libp2p |
+
+The bridge boxes live in their own package (`vt-bridge-gotchoices` when code starts), the one place
+in vt where a GotChoices package may be imported. Everything else in vt, and every other CoSys
+package, imports none (AGENTS.md rule 4 as amended). The bridge uses upstream's published packages; it
+copies no upstream source.
+
+On the bridge, pen only is still vt's rule: the storage box's write path refuses overwrite and delete
+before Quereus sees the statement, because a Quereus `NoUpdate`/`NoDelete` constraint refuses only the
+separate update and delete forms.
+
+### §4. The two stacks are bisimilar
+
+Swapping one stack for the other is a natural transformation on models: a change of handler that must
+keep every view (tda ADR-41 §5).
+
+- **Storage, handler independence.** For every log L, the CoSys storage box and the bridge storage box
+  give equal answers to every view and every `asOf` cut. Law G2.
+- **Courier, delivery equivalence.** For every script of sends among parties and every pattern of
+  parties going offline and coming back, each party ends holding the same set of records over either
+  courier. Order and timing are internal steps and are not compared. A weak bisimulation, as in
+  ADR-0009.
+- **End to end.** The differential runner (ADR-0009) runs vt over the CoSys stack and vt over the
+  bridge with the same seeded scripts, and their normalised answers agree. With upstream `vt`, that
+  makes three runs that must agree, modulo the deviation register.
+- **Conformance suites.** Each interface has one suite every box passes before it is wired in, as tda's
+  `BlobStore` has (tda ADR-15).
+
+### §5. What the bridge does not change
+
+The bridge does not bring upstream's behaviour back. The deviations X1 to X7 hold on either stack:
+pen only, validation on arrival, witnessed time, named seals, the time-based vote, the metatypes,
+agents draft and people sign. Only X8 (cadre and strand verbs) reads differently on the bridge,
+because there those verbs reach real cadres and strands.
+
+## Laws
+
+G2, G4, C3, and the new laws:
+
+- **K1.** For every log L and view v, `view_cosys(L, v) = view_bridge(L, v)`.
+- **K2.** For every send script and offline pattern, the final holdings per party are equal over both
+  couriers.
+- **K3.** Never: a write to either storage box that overwrites or deletes a fact record.
+
+## Rejected
+
+- **The bridge as the default.** CoSys does not run the GotChoices stack in its products; the bridge is
+  for working with VoteTorrent's networks and for checking vt against them.
+- **A bridge at the SQL level only** (Quereus behind vt's own SQL). Storage and transport are tied
+  together in Sereus (a strand is both), so the bridge is at the box level.
+
+## Amendment, 2026-12-11: the engine layer, mirrored from upstream
+
+From Risav, that day: "For the rest of the verbs, check how my gotchoices team repo does it and build
+up on that. I have an engine layer that holds the db persistence logic. Optimystic handles the courier
+part." Asked whether vt should run on upstream's engine or mirror it, Risav chose to mirror it in vt's
+own code.
+
+1. **Three layers, as upstream has them.** A verb reads its arguments, calls one engine and shapes the
+   answer; it holds no domain logic (upstream: `packages/vote-cli/src/verbs`). An engine holds one
+   domain's logic and its persistence rules: what it writes, what it reads and what it checks
+   (upstream: `packages/vote-engine`, against the contracts in `packages/vote-core`). Under the
+   engines are the two boxes of §1: the storage box where upstream has Quereus over Optimystic, and
+   the courier box for what Optimystic does between parties.
+2. **One vt engine per upstream engine domain**, with the same operations and meanings, in vt's own
+   code: networks and network (founding, joining, founding bundles), authority and authority
+   configuration, invitations, users, signing and signature tasks, elections and election,
+   registration, association and reassociation, intake, keyholder key generation, keys tasks, key
+   release, and results with tally publication. Each lands with the plan task that builds its verbs.
+3. **Where a vt engine differs from upstream's, a registered deviation says why**, most often X1 and
+   X2: it appends a record where upstream's engine updates or deletes a row (upstream's has 55
+   `UPDATE` and 16 `DELETE` statements at `a8b3835`), and it validates on arrival what upstream checks
+   in SQL constraints.
+4. **Engines import no GotChoices package**, on either stack. Swapping the CoSys boxes for the bridge
+   boxes changes what is under the engines, never the engines (§4).
+5. **The loopback relay is a courier box.** vt's daemons are separate processes that meet through a
+   relay on 127.0.0.1, as upstream's do. The relay forwards a record to a party that is online and
+   keeps a mailbox for one that is not, deleted on collection, so it passes the same conformance
+   suite as every courier. It is a test courier: it never leaves 127.0.0.1, and the default courier
+   stays iroh with CouchDB mailboxes (§2).
+
+Rejected that day: vt's verbs calling `@votetorrent/vote-engine` directly (pen only would not hold,
+Quereus would be used outside the bridge, and it reverses ADR-0000 decision 1); and the bridge storage
+box wrapping `vote-engine` rather than Quereus and Optimystic (the bridge stays at the box level, §3).
+
+## Amendment, 2026-12-11: the bridge's versions
+
+From Risav, that day: "Also use the latest versions of sereus, quereus, optimystic if not already."
+No vt code imports any of them yet; the bridge package starts with plan tasks 7.3 and 7.4. It pins
+these exact versions, the latest on npm that day. Sereus publishes under the `@serfab` scope.
+
+| Stack | Packages | Bridge pins | Upstream `vt` at `a8b3835` |
+| --- | --- | --- | --- |
+| Quereus | `@quereus/quereus`, `@quereus/store`, `@quereus/isolation` | 6.1.1 | 5.10.0, `@quereus/quereus` patched |
+| Optimystic | `@optimystic/db-core`, `@optimystic/db-p2p`, `@optimystic/quereus-plugin-optimystic`, `@optimystic/quereus-plugin-crypto` | 1.32.0 | 1.31.0 |
+| Sereus | `@serfab/cadre-core`, `@serfab/quereus-plugin-sereus` | 2.3.0 | 2.1.0, `@serfab/cadre-core` patched |
+| Sereus | `@serfab/strand-proto` | 0.11.0 | 0.11.0 |
+| FRET | `p2p-fret`, through `@optimystic/db-p2p` | 1.3.0 | 1.3.0 |
+
+Each package in a row moves together, as the latest releases depend on each other at those versions
+(`@optimystic/quereus-plugin-optimystic` 1.32.0 asks for Quereus 6.1, and `@serfab/cadre-core` 2.3.0
+for Optimystic 1.32.0). Moving a row is one commit that updates this table and runs K1 to K3 again.
+Upstream `vt`, the reference the differential runner checks against, stays as built at `a8b3835`.
+
+Upstream patches two of these packages in its own build, and neither latest release carries the
+patch:
+
+- **Quereus.** Upstream treats a context variable as nullable even when it is declared `not null`,
+  so `context.now is not null` is not folded to true when `now` is bound to a JavaScript null (its
+  `UserKey.ExpirationFuture` check relies on this), and it has the storage layer coerce a written
+  row's values as 4.3.1 did. Quereus 6.1.1 does neither.
+- **Sereus.** Upstream's `cadre-core` answers strand-address queries for a node's allow-listed public
+  strands without authentication, takes a hook that refuses a control cohort, and dials control
+  siblings four at a time. `cadre-core` 2.3.0 has none of these.
+
+Upstream's third patch, to `@libp2p/websockets` 10.1.25 (close the socket an aborted dial opened,
+and never send close code 1006), is in the published 10.1.29, which the latest releases resolve to.
+
+The bridge applies no patch: a patched package is upstream source changed in place, and the bridge
+copies none (§3). Before the bridge relies on one of the patched behaviours, its conformance suite
+shows whether the unpatched release changes a verdict, and any difference that remains is
+registered in `docs/spec/deviations.md`, with its ADR, before code depends on it. Whether to raise
+the missing patches with their projects is Risav's call; nothing goes to GotChoices from vt's work.
+
+## Amendment, 2026-12-11: CouchDB mailboxes, and iroh through tda's own addon
+
+**Mailboxes.** `src/boxes/couch-mailbox.ts` keeps each party's mailbox as one CouchDB database,
+`vt_mbox_` and 40 hex digits of the SHA-256 of the party's address. A record is one document whose
+`_id` is the SHA-256 of its wire form, so a record deposited twice is kept once and two records that
+claim one id are kept apart, as every courier keeps them. `collect` deletes exactly the documents
+it read; the database stays, empty, and an empty one does not count against `MAILBOXES`.
+`withMailboxes` puts the store behind any courier's direct path. The courier conformance suite runs
+it behind the loopback relay against a CouchDB double (`test/support/couch-double.ts`), and against
+a real server when `VT_COUCHDB_URL` is set. The server's credentials never reach an error.
+
+**iroh.** The direct path takes no new dependency: tda already builds `piroh-host` as a Node addon
+(`packages/peer-iroh/node`, `npm run iroh:addon`), which the clinic command line loads. vt's iroh
+courier calls the same addon through the same `invoke`, loaded the way
+`apps/clinic/src/cli/iroh-addon.ts` loads it, and without the addon vt says it has no iroh. The
+npm package `@number0/iroh` was not taken: tda ADR-01's 2026-11-24 amendment keeps platform
+primitives inlined, and the addon already is.
+
+`src/boxes/iroh-courier.ts` is that courier. Each party binds one endpoint with no relay, its iroh
+key fresh per join and separate from its signing key, and announces its dial target in a
+`PeerDirectory`; a send is one stream answered `ok` once the receiver's `onArrival` returns. The
+first slice rides piroh's `tapp/sync/1`, the only protocol a plain endpoint accepts; vt's own ALPN
+is a change to `piroh` and is left open in the plan. With CouchDB mailboxes it passes the courier
+conformance suite whenever the addon is built.
+
+## Amendment, 2026-12-11: DataFusion reads the views
+
+`native/views` is DataFusion 55.2.0, the version and features tda's SOMA plans pin (tda ADR-01, as
+amended the same day), built as a Node addon (`npm run vt:views-addon`). vt projects the records a
+view reads into flat tables (`src/views/views.ts`) and the addon runs the view's SQL over them:
+queries only, no DDL, DML or `SET`, no file and no network. Values reach the SQL as rows of a
+`params` table, never spliced into its text. Each view has a fold in `src/election/` as its
+reference, and the view law checks they agree on every seeded log; the folds stay, since the laws
+are stated over them. The log itself stays in the storage box: the addon holds nothing between
+calls.
+
+## Amendment, 2026-12-11: the bridge package is `src/bridge/`, and Quereus comes first
+
+The bridge's boxes implement vt's box interfaces and run in vt's conformance suites, so a separate
+workspace would import vt and be imported by vt's tests. Instead the bridge package is the folder
+`src/bridge/`: the GotChoices packages are vt dependencies at the pinned versions, and
+`test/bridge/fence.test.ts` fails if any file outside that folder imports one (rule 4 of vt's
+`AGENTS.md`). The folder moves with vt when it gets its own repository, and can become a package of
+its own there.
+
+The first slice is `src/bridge/quereus-storage.ts`, the storage box over Quereus 6.1.1 in its memory
+module. It passes the storage conformance suite. Quereus has no triggers; a `check on update,
+delete (false)` constraint stands in for SQLite's, and it holds for UPDATE and DELETE. Quereus 6.1.1
+does not run that check when `INSERT OR REPLACE` removes a held row, so `penGuard`, which reads
+every statement the box runs, is the only guard on that path. The test that shows it is kept as it
+is, so a Quereus release that closes the gap is noticed. Optimystic underneath and a Sereus strand
+around it follow; neither changes the box's interface.
+
+The bridge courier's first slice (same day) is `src/bridge/libp2p-courier.ts`: each party runs the
+client node `@optimystic/db-p2p` 1.32.0's `createLibp2pNode` builds, storing no blocks, and speaks
+`/cosys-vt/courier/1` on it. It passes the courier conformance suite. It finds a party through the
+same `PeerDirectory` as the iroh courier for now; routing through FRET's ring is next. Beside the
+pinned row it needs `@multiformats/multiaddr` 13.0.3 (Apache-2.0 OR MIT), which the Optimystic node
+already brings, declared so the bridge can name an address; every package the bridge added is MIT,
+Apache-2.0, or both.
+
+## Amendment, 2026-12-11: joining a network over the courier
+
+*Context.* Upstream's voter joins a network by redeeming a cadre invitation the founding officer's
+node minted, then opening the network's strand and accepting it when its founding rows hash to the
+digest the join code carries. vt has no cadre and no strand on the default stack, and a daemon was
+on no network until it founded one (plan 2.1).
+
+*Decision.* A peer's membership is its own local state (`src/cadre.ts`, ADR-0001 §4), never
+replicated: an officer's peer mints a one-key pass and keeps it as a write-once file; a joining peer
+proves it holds the pass by signing a join request with it, sent over the courier box to the
+addresses the code names. The officer's peer admits it while the pass runs and has uses left,
+writes the member once, and sends the network's shared records over the same courier. The joining
+peer stores them through a door whose directory is the network's own keys, and only if the founding
+records hash to the code's digest. Requests and answers are courier messages and never reach a
+store. Deviation X8 maps `mint` and `join` field by field.
+
+*Rejected.* Signing an invitation record with the officer's key: upstream's mint asks no token, so
+the key is sealed when `mint` runs, and a record nobody could sign would have to be a draft. Reusing
+the officer invitation records of plan 2.1 (`src/governance/invite.ts`): those are answered once,
+and a voter code admits up to a thousand voters.
+
+*Open.* Records written after the join reach the voter only when replication between daemons is
+built; until then the voter holds the network as it was when it joined.
+
+## Amendment, 2026-12-11: the registration ceremony over officer mailboxes
+
+*Context.* Upstream's voter stages its registration and association requests on the authority's
+strand, and an officer's `peer-sync` imports what is staged there. vt has no strand on the default
+stack, and the voter's peer holds no record that names it to the officer: a joining voter is a
+member of the officer's cadre (the amendment above), not a user of the network.
+
+*Decision.* The voter signs each request as a record of its own key and deposits it in the courier
+mailbox of every officer party it joined through, which the voter's cadre keeps from the join code.
+A request carries that key, and its author is the key's user id, so an officer's door can check a
+voter it has never seen without trusting the key for any other name. The officer's `peer-sync`
+empties its mailbox and takes each record through the arrival door, with the officer's own
+directory and those self-carried keys; what waits for a record it names is tried again at the
+next sync. The registrant's answers travel sealed to an officer's intake key, so the shared store
+holds only the envelope.
+
+*Rejected.* Publishing the voter's `USER` and `USER_KEY` to the network first: upstream's voter is
+not a user of the network, and a network user record per voter would grow every party's store.
+Sending live to the officer's peer: a request must wait for an officer who is offline, which a
+mailbox does and a live send does not.
+
+The officer's decisions, its challenge and its verdict on an answer travel back the same way: the
+officer signs each and deposits it in the mailbox of the party the voter was admitted from (the
+cadre's member record), and the voter takes its mailbox through its door before it reads them.
+
+*Open.* What waits between syncs is kept in memory, so a restarted officer daemon drops it until
+the voter deposits again. Once replication between daemons is built, the voter can read the
+officer's import itself, as upstream's voter reads the strand (deviation X8, `read-decision`).
+
+## Amendment, 2026-12-11: the registrant roster
+
+*Context.* Upstream's approval writes the registrant and its three tiers as rows, and its
+lifecycle actions update the registrant row. vt is pen only.
+
+*Decision.* An approval signs, with the decision, a `registrant` record (status and expiration)
+that enacts it and a `registrant_public` record of the public tier. The private and selective
+tiers are not copied out of the request's envelope: the officer opens it with its intake key when
+a person asks for a tier, and writes it only to a 0600 file. A lifecycle action is a new
+`registrant` record that supersedes the head of its chain; the roster reads the heads. Removing an
+attestation challenge is a retraction of the challenge. An officer's read of a private tier is
+appended, field names only, to its peer's own `access.log`, because a read takes no token and an
+agent does not sign.
+
+*Rejected.* Copying the private tier into a record sealed again to the officers: the envelope
+already is that record, and a second copy is a second thing to keep secret. Signing the access
+event with a standing peer key: an officer signature is reserved to the person (AGENTS rule 5).
+
+Accepted devices (same day). An officer daemon that accepts token attestations (test posture)
+signs, on an answered challenge, an `a` step and an `association` record that enacts it, and
+deposits both to the voter, so the voter reads its own registration from what it holds. Removing
+an association is a retraction of it, deposited to the voter the same way, as are lifecycle
+actions on its registrant.
+
+Re-association (same day). A device that lost its registration asks for it again with a
+self-keyed `association_request` naming no registrant, its evidence sealed to an officer's intake
+key, deposited as the ceremony's requests are. The officer's `c` step names the registrant it
+resolved, and the association the accepted answer enacts supersedes that registrant's live
+associations; a superseded association is retired, with no row deleted and no retirement record
+beside it. The registration code is sealed into the registration request with the voter's
+binding signature, so an officer matches a code without holding the voter's key. Rejected: a
+registrant field on the request filled in by the officer later (a record is never changed), and a
+separate retirement concept (the supersession already says which device went).
+
+Selective disclosure (same day). No record holds a registrant's selective leaves. The officer
+whose intake key opens the registration derives each salt from that key's secret, the registrant
+and the field, and commits the leaves to a root at read time; the disclosure it writes to a 0600
+file can be checked against that root. Rejected: a sealed `registrant_selective` record at
+approval, which only the officers' stores could hold and which would keep salts that the secret
+already gives back.
+
+## Amendment, 2026-12-15: Arrow, Parquet and Flight stay an analytics sidecar, sequenced read-only first
+
+*Context.* Issue #852 proposes Apache Arrow, Parquet and Arrow Flight around Quereus and
+Optimystic: Parquet virtual tables in Quereus, strand compaction into Parquet snapshots, bulk peer
+sync over Arrow IPC, and a desktop Flight SQL server for BI tools. The sketch puts bulk sync
+first and carries illustrative code. Read against Quereus 6.1.1 as pinned here, its module sketch
+does not match the real contract: planning is module-level (`getBestAccessPlan(db, tableInfo,
+request)`), there is no `planData` field to carry a plan (pushed filters arrive in `FilterInfo`
+as constraints and args), columns are declared in the DDL, and the result field is `rows`, not
+`estimatedRows`.
+
+*Decision.* None of it enters the transactional path. Parquet snapshots are derived, read-only
+projections: pen only still holds, a snapshot is never a writable table and never a source of
+truth a view must read. The work, when it is taken, runs in this order, each step gated on the
+one before:
+
+1. **A read-only Parquet virtual-table module in `src/bridge/`**, behind a narrow
+   `ParquetBridge` adapter (schema, projected columns, pushed filters). The first slice proves
+   the module contract against Quereus 6.1.1 with a fake bridge in tests; real Parquet decoding
+   (a Rust crate, or `apache-arrow` in JS) is a separate pinned-dependency decision, not taken
+   here. No new dependency lands with the spike.
+2. **Compaction manifest design before compaction code**: schema version, strand and block range,
+   content hash, who signs the manifest, the rollback horizon after which blocks may compact,
+   and what retention means once originals are gone. Designed in
+   `docs/spec/compaction-manifest.md`; code waits on plan 7.3's persistent bridge store and on
+   the finality and retention answers recorded there.
+3. **Bulk sync protocol**, only after (2): authentication, genesis and schema binding, and CID
+   verification before ingest are requirements, not follow-ups. A stream that ingests first and
+   verifies later would let a peer rewrite history by sending it. Not started.
+4. **Flight SQL**, desktop sidecar only, never in a vt daemon or a health app: signed, expiring
+   tickets (never the raw SQL unsigned), a streaming executor with cancellation and limits, and
+   no token returned to the client. Not started.
+
+*Rejected.* Arrow or Parquet in the core engine: Optimystic's conflict and cohort-commit model
+and Quereus's small-row workloads gain nothing from columnar batches, and Flight's gRPC transport
+does not run in browsers or on phones as a server. Bulk sync first, as sketched: it spends the
+trust budget before the snapshot format it would carry exists. Any `object_store` http/S3 egress
+in a health app: rule 2's host list is closed, and a desktop analytics tool is a different app
+with its own egress decision.
+

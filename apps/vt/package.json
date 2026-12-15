@@ -1,0 +1,34 @@
+{
+  "name": "vt",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CoSys vt: VoteTorrent's workflows as a headless command line, bisimilar to upstream vt (ADR-0000, ADR-0009). Pen only and time-based; every step that depends on an absence waits for a named seal.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "vt": "tsx src/bin/vt.ts",
+    "relay": "tsx src/relay/main.ts",
+    "script": "tsx src/script/main.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lean": "node scripts/lean-check.mjs",
+    "views-addon": "node scripts/build-views-addon.mjs",
+    "read-cost": "tsx scripts/read-cost.ts",
+    "test": "vitest run --config vitest.config.mts",
+    "diff:live": "VT_DIFF_LIVE=1 vitest run --config vitest.config.mts test/diff",
+    "diff:record": "VT_DIFF_LIVE=1 VT_DIFF_RECORD=1 vitest run --config vitest.config.mts test/diff",
+    "diff:record-changed": "VT_DIFF_LIVE=1 VT_DIFF_RECORD=1 VT_DIFF_CHANGED=1 vitest run --config vitest.config.mts test/diff"
+  },
+  "dependencies": {
+    "@cosys/cbor": "0.0.0",
+    "@cosys/crypto": "0.0.0",
+    "@cosys/meta": "0.0.0",
+    "@multiformats/multiaddr": "13.0.3",
+    "@optimystic/db-p2p": "1.32.0",
+    "@quereus/quereus": "6.1.1",
+    "better-sqlite3": "^13.0.3"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "tsx": "4.23.13"
+  }
+}

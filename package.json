@@ -1,0 +1,20 @@
+{
+  "name": "vt-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "vt and the CoSys packages it runs on, extracted from cosys-work/tda (apps/vt and packages/meta, packages/crypto, packages/cosys-cbor) with the layout preserved.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm run test -w vt",
+    "typecheck": "tsc --noEmit -p apps/vt/tsconfig.json",
+    "vt:lean": "npm run lean -w vt"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "5.0.5"
+  }
+}

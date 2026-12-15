@@ -1,0 +1,616 @@
+{
+ "parties": [
+  {
+   "name": "o1",
+   "role": "officer"
+  },
+  {
+   "name": "o2",
+   "role": "officer"
+  },
+  {
+   "name": "o3",
+   "role": "officer"
+  },
+  {
+   "name": "k1",
+   "role": "keyholder"
+  },
+  {
+   "name": "k2",
+   "role": "keyholder"
+  },
+  {
+   "name": "k3",
+   "role": "keyholder"
+  },
+  {
+   "name": "va",
+   "role": "voter"
+  },
+  {
+   "name": "vb",
+   "role": "voter"
+  },
+  {
+   "name": "vc",
+   "role": "voter"
+  },
+  {
+   "name": "vd",
+   "role": "voter"
+  },
+  {
+   "name": "t1",
+   "role": "tsa"
+  },
+  {
+   "name": "t2",
+   "role": "tsa"
+  }
+ ],
+ "steps": [
+  {
+   "at": 1,
+   "as": "o1",
+   "verb": "create-election",
+   "args": {
+    "json": "{\"title\": \"Board 2027\", \"officers\": [\"o1\", \"o2\", \"o3\"], \"officerNeed\": 2, \"tsas\": [\"t1\", \"t2\"], \"tsaNeed\": 2, \"ballots\": [{\"id\": \"chair\", \"options\": [\"asha\", \"bimal\"]}], \"registrationEnds\": 10, \"draftsClose\": 20, \"castingOpens\": 21, \"castingCloses\": 30, \"keyholders\": [\"k1\", \"k2\", \"k3\"], \"keyholderNeed\": 2}"
+   },
+   "save": "e"
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k1",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k2",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "k3",
+   "verb": "dkg-status",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "va",
+   "verb": "register",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "vb",
+   "verb": "register",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "vc",
+   "verb": "register",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 2,
+   "as": "vd",
+   "verb": "register",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 3,
+   "as": "o1",
+   "verb": "tasks",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 4,
+   "as": "o1",
+   "verb": "approve",
+   "args": {
+    "election": "$e.election",
+    "voter": "va"
+   }
+  },
+  {
+   "at": 4,
+   "as": "o2",
+   "verb": "approve",
+   "args": {
+    "election": "$e.election",
+    "voter": "va"
+   }
+  },
+  {
+   "at": 4,
+   "as": "o1",
+   "verb": "approve",
+   "args": {
+    "election": "$e.election",
+    "voter": "vb"
+   }
+  },
+  {
+   "at": 4,
+   "as": "o2",
+   "verb": "approve",
+   "args": {
+    "election": "$e.election",
+    "voter": "vb"
+   }
+  },
+  {
+   "at": 4,
+   "as": "o1",
+   "verb": "approve",
+   "args": {
+    "election": "$e.election",
+    "voter": "vc"
+   }
+  },
+  {
+   "at": 4,
+   "as": "o2",
+   "verb": "approve",
+   "args": {
+    "election": "$e.election",
+    "voter": "vc"
+   }
+  },
+  {
+   "at": 4,
+   "as": "o1",
+   "verb": "refuse",
+   "args": {
+    "election": "$e.election",
+    "voter": "vd"
+   }
+  },
+  {
+   "at": 4,
+   "as": "o2",
+   "verb": "refuse",
+   "args": {
+    "election": "$e.election",
+    "voter": "vd"
+   }
+  },
+  {
+   "at": 5,
+   "as": "va",
+   "verb": "read-decision",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 10,
+   "as": "o1",
+   "verb": "roll-final",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 10,
+   "as": "o2",
+   "verb": "roll-final",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 11,
+   "as": "va",
+   "verb": "cast",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair",
+    "choice": "asha"
+   }
+  },
+  {
+   "at": 12,
+   "as": "va",
+   "verb": "cast",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair",
+    "choice": "bimal"
+   }
+  },
+  {
+   "at": 12,
+   "as": "vb",
+   "verb": "cast",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair",
+    "choice": "bimal"
+   }
+  },
+  {
+   "at": 13,
+   "as": "vc",
+   "verb": "cast",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair",
+    "choice": "asha"
+   }
+  },
+  {
+   "at": 14,
+   "as": "va",
+   "verb": "drafts",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair"
+   }
+  },
+  {
+   "at": 15,
+   "as": "va",
+   "verb": "send",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair"
+   }
+  },
+  {
+   "at": 20,
+   "as": "t1",
+   "verb": "stamp",
+   "args": {
+    "election": "$e.election",
+    "event": "drafts_close"
+   }
+  },
+  {
+   "at": 20,
+   "as": "t2",
+   "verb": "stamp",
+   "args": {
+    "election": "$e.election",
+    "event": "drafts_close"
+   }
+  },
+  {
+   "at": 20,
+   "as": "k3",
+   "verb": "release",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 20,
+   "as": "va",
+   "verb": "cast",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair",
+    "choice": "asha"
+   }
+  },
+  {
+   "at": 21,
+   "as": "va",
+   "verb": "send",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair"
+   }
+  },
+  {
+   "at": 21,
+   "as": "vb",
+   "verb": "send",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair"
+   }
+  },
+  {
+   "at": 22,
+   "as": "vc",
+   "verb": "send",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair"
+   }
+  },
+  {
+   "at": 23,
+   "as": "va",
+   "verb": "receipt",
+   "args": {
+    "election": "$e.election",
+    "ballot": "chair"
+   }
+  },
+  {
+   "at": 24,
+   "as": "o1",
+   "verb": "tally",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 30,
+   "as": "t1",
+   "verb": "stamp",
+   "args": {
+    "election": "$e.election",
+    "event": "polls_closed"
+   }
+  },
+  {
+   "at": 30,
+   "as": "t2",
+   "verb": "stamp",
+   "args": {
+    "election": "$e.election",
+    "event": "polls_closed"
+   }
+  },
+  {
+   "at": 30,
+   "as": "k1",
+   "verb": "release",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 30,
+   "as": "vb",
+   "verb": "keyholders",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 30,
+   "as": "k2",
+   "verb": "release",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 31,
+   "as": "o1",
+   "verb": "tally",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 31,
+   "as": "o1",
+   "verb": "publish",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 31,
+   "as": "vb",
+   "verb": "results",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 32,
+   "as": "o3",
+   "verb": "publish",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 32,
+   "as": "vb",
+   "verb": "results",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 33,
+   "as": "o2",
+   "verb": "anchor",
+   "args": {
+    "election": "$e.election",
+    "store": "test-store"
+   }
+  },
+  {
+   "at": 33,
+   "as": "o1",
+   "verb": "certify-election",
+   "args": {
+    "election": "$e.election",
+    "outcome": "positive",
+    "statement": "counted as published"
+   }
+  },
+  {
+   "at": 33,
+   "as": "o3",
+   "verb": "certifications",
+   "args": {
+    "election": "$e.election"
+   }
+  },
+  {
+   "at": 34,
+   "as": "o2",
+   "verb": "certify-election",
+   "args": {
+    "election": "$e.election",
+    "outcome": "positive",
+    "statement": "counted as published"
+   }
+  },
+  {
+   "at": 34,
+   "as": "o3",
+   "verb": "certifications",
+   "args": {
+    "election": "$e.election"
+   }
+  }
+ ]
+}

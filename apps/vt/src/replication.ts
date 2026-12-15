@@ -1,0 +1,78 @@
+/**
+ * Replication between the peers of a network (plan 2.2, law C6): what one peer writes of a network's
+ * shared records reaches every peer it knows on that network, and through an officer's peer, every
+ * other member.
+ *
+ * A peer knows the parties of its networks from its cadre: an officer's peer the members it admitted,
+ * a member's peer the parties it was admitted through. After each verb call and each arrival the
+ * peer sends every shared record it holds and has not yet handed to a party, to that party. A record
+ * counts as handed only once the courier says it was delivered, so a party that was offline gets it
+ * at a later push. A peer that boots again hands its whole log again; the receiving door keeps a copy
+ * of a held record as the same fact.
+ *
+ * Only shared records travel: an officer's authority records, drafts and final votes never leave the
+ * peer through here (ADR-0005, law T9), as the shared registry does not admit them. Pushes are pen
+ * only: a record once handed is never taken back, and a receiver only appends, so peers that have
+ * handed each other everything hold the same shared records (CALM: the union of logs is monotone).
+ *
+ * @module
+ */
+
+import type { Rec, Registry as Concepts } from '@cosys/meta';
+
+import type { CourierBox } from './boxes/courier';
+import type { StorageBox } from './boxes/storage';
+import type { Cadre } from './cadre';
+import { INVITATION_ANSWER, USER_KEY, key } from './concepts';
+
+export class Replicator {
+  /** Ids handed to each party this boot. */
+  private readonly handed = new Map<string, Set<string>>();
+  private turn: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly storage: StorageBox,
+    private readonly courier: () => CourierBox | null,
+    private readonly cadre: Cadre,
+    private readonly shared: () => Concepts,
+  ) {}
+
+  /** Hands every party what it lacks; pushes run one at a time, in call order. */
+  push(): Promise<void> {
+    const next = this.turn.then(() => this.once());
+    this.turn = next.catch(() => undefined);
+    return next;
+  }
+
+  private async once(): Promise<void> {
+    const courier = this.courier();
+    if (!courier) return;
+    const parties = this.cadre.parties().filter((p) => p !== courier.party);
+    if (parties.length === 0) return;
+    const shared = this.shared();
+    // Acceptances first, then user keys: a receiver takes a user's first key once an acceptance
+    // vouches for the user, and the user's records once it holds the key.
+    const rank = (r: Rec): number =>
+      r.concept === key(INVITATION_ANSWER) ? 0 : r.concept === key(USER_KEY) ? 1 : 2;
+    const records: Rec[] = (await this.storage.log())
+      .filter((r) => shared.admits(r))
+      .map((r, i) => ({ r, i }))
+      .sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i)
+      .map(({ r }) => r);
+    for (const party of parties) {
+      let handed = this.handed.get(party);
+      if (!handed) this.handed.set(party, (handed = new Set()));
+      for (const r of records) {
+        if (handed.has(r.id)) continue;
+        let sent: string;
+        try {
+          sent = await courier.send(party, r);
+        } catch {
+          sent = 'unreachable';
+        }
+        if (sent !== 'delivered') break; // offline now: the rest waits for a later push
+        handed.add(r.id);
+      }
+    }
+  }
+}

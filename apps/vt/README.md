@@ -1,0 +1,44 @@
+# vt
+
+CoSys's implementation of VoteTorrent's workflows as a headless command line, bisimilar to upstream
+VoteTorrent's `vt` and following its core specs, except where it fixes or improves them. Its records
+are MACER records and its behaviour is MAVEN. Storage and transport are boxes: CoSys's stack by
+default (SQLite, DataFusion, CouchDB on k3s for mailboxes, iroh), with a bridge to Sereus,
+Optimystic, Quereus and FRET, the two bisimilar; every step that depends on an absence waits for a named
+seal, and nothing stored is ever overwritten or deleted.
+
+For now vt lives in `cosys-work/tda` at `apps/vt/` (Risav, 2026-12-10), until it has a repository of its
+own; `git subtree split --prefix apps/vt` then gives that repository its history. It is the tda
+workspace `vt`, and depends on `@cosys/meta` and `@cosys/crypto` by name.
+
+## Running it
+
+- `npm run vt:test` from the repository root: typecheck and every test, including the laws, the
+  ratchet and the differential runner against upstream's recorded answers. It runs in `verify`.
+- `npm run relay -w vt -- --key-file <path>` starts vt's loopback relay; put the
+  `RELAY_MULTIADDR=` line it prints in a 0600 `relay.env`.
+- `npm run vt -w vt -- <role> start --state <run>/<party>/<label> --relay <relay.env> --party <party>`
+  starts a daemon, with its state outside this repository; `npm run vt -w vt -- <role> <verb> --peer <dir>`
+  calls it.
+- `npm run diff:live -w vt` runs upstream live beside vt, with `VT_UPSTREAM` naming a built clone
+  (`docs/baseline.md` says how to build one); `npm run diff:record -w vt` records its answers again.
+
+Start with `docs/adr/0000-what-vt-is.md`, then `docs/adr/0009-bisimulation.md` and `docs/plan.md`.
+
+| Path | What it is |
+| --- | --- |
+| `docs/adr/` | Decisions, one per topic, Proposed until accepted |
+| `docs/plan.md` | The work, in order, each task closed by its laws |
+| `docs/spec/verbs.md` | Every upstream `vt` verb, with its track and bisimulation status |
+| `docs/spec/deviations.md` | Where vt deliberately differs from upstream, and what is compared instead |
+| `docs/spec/laws.md` | The law catalogue A to H and T1 to T9 |
+| `docs/spec/time-based-vote.md` | The vote: private drafts, a witnessed close, cast together |
+| `docs/spec/lean/VoteTime.lean` | Lean model of the time laws, proved; `npm run vt:lean` checks it |
+| `docs/handoff.md` | The brief for the session that starts the build |
+| `docs/baseline.md` | Upstream's baseline and what vt carries so far (plan 0.1) |
+| `src/concepts.ts`, `src/schema/upstream-tables.ts` | vt's concepts in three registries, and each of upstream's 80 tables mapped to them or explained (plan 1.1, ADR-0001) |
+| `src/verbs/officer.ts`, `src/governance/`, `src/vault.ts` | The officer verbs `found`, `authority-id`, `network` and `admin`: the founding records, the recent order, and the officer's key under the approval token (plan 2.1, ADR-0007) |
+| `src/validation.ts`, `src/door.ts` | A validator for each concept vt writes, and the door every record from another party enters a store by (plan 1.3, ADR-0002) |
+| `src/translation/`, `src/views/governance.ts` | T from upstream's rows to vt's records and back, and the `network` and `admin` reads it is checked against (plan 1.4, ADR-0007) |
+| `src/election/`, `src/script/` | The election core and a script runner over in-process parties (`npm run script -w vt -- <script.json>`); not yet served by the daemons |
+| `scenarios/` | Scripts the runner plays, each also a test |

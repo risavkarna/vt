@@ -1,0 +1,32 @@
+{
+  "name": "@cosys/crypto",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The one @noble seam (ADR-03): every primitive both apps use, the entropy source, and the byte, base64 and ULID helpers built on it. PLAN M12-B2.",
+  "ring": [
+    "transport"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "vitest run --config vitest.config.mts"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "shamir-secret-sharing": "0.0.4",
+    "zod": "^4.6.6"
+  },
+  "peerDependencies": {
+    "expo-crypto": "~57.0.3"
+  },
+  "peerDependenciesMeta": {
+    "expo-crypto": {
+      "optional": true
+    }
+  }
+}
