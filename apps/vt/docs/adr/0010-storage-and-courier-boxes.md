@@ -370,6 +370,15 @@ sidecar core answers SQL over the snapshot tables, which are projections of `@co
 records under electoral concepts; daemon verbs and the schema layer are unchanged by any of
 this. Bulk sync (step 3) applies into the same SQLite-backed box through the same door.
 
+Block timestamp tokens landed the same day in the core: witnessed stamps on a block, an
+officer-side sweep in the daemon's witness poll for blocks whose voter side fetched none, and
+tally judging a block by its token time when a declared quorum stamped it. The upstream
+branch's `VoteDispute` table waits for the pin to move to schema version 6: at the pinned
+commit the tally's disputed list (flat, per voter) is the recorded shape the differential
+compares, and changing it mid-pin would break that comparison for shape alone. The behaviours
+underneath already match there: a pool refuses both of two different finals, a resend and a
+redelivery are not disputes, and a voter's first counted block stands.
+
 *Rejected.* Arrow or Parquet in the core engine: Optimystic's conflict and cohort-commit model
 and Quereus's small-row workloads gain nothing from columnar batches, and Flight's gRPC transport
 does not run in browsers or on phones as a server. Bulk sync first, as sketched: it spends the
