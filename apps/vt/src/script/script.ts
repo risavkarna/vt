@@ -72,9 +72,16 @@ async function internal(w: World): Promise<void> {
 
 /**
  * Runs a script and returns one outcome per step. A refused step does not stop the script. Pass a
- * world to look at the parties' stores afterwards.
+ * world to look at the parties' stores afterwards. `onStep` (benchmarks) is called after each
+ * step with its index and wall time in milliseconds, internal settling included in the next
+ * step's span by construction of the loop below: the clock starts before the verb and the
+ * hook fires after settling, so a step's time carries the settle it provoked.
  */
-export async function run(script: Script, w = new World(script.parties)): Promise<Outcome[]> {
+export async function run(
+  script: Script,
+  w = new World(script.parties),
+  opts: { readonly onStep?: (index: number, ms: number) => void } = {},
+): Promise<Outcome[]> {
   const saved = new Map<string, Answer>();
   const out: Outcome[] = [];
   let last = -Infinity;
@@ -82,6 +89,7 @@ export async function run(script: Script, w = new World(script.parties)): Promis
     if (s.at < last) throw new Error(`step ${i} goes back in time`);
     last = s.at;
     w.now = s.at;
+    const began = performance.now();
     const base = { step: i, as: s.as, verb: s.verb };
     try {
       const role = (() => {
@@ -102,6 +110,7 @@ export async function run(script: Script, w = new World(script.parties)): Promis
       out.push({ ...base, refused: err instanceof Error ? err.message : String(err) });
     }
     await internal(w);
+    opts.onStep?.(i, Math.round(performance.now() - began));
   }
   return out;
 }

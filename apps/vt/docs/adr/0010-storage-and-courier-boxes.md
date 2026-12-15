@@ -386,3 +386,16 @@ trust budget before the snapshot format it would carry exists. Any `object_store
 in a health app: rule 2's host list is closed, and a desktop analytics tool is a different app
 with its own egress decision.
 
+*Amendment, 2026-12-15 (Substrait).* Substrait produce and consume landed the same day in the
+extracted packages in cosys-work/cosys (`@cosys/datafusion` over a new
+`cosys-datafusion-core`, and `cosys-flight-core` answering `CommandStatementSubstraitPlan`
+tickets alongside SQL tickets; round-trip tests in both cores). The vendoring lag is recorded,
+not hidden: vt's vendored crates and loaders still answer SQL text only until that change is
+mirrored here, at which point this note is struck. Separately, measured the same day: the
+bridge-stack daemon cannot yet complete the `pooled` election script. A founding now lists the
+bridge node's own listen address (so `found` passes), but a voter's registration and association
+records are quarantined at the officer as `unknown author` because the voter's user key never
+reaches the officer on that stack; the default-stack daemon completes the same script in
+671.8 s wall. The bridge timings that hold are the in-process ones in
+`docs/review/2026-12-15-benchmarks.md`.
+

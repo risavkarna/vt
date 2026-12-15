@@ -73,7 +73,7 @@ export async function joinLibp2p<B = unknown>(
   party: string,
   onArrival: Arrival<B>,
   mailboxes: Mailboxes = new Mailboxes(),
-): Promise<CourierBox<B>> {
+): Promise<CourierBox<B> & { readonly address: string }> {
   if (!PARTY.test(party)) throw new CourierError('bad-party');
   const node = (await createLibp2pNode({
     networkName: network,
@@ -140,6 +140,9 @@ export async function joinLibp2p<B = unknown>(
 
   return {
     party,
+    // This node's own listen multiaddr, announced in the directory: the contact a founding
+    // lists on this stack, where no relay is dialed and peers find each other by that directory.
+    address: target,
     send: async (to, record) => {
       live();
       return deliver(to, checked(to, record));

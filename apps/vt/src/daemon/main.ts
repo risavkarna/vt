@@ -209,14 +209,18 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     }
   } else if (stack === 'bridge') {
     // Peers of one party find each other in the party's stack directory beside their state dirs.
+    // No relay is dialed on this stack; a founding lists this node's own listen address, which
+    // is the contact the directory announces for it.
     try {
-      courier = await bridgeCourier(
+      const joined = await bridgeCourier(
         join(dirname(peerDir), 'stack-directory'),
         opts.party,
         peerId,
         onArrival,
         deps.mailboxes,
       );
+      courier = joined;
+      relays = [joined.address];
     } catch {
       release();
       return fail('relay');
