@@ -100,7 +100,7 @@ export async function bridgeCourier<B = unknown>(
   party: string,
   onArrival: Arrival<B>,
   mailboxes?: Mailboxes,
-): Promise<CourierBox<B>> {
+): Promise<CourierBox<B> & { readonly address: string }> {
   return joinLibp2p<B>(new FileDirectory(dir), network, party, onArrival, mailboxes ?? new Mailboxes());
 }
 
