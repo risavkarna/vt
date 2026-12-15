@@ -28,7 +28,14 @@ the cadre's owner keys in its control database and removes one with `CadreNode.r
 re-vouches the rows the removed key vouched. C keeps the owner set as this peer's own append-only
 `owners.log`, as a cadre invitation is (ADR-0001 §4), so a removal is one local entry and there is
 nothing to re-vouch. Arguments, the order of checks, refusal codes and the last-owner and self
-blocks are U's; `remove-owner` works as U's does since `gotchoices/votetorrent` `7bd4d442`.
+blocks are U's; `remove-owner` completes the removal as U's does at `1261a4c`.
+
+At the pinned commit `a8b3835` the removal itself does not complete upstream: a well-formed
+removal is refused `remove-owner-failed` (the cadre removal throws and
+`workflows/src/authority/cadre-owners.ts` maps it to `failed`), where C removes the entry and
+answers `removed: true`. So `remove-owner` is a deviation at the pin: served and covered by the
+daemon test in `test/verbs/owners.test.ts`, not drawn by differential scripts, and its success is
+not compared. The other owner verbs compare as the table below writes them.
 
 | Field | C's meaning | Compared as |
 | --- | --- | --- |

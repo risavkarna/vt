@@ -149,9 +149,11 @@ signature tasks, elections and election.
       before its 600 draws, so it reaches every verb's answer by construction. Open: `task-sign`, `join`, `mint` and `invite-authority`,
       which need a second officer peer in the runner; `resend-invite` and `cancel-invite`, which
       wait for a decision on how a daemon signs without a token.)*
-      *(2026-12-15: `remove-owner` is built, with upstream's last-eight naming, last-owner and self
-      blocks and `{key8, removed, ms}` answer, and a daemon test beside `test/verbs/owners.test.ts`;
-      it stays `built` until the re-recorded transcript carries its success. `replace-signing-key`
+      *(2026-12-15: `remove-owner` is served, with upstream's last-eight naming, last-owner and self
+      blocks and `{key8, removed, ms}` answer, and a daemon test in `test/verbs/owners.test.ts`.
+      At the pinned `a8b3835` upstream's removal fails (`remove-owner-failed`), so the verb is a
+      deviation there (X8) rather than `bisimilar`: vt completes the removal as upstream does at
+      `1261a4c`. `replace-signing-key`
       is refused rather than left todo, registered as deviation X11: a vt user id is H16 of its
       signing key, so a replacement key would be another user and orphan its records. Deviation
       verbs are served and tested directly; the differential generator no longer draws them.)*

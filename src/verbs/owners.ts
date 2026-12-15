@@ -7,8 +7,10 @@
  * - `capability` (officer and keyholder): can this peer mint voter join codes;
  * - `owner-setup`: make this peer's identity key the owner while the cadre has none;
  * - `owners`, `owner-key`, `add-owner`, `remove-owner`: read, hand over, add and remove owner keys.
- *   `remove-owner` works as upstream's does since `7bd4d442`, and refuses the last owner, its own
- *   key, and a caller that holds no owner key, as upstream's `removalBlock` does.
+ *   `remove-owner` completes the removal as upstream's does at `1261a4c`; at the pinned `a8b3835`
+ *   upstream's removal fails (`remove-owner-failed`), so the verb is a deviation there (X8), and it
+ *   refuses the last owner, its own key, and a caller that holds no owner key, as upstream's
+ *   `removalBlock` does.
  *
  * @module
  */
