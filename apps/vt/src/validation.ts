@@ -1781,9 +1781,26 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
       }),
     ),
 
-  [key(WITNESS_STAMP)]: (r, held) =>
-    shaped(r, ['event', 'at'], () => {
-      const b = r.body as StampBody;
+  [key(WITNESS_STAMP)]: (r, held) => {
+    const b = r.body as { event: string; at: number; block?: string };
+    if (b.event === 'block') {
+      return shaped(r, ['event', 'at', 'block'], () => {
+        const [id] = targets(r, 'seals');
+        const block = id === undefined ? undefined : held.get(id);
+        if (id === undefined || !block || block.concept !== key(VOTE_BLOCK) || b.block !== id)
+          return ok(false, 'a block stamp names its block');
+        return election(held, (block.body as BlockBody).election, (e) =>
+          all(
+            () => ok(only(r, 'seals', id), 'a block stamp names only its block'),
+            () => ok(e.tsas.includes(r.author), `${r.author} is not a TSA of this election`),
+            () => ok(r.entity === `${id}/timestamp`, "a block stamp's entity is <block>/timestamp"),
+            () => ok(b.at === r.stamp, 'a stamp is stamped at the time it witnesses'),
+          ),
+        );
+      });
+    }
+    return shaped(r, ['event', 'at'], () => {
+      const sb = r.body as StampBody;
       const [id] = targets(r, 'seals');
       return election(held, id, (e, eid) =>
         all(
@@ -1791,14 +1808,15 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           () => ok(e.tsas.includes(r.author), `${r.author} is not a TSA of this election`),
           () =>
             ok(
-              b.event === 'drafts_close' || b.event === 'polls_closed',
+              sb.event === 'drafts_close' || sb.event === 'polls_closed',
               'it stamps drafts_close or polls_closed',
             ),
-          () => ok(r.entity === `${eid}/${b.event}`, "a stamp's entity is <election>/<event>"),
-          () => ok(b.at === r.stamp, 'a stamp is stamped at the time it witnesses'),
+          () => ok(r.entity === `${eid}/${sb.event}`, "a stamp's entity is <election>/<event>"),
+          () => ok(sb.at === r.stamp, 'a stamp is stamped at the time it witnesses'),
         ),
       );
-    }),
+    });
+  },
 
   [key(DKG_COMMIT)]: (r, held) =>
     ceremony(
