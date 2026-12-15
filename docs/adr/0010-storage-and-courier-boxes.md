@@ -347,7 +347,9 @@ one before:
    here. No new dependency lands with the spike.
 2. **Compaction manifest design before compaction code**: schema version, strand and block range,
    content hash, who signs the manifest, the rollback horizon after which blocks may compact,
-   and what retention means once originals are gone. Not started.
+   and what retention means once originals are gone. Designed in
+   `docs/spec/compaction-manifest.md`; code waits on plan 7.3's persistent bridge store and on
+   the finality and retention answers recorded there.
 3. **Bulk sync protocol**, only after (2): authentication, genesis and schema binding, and CID
    verification before ingest are requirements, not follow-ups. A stream that ingests first and
    verifies later would let a peer rewrite history by sending it. Not started.
