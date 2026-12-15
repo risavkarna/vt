@@ -182,14 +182,22 @@ not yet: B1 B2 B4 B5
 not yet: C1 C2 C4
 not yet: D2 D3
 not yet: E1 E7 E8
-not yet: F4
-not yet: G1 G2 G3 G4
-not yet: H5
+not yet: G1 G3 G4
 not yet: T2 T7
 ```
 
 Kept so far: C3 for the read verbs, through the command line and the in-process door (plan 0.3).
 It covers each verb as it is built, since the doors law draws from every verb vt serves.
+
+Kept 2026-12-15: H5 by `test/election/seals.test.ts` (the witness seal against a restated oracle
+over seeded stamps, the roll and result seals over distinct officers, an outsider's forged roll
+signature sealing nothing); F4 by `test/election/election.test.ts` (every voter in a committed
+block finds that block in the log); G2 by `test/boxes/storage.test.ts` (the in-process, SQLite and
+Quereus boxes give equal logs, views and as-of cuts over seeded logs) beside the three-way
+differential of plan 7.5. G3's tests cover the network and admin reads
+(`test/translation/network.test.ts`) but the translation does not yet cover every table a read verb
+shows, so G3 stays on the list, as do G1 and G4, which rest on model proofs (plan P.3) and have no
+code test yet.
 
 Proved on the model, 2026-12-11 (plan P.1): T4 as `live_perm`, for a log whose version ids are
 distinct, and T5 as `live_stable_after_seal`, for an extension whose versions are outside the cut,

@@ -4,7 +4,7 @@ import { forAll, keeps } from '../support/law';
 
 import { PenLog, draftLeak, gen, type Rec } from '@cosys/meta';
 
-import { FINAL_VOTE, sharedRegistry, key, voteDraft } from '../../src/concepts';
+import { FINAL_VOTE, VOTE_BLOCK, sharedRegistry, key, voteDraft } from '../../src/concepts';
 import {
   createElection,
   draftWindow,
@@ -333,6 +333,46 @@ describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
       expect(result(two, ELECTION, EID, roll)).toMatchObject({ status: 'sealed' });
       const anchored = two.append(anchor('o1', EID, two, 'test-store', 32));
       expect(anchorsMatch(anchored, EID)).toBe(true);
+    },
+  );
+
+  keeps(
+    'F4',
+    'every voter in a committed block can find that block in the log they hold',
+    () => {
+      forAll(
+        'F4 receipt',
+        gen.array(gen.pick(['asha', 'bimal'] as const) as never, 4),
+        (picks) => {
+          if (picks.length !== 4) return true; // the shrinker's floor, not a case
+          const voters = ['v1', 'v2', 'v3', 'v4'];
+          const choices: Record<string, string> = {};
+          voters.forEach((v, i) => (choices[v] = picks[i] as string));
+          const log = election(choices);
+          const blocks = log.records().filter((r) => r.concept === key(VOTE_BLOCK));
+          // The receipt search a voter makes: scan the log for this election's block naming them.
+          const find = (voter: string) =>
+            log
+              .records()
+              .find(
+                (r) =>
+                  r.concept === key(VOTE_BLOCK) &&
+                  (r.body as { election: string }).election === EID &&
+                  ((r.body as { voters: readonly string[] }).voters as readonly string[]).includes(
+                    voter,
+                  ),
+              );
+          return (
+            blocks.length > 0 &&
+            blocks.every((b) =>
+              ((b.body as { voters: readonly string[] }).voters as readonly string[]).every(
+                (v) => find(v)?.id === b.id,
+              ),
+            )
+          );
+        },
+        { seed: 3, runs: 40 },
+      );
     },
   );
 

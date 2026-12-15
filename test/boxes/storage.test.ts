@@ -134,6 +134,33 @@ for (const [name, make] of BOXES) {
   });
 }
 
+keeps(
+  'G2',
+  'the CoSys and bridge storage boxes give equal logs, views and as-of cuts for every seeded log',
+  async () => {
+    await forAllAsync(
+      'G2: handler independence of the storage boxes',
+      (r) => ({ records: gen.array(record, 30)(r), t: gen.int(-1, 21)(r) }),
+      async ({ records, t }) => {
+        const logs: string[] = [];
+        for (const [, make] of BOXES) {
+          const box = await make();
+          for (const x of records) await box.append(x);
+          logs.push(
+            json(await box.log()),
+            json(await box.log(t)),
+            json(await box.view(byConcept)),
+            json(await box.view(byConcept, t)),
+          );
+        }
+        // Every box against the first: in-process, SQLite and Quereus agree on the same log.
+        return logs.every((x, i) => i < 4 || x === logs[i % 4]);
+      },
+      { seed: 11, runs: 60 },
+    );
+  },
+);
+
 /** K3 over seeded runs of appends, repeats and quarantines; throws `LawFailure` with its seed. */
 async function penOnly(make: () => StorageBox<Body> | Promise<StorageBox<Body>>): Promise<void> {
   type Step = { readonly op: 'append' | 'again' | 'quarantine'; readonly r: Rec<Body> };
