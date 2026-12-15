@@ -101,7 +101,7 @@ The two daemon walls are 2.0 s apart because both runs wait on the same scripted
 last pause alone floors a run at about 670 s), so they hide the per-step difference. Read the
 per-step cost in-process, where the same 66-step election script runs with no processes and no
 transport waits: 1.38 s median `run()` time on the bridge stack against 0.83 s (memory storage)
-and 0.82 s (SQLite), fresh store per run, median of 3, process startup excluded. Per send, the
+and 0.82 s (SQLite), fresh store per run, median of 3, process startup excluded. Memory storage is the script runner's default box: a log held in process memory, records copied in and out as JSON, nothing on disk, and a fresh empty store for each run. SQLite swaps that box for a per-party file and changes nothing else. The in-process courier hub in the send numbers that follow is a separate component, the transport both stacks share in-process, not a store. Per send, the
 libp2p bridge courier measured 0.69 ms for a 1 KB body against 0.0043 ms for the in-process hub
 (200 sequential sends). On the work itself the bridge stack pays about 1.7 times per step, all
 of it in box calls into Quereus.
