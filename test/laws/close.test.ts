@@ -8,7 +8,7 @@ import { expect } from 'vitest';
 import { formBlocks, tally } from '../../src/election/count';
 import { sealVote } from '../../src/election/keys';
 import { blockRecord } from '../../src/election/pool';
-import { stamp } from '../../src/election/witness';
+import { stamp, stampBlock, unstampedBlocks } from '../../src/election/witness';
 import { keeps } from '../support/law';
 import {
   EID,
@@ -97,5 +97,56 @@ keeps(
     expect(t?.excluded.some((x) => x.block === twice.id && /a voter appears twice/.test(x.reason))).toBe(
       true,
     );
+  },
+);
+
+keeps(
+  'E4',
+  'a block timestamped by a quorum of TSAs is judged by its token time, not its stamp',
+  () => {
+    const cast = castElection({ v1: 'asha', v2: 'bimal', v3: 'bimal' });
+    let log = cast.log
+      .append(stamp('t1', EID, 'polls_closed', 28))
+      .append(stamp('t2', EID, 'polls_closed', 28));
+    for (const h of HOLDERS.slice(0, 2)) log = log.append(h.release(log, 28));
+    const roll = ['v1', 'v2', 'v3'];
+
+    // Stamped after the witnessed close (29 > 28) but tokened at 27 by two declared TSAs: the
+    // time check passes, so the only refusal left is the duplicate voter.
+    const late = block(['v1', 'v2', 'v3'], 29);
+    const withTokens = log
+      .append(late)
+      .append(stampBlock('t1', late.id, 27))
+      .append(stampBlock('t2', late.id, 27));
+    const t1 = tally(withTokens, ELECTION, EID, roll);
+    expect(
+      t1?.excluded.some((x) => x.block === late.id && /already counted/.test(x.reason)),
+    ).toBe(true);
+
+    // Stamped before the close (25) but tokened after it (29): excluded on time alone.
+    const early = block(['v1', 'v2', 'v3'], 25);
+    const t2 = tally(
+      log.append(early).append(stampBlock('t1', early.id, 29)).append(stampBlock('t2', early.id, 29)),
+      ELECTION,
+      EID,
+      roll,
+    );
+    expect(
+      t2?.excluded.some((x) => x.block === early.id && /outside the casting period/.test(x.reason)),
+    ).toBe(true);
+  },
+);
+
+keeps(
+  'E4',
+  'the sweeper work list is exactly the blocks this TSA has not stamped',
+  () => {
+    const cast = castElection({ v1: 'asha', v2: 'bimal', v3: 'bimal' });
+    const extra = block(['v1', 'v2', 'v3'], 25);
+    const log = cast.log.append(extra);
+    expect(unstampedBlocks(log, EID, 't1')).toContain(extra.id);
+    const stamped = log.append(stampBlock('t1', extra.id, 26));
+    expect(unstampedBlocks(stamped, EID, 't1')).not.toContain(extra.id);
+    expect(unstampedBlocks(stamped, EID, 't2')).toContain(extra.id);
   },
 );

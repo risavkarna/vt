@@ -17,7 +17,7 @@ import { canonicalJson, record, sha256 } from '../records';
 import { officerRule, type ElectionBody } from './election';
 import { openVote, releasedSecret } from './keys';
 import type { FinalBody } from './vote';
-import { witnessedAt } from './witness';
+import { blockTime, witnessedAt } from './witness';
 
 export const POOL_MIN = 3;
 export const POOL_MAX = 16;
@@ -147,7 +147,9 @@ export function tally(
   const secret = releasedSecret(log, election, electionId);
   if (!secret) return null;
   // A counted vote is stamped before the witnessed close, never after it. The election's own
-  // deadline is a floor, so a late witness never admits a block past `castingCloses`.
+  // deadline is a floor, so a late witness never admits a block past `castingCloses`. A block's
+  // time is its TSA-token time when a quorum of declared TSAs stamped it (the vote-integrity
+  // branch's VoteBlockTimestamp), else its own stamp, as before tokens existed.
   const cutoff = Math.min(closedAt, election.castingCloses);
   const onRoll = new Set(roll);
   const counts: Record<string, Record<string, number>> = {};
@@ -161,7 +163,7 @@ export function tally(
     if (b.election !== electionId) continue;
     const ballot = counts[b.ballot];
     if (!ballot) excluded.push({ block: r.id, reason: 'no such ballot' });
-    else if (r.stamp < election.castingOpens || r.stamp >= cutoff)
+    else if (blockTime(log, election, r) < election.castingOpens || blockTime(log, election, r) >= cutoff)
       excluded.push({ block: r.id, reason: 'stamped outside the casting period' });
     else if (b.votes.length !== b.voters.length)
       excluded.push({ block: r.id, reason: 'votes and voters differ in number' });

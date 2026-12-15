@@ -5,8 +5,10 @@
  * deadlines are witness seals instead (ADR-0003): a TSA the election declares stamps polls closed,
  * and keyholders release only after that stamp. On a daemon the officer's peer holds one such
  * TSA: its own key in the peer's `secrets/`, declared with each election it makes, stamping polls
- * closed once its clock passes the election's casting close. An RFC 3161 TSA goes behind the same
- * witness box later (`src/time/tsa.ts`).
+ * closed once its clock passes the election's casting close. The same poll sweeps blocks: every
+ * block of an open election this TSA has not timestamped gets its token, covering blocks whose
+ * voter side fetched none (the vote-integrity branch's officer sweeper). An RFC 3161 TSA goes
+ * behind the same witness box later (`src/time/tsa.ts`).
  *
  * @module
  */
@@ -19,7 +21,7 @@ import type { PenLog, Rec } from '@cosys/meta';
 
 import { ELECTION_WITNESS, WITNESS_STAMP, key } from '../concepts';
 import { electionIn } from '../election/election';
-import { stamp, type StampBody, type WitnessBody } from '../election/witness';
+import { stamp, stampBlock, unstampedBlocks, type StampBody, type WitnessBody } from '../election/witness';
 import { userIdOf } from '../governance/found';
 import { Signer } from '../signing';
 import { validate } from '../validation';
@@ -71,26 +73,43 @@ function due(log: PenLog, me: string, now: number): string[] {
 }
 
 /**
- * Stamps polls closed for every election of this peer's TSA that is due; returns how many. Each
- * stamp is checked as any arrival is before it is written.
+ * Stamps polls closed for every election of this peer's TSA that is due, and sweeps a timestamp
+ * token onto every block of an open election this TSA has not stamped; returns how many records
+ * were written. Each stamp is checked as any arrival is before it is written.
  */
 export async function stampDue(peer: Peer, now = Date.now()): Promise<number> {
   if (!existsSync(join(peer.secretsDir, FILE))) return 0;
   const { name } = witnessKey(peer);
   let log = await held(peer);
   const elections = due(log, name, now);
-  if (elections.length === 0) return 0;
+  const blocks = new Set<string>();
+  for (const id of elections) {
+    const e = electionIn(log, id);
+    if (e) for (const b of unstampedBlocks(log, id, name)) blocks.add(b);
+  }
+  // Blocks of elections whose polls are still open are swept too, not only due ones.
+  for (const r of log.records()) {
+    if (r.concept !== key(ELECTION_WITNESS)) continue;
+    const b = r.body as WitnessBody;
+    if (b.tsa !== name || elections.includes(b.election)) continue;
+    const e = electionIn(log, b.election);
+    if (!e || now < e.castingOpens) continue;
+    for (const x of unstampedBlocks(log, b.election, name)) blocks.add(x);
+  }
+  if (elections.length === 0 && blocks.size === 0) return 0;
   const secret = secretOf(peer);
   try {
     const signer = new Signer(name, 'person', secret);
     const written: Rec[] = [];
-    for (const id of elections) {
-      const r = signer.sign(stamp(name, id, 'polls_closed', now));
-      if (validate(r, log, { concepts: peer.concepts, directory: directoryOf(log) }) !== 'valid')
-        continue;
-      log = log.append(r);
-      written.push(r);
-    }
+    const write = (r: Rec): void => {
+      const signed = signer.sign(r);
+      if (validate(signed, log, { concepts: peer.concepts, directory: directoryOf(log) }) !== 'valid')
+        return;
+      log = log.append(signed);
+      written.push(signed);
+    };
+    for (const id of elections) write(stamp(name, id, 'polls_closed', now));
+    for (const id of blocks) write(stampBlock(name, id, now));
     for (const r of written) await peer.storage.append(r);
     return written.length;
   } finally {
