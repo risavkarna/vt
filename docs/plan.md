@@ -34,6 +34,13 @@ so the meeting plans from results. The order after that follows the election's o
       per step, and `scenarios/full-election.json` runs a whole election as a test. It is not the
       differential runner: its verbs run on the election core, which vt's daemons do not serve yet.
       #718's first pass against upstream (`src/diff/`) gave way to this task's runner.)*
+      *(2026-12-15: the recording proves what it is. `test/upstream/read-verbs.json` names the full
+      upstream commit, the normaliser version, and a hash of each script; replay refuses mismatches,
+      a live run refuses a dirty or moved clone, and `test/diff/integrity.test.ts` checks all of it
+      on every run. The transcript was re-recorded live at the pin, `pooled` included, and replays
+      green. Deviation verbs (X8 at the pin, X11) are not drawn by the generator; they are served
+      and covered by their own verb tests. ADR-0009's amendment of the same day records the format
+      and prints every normalisation exemption as a row.)*
 - [x] **0.4 The ratchet test.** Fails if a law marked kept has no passing test, if the "not yet" list
       grows, or if a verb marked `bisimilar` stops passing. *(2026-12-10: `test/ratchet.test.ts`,
       against the list in `docs/spec/laws.md` and the statuses in `docs/spec/verbs.md`.)*

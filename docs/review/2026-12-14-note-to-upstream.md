@@ -188,3 +188,37 @@ The ratchet and added-verbs checks run in seconds. The recorded differential run
 minutes. The Lean check is `npm run vt:lean` from the repository root. The box measurements used
 `openSqliteStorage(':memory:')`, `openQuereusStorage()`, `MemoryHub` and `joinLibp2p` with a memory
 directory, 200-byte record bodies for storage and 1 KB for sends, all sequential.
+
+## Since writing this
+
+I worked through the list above in the vt fork. What changed, in your order:
+
+1 and 2. Done. The recorded transcript now names the full upstream commit
+(`a8b383517f05eae0b6556ae531320da9432f8324`), the normaliser version, and a hash of each
+script. Replay refuses a transcript that does not match, a live run refuses a clone with
+uncommitted changes or one that has moved off the recorded commit, and an always-run test
+checks the recording against today's scripts in milliseconds. The `pooled` script is
+re-recorded against the pin.
+3. Decided by evidence. At the pinned commit a well-formed removal is refused upstream with
+`remove-owner-failed`: the cadre removal throws, and `cadre-owners.ts` maps that to `failed`.
+vt completes the removal, as upstream does at `1261a4c`. I registered that as a deviation at
+the pin, with a daemon test as its coverage, rather than leaving the verb marked todo. Is the
+failure at the pin known on your side, and is the fix the one that lands by `1261a4c`?
+4. Registered as a gap. vt derives a user id from its signing key, so a replacement key would
+be a different user. The verb is refused with a reason that says so, and nothing changes when
+it refuses.
+5. Done. Every exemption the normaliser sets aside now has its own row with a reason, printed
+in ADR-0009 of the fork and checked by a test against the code.
+6. Done on our side. Building a log is now a single pass: 8,000 records went from about
+2.27 seconds to about a millisecond, and a full `log()` or `view()` over 8,000 records takes
+about 10 ms on either storage box.
+7. Done, with limits stated. The daemon and the script runner take a stack selector, and the
+same scripts now run three ways: vt on the CoSys stack, vt on the bridge stack, and upstream's
+recorded answers. Scripts that restart a peer or wait on pauses are excluded by a stated rule,
+because a restarted bridge daemon reads an empty store in the current Quereus slice.
+8. Done. A law test that asserts nothing and runs no property now fails.
+9. Partly done, and I would rather say which part. `H5`, `F4` and `G2` are kept by seeded
+tests, and the four seals now have Lean models that compile with no `sorry`. The translation
+law `G3` stays open: its network and admin reads commute with the translation in tests, but
+the translation does not yet cover every table a read verb shows, so I have not moved it.
+`G1` and `G4` rest on model proofs with no code test yet.
