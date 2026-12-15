@@ -106,6 +106,22 @@ libp2p bridge courier measured 0.69 ms for a 1 KB body against 0.0043 ms for the
 (200 sequential sends). On the work itself the bridge stack pays about 1.7 times per step, all
 of it in box calls into Quereus.
 
+## One timeline, two stacks
+
+The bridge stack is about 1.7 times slower on the work itself, and the daemon wall clock almost completely hides that, because both runs spend about 670 of their 672 seconds waiting on the same scripted election timeline.
+
+| Measurement | Default stack | Bridge (Sereus) stack | Difference |
+| --- | --- | --- | --- |
+| Daemon election wall (`pooled`, 99 steps) | 671.8 s | 673.8 s | +2.0 s (+0.3%) |
+| In-process election, median `run()` (66 steps) | 0.83 s memory, 0.82 s SQLite | 1.38 s | +66% (about 1.7x per step) |
+| Slowest verb group, DKG | 346-349 ms total | 554 ms | about 1.6x |
+| Approve steps | 83-85 ms | 152 ms | about 1.8x |
+| Register steps | 54 ms | 103 ms | about 1.9x |
+| Courier send, 1 KB, sequential | 0.0043 ms (in-process hub) | 0.69 ms (libp2p) | about 160x per send, tiny in absolute terms |
+| End to end through the CLI | 2.2 s | 3.0 s | includes about 0.5 s of `tsx` startup on both |
+
+The stacks differ underneath: SQLite append-only tables behind `penGuard` plus the loopback TCP relay on the default side, against Quereus tables (SQLite-backed per peer) plus a libp2p node per daemon on the bridge side. Everything above the boxes is the same code: same verbs, same door validation, same signing.
+
 ## Complete election runs
 
 | Run | What it is | Wall time | Notes |
