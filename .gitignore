@@ -3,3 +3,6 @@ apps/vt/native/parquet/target/
 apps/vt/native/parquet/*.node
 apps/vt/native/views/target/
 apps/vt/native/views/*.node
+apps/vt/native/flight/target/
+apps/vt/native/flight/*.node
+apps/vt/native/flight-core/target/
