@@ -10,7 +10,10 @@
  * @module
  */
 
+import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+import { loadFlightAddon } from '../bridge/flight';
 
 import { callDaemon } from '../ctl/client';
 import {
@@ -58,6 +61,8 @@ forms:
   vt <role> start --state <dir> --relay <relay.env> --party <id>
   vt <role> <verb> --peer <dir> [--json] [--timeout-ms N] [--args-json <json>] [--<name> <value> ...]
   vt <role> verbs --peer <dir>    what the daemon at <dir> serves
+  vt flight serve --dir <parquet-dir> [--port N] --token-file <0600 file>
+                                the desktop Flight SQL sidecar (opt-in, loopback only)
 
 exit codes: 0 ok, 1 failed, 2 usage, 3 daemon unreachable
 `;
@@ -78,6 +83,7 @@ export async function runCli(
     io.out(USAGE);
     return EXIT.PASS;
   }
+  if (first === 'flight') return flightCommand(verb, rest, io, opts);
   if (!isRole(first)) {
     io.err('vt: unknown command (see vt --help)\n');
     return EXIT.USAGE;
@@ -128,6 +134,71 @@ export function render(reply: Reply, json: boolean, io: Io): ExitCode {
   io.err(`${JSON.stringify({ error: body.ok ? { name: 'BadResponse' } : body.error })}\n`);
   if (json) io.out(`${JSON.stringify(body)}\n`);
   return code;
+}
+
+/**
+ * `vt flight serve --dir <parquet-dir> [--port N] --token-file <0600 file>`: the desktop Flight
+ * SQL sidecar inside the vt CLI (ADR-0010 amendment of 2026-12-15), not a Tauri app and never a
+ * daemon verb. It serves the Parquet snapshots in `--dir` on loopback only, authenticated by
+ * the hex token in the 0600 file, and runs until killed. The token is never printed.
+ */
+async function flightCommand(
+  verb: string | undefined,
+  rest: readonly string[],
+  io: Io,
+  opts: CliOptions,
+): Promise<ExitCode> {
+  const usage = 'usage: vt flight serve --dir <parquet-dir> [--port N] --token-file <0600 file>\n';
+  if (verb !== 'serve') {
+    io.err(usage);
+    return EXIT.USAGE;
+  }
+  const parsed = readArgs(rest);
+  if (!parsed.ok) {
+    io.err(`vt: bad arguments (${parsed.reason})\n`);
+    return EXIT.USAGE;
+  }
+  const dir = parsed.args['dir'];
+  const tokenFile = parsed.args['tokenFile'];
+  const portText = parsed.args['port'] === undefined ? '8815' : String(parsed.args['port']);
+  if (typeof dir !== 'string' || dir === '' || typeof tokenFile !== 'string' || tokenFile === '') {
+    io.err(usage);
+    return EXIT.USAGE;
+  }
+  if (!/^\d{1,5}$/.test(portText) || Number(portText) > 65535) {
+    io.err('vt: bad arguments (port-shape)\n');
+    return EXIT.USAGE;
+  }
+  let token: string;
+  try {
+    const st = statSync(tokenFile);
+    if ((st.mode & 0o077) !== 0) throw new Error('mode');
+    token = readFileSync(tokenFile, 'utf8').trim();
+  } catch {
+    io.err('vt: flight token file must exist and be 0600\n');
+    return EXIT.FAIL;
+  }
+  if (!/^[0-9a-fA-F]{32,}$/.test(token)) {
+    io.err('vt: flight token must be at least 32 hex characters\n');
+    return EXIT.FAIL;
+  }
+  const addon = loadFlightAddon(opts.env);
+  if (!addon) {
+    io.err('vt: flight addon not built (npm run flight-addon -w vt)\n');
+    return EXIT.FAIL;
+  }
+  try {
+    const ready = await addon.flightServe(resolve(dir), Number(portText), token.toLowerCase());
+    io.out(`${ready}\n`);
+  } catch (e) {
+    io.err(`vt: flight serve refused (${e instanceof Error ? e.message : String(e)})\n`);
+    return EXIT.FAIL;
+  }
+  // The server lives on the addon's runtime; a referenced timer holds Node's loop open until
+  // the process is killed, which is the sidecar's whole lifecycle.
+  setInterval(() => {}, 60_000);
+  await new Promise(() => {});
+  return EXIT.PASS;
 }
 
 async function start(
