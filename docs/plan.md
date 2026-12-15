@@ -37,6 +37,11 @@ so the meeting plans from results. The order after that follows the election's o
 - [x] **0.4 The ratchet test.** Fails if a law marked kept has no passing test, if the "not yet" list
       grows, or if a verb marked `bisimilar` stops passing. *(2026-12-10: `test/ratchet.test.ts`,
       against the list in `docs/spec/laws.md` and the statuses in `docs/spec/verbs.md`.)*
+      *(2026-12-15: a `keeps` test that checks nothing now fails. `test/support/law.ts` counts
+      assertions and `forAll`/`forAllAsync` runs, and refuses a `[<id>]` test that has neither
+      after it passes; `test/support/law.test.ts` covers the rule. H5, F4 and G2 came off the
+      not-yet list the same day; G3 stays on it because the translation does not yet cover every
+      table a read verb shows, and G1 and G4 rest on model proofs with no code test yet.)*
 - [x] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
       agent, two TSA doubles (one late, one silent). *(2026-12-10: `test/support/personas.ts`. The
       doubles sit behind the one `Tsa` interface in `src/time/tsa.ts`, since ADR-0003 is still open.)*
@@ -67,6 +72,10 @@ so the meeting plans from results. The order after that follows the election's o
       by a seeded test across `World.publish`, the world's arrival step and each role's daemon door.)*
 - [x] **1.2 Pen-only store.** `PenLog` over a store that offers no overwrite or delete; `penGuard` on
       any SQL. *A4, T1.*
+      *(2026-12-15: `PenLog.appendAll` builds a log in one pass with one map copy, where appending
+      one record at a time copied the map per record. `PenLog.of` on 8,000 records went from about
+      2.27 s to about 1 ms, and `log()`/`view()` over 8,000 records are about 10 ms on the memory
+      and SQLite boxes (`npm run read-cost -w vt`, `apps/vt/scripts/read-cost.ts`).)*
       *(2026-12-11, done: each daemon keeps its records in the SQLite box, in `store.sqlite` in its
       peer directory, so what it set aside survives a restart. A4 is kept by a seeded test that
       writes every forbidden form (`UPDATE`, `UPDATE OR REPLACE`, `DELETE`, `REPLACE`,
@@ -140,6 +149,12 @@ signature tasks, elections and election.
       before its 600 draws, so it reaches every verb's answer by construction. Open: `task-sign`, `join`, `mint` and `invite-authority`,
       which need a second officer peer in the runner; `resend-invite` and `cancel-invite`, which
       wait for a decision on how a daemon signs without a token.)*
+      *(2026-12-15: `remove-owner` is built, with upstream's last-eight naming, last-owner and self
+      blocks and `{key8, removed, ms}` answer, and a daemon test beside `test/verbs/owners.test.ts`;
+      it stays `built` until the re-recorded transcript carries its success. `replace-signing-key`
+      is refused rather than left todo, registered as deviation X11: a vt user id is H16 of its
+      signing key, so a replacement key would be another user and orphan its records. Deviation
+      verbs are served and tested directly; the differential generator no longer draws them.)*
 - [ ] **2.2 Elections.** Create, revise and confirm, with the revision cut-off as a witness seal. *E4.*
       *(2026-12-11, first slice: the officer daemon serves `create-election` and `elections`. An
       election is one `ELECTION_PROPOSAL` of its authority with upstream's default registration
@@ -444,6 +459,15 @@ signature tasks, elections and election.
       collection, and K2 through the differential runner.)*
 - [ ] **7.5 The stacks bisimilar.** The differential runner over vt-on-CoSys, vt-on-bridge and upstream
       `vt`, the same seeded scripts. *K1, K2, G2, G4.*
+      *(2026-12-15, selector and first three-way run: `--stack cosys|bridge` on a daemon start (with
+      `VT_STACK` for a whole harness run) and on the script runner; bridge opens Quereus storage in
+      `src/bridge/stacks.ts` and joins the libp2p courier through a file peer directory.
+      `test/diff/three-way.test.ts` runs in-process CoSys and bridge daemons against the upstream
+      recording. It stays open: the selection rule excludes scripts with a restarted label (a
+      restarted bridge daemon reads an empty store in the Quereus memory slice, 7.3) and pause
+      scripts, bridge mailboxes are shared only within a process (7.4), and the readback link
+      fields compare as up or down under deviation X8's bridge note. G2 came off the ratchet on
+      the storage boxes' cross-box equality; G4 stays open.)*
 
 7.1 and 7.2 can start as soon as track 0 is done; the in-process boxes carry tracks 1 to 6 until then.
 
@@ -454,4 +478,8 @@ signature tasks, elections and election.
       Lean's own axioms only; `npm run vt:lean` compiles the model with warnings as errors and runs
       in `prepush`. These are laws of the model; each leaves the ratchet when a `keeps` test holds vt's code to it.
 - [ ] **P.2** One Lean model per state machine, as each track builds it.
+      *(2026-12-15: `docs/spec/lean/Seals.lean`: the roll and result quorum seals (payload fixed by
+      the first signature, never moved by later steps), the ballot seal (casting never widens the
+      sealed ballot set), and the polls-closed witness seal (need-th earliest declared stamp,
+      unique, unwitnessed by undeclared stamps alone). The other state machines are still open.)*
 - [ ] **P.3** Once-per-ballot as a linear resource; handler independence; translation functoriality.
