@@ -5,9 +5,8 @@
  * the addon; binary cells arrive as `{"$bytes": [...]}` and become `Uint8Array` here. Integers
  * past JavaScript's safe range lose precision in JSON numbers: the addon documents the same
  * limit, and snapshot columns that need exact 64-bit ids should not ride this adapter yet.
- *
- * A scan projects the requested columns decoded, plus any filter column not already among
- * them (the addon filters over decoded batches), and strips the extra columns again here.
+ * Pushed filters run in the addon (`RowFilter`, with row-group pruning by statistics), so a
+ * filter column need not be among the projected columns.
  *
  * @module
  */
@@ -61,16 +60,15 @@ export class AddonParquetBridge implements ParquetBridge {
     projectedColumns: readonly string[],
     filters: readonly ParquetFilter[],
   ): AsyncIterable<readonly SqlValue[]> {
-    const extra = [...new Set(filters.map((f) => f.column).filter((c) => !projectedColumns.includes(c)))];
-    const projected = [...projectedColumns, ...extra];
     const wire = filters.map((f) => ({
       column: f.column,
       op: f.op,
       value: f.values[0] instanceof Uint8Array ? { $bytes: [...(f.values[0] as Uint8Array)] } : (f.values[0] ?? null),
     }));
-    const rows = JSON.parse(this.addon.parquetScan(fileUri, projected, JSON.stringify(wire))) as unknown[][];
-    const at = projectedColumns.map((c) => projected.indexOf(c));
-    for (const row of rows) yield at.map((i) => revive(row[i]));
+    const rows = JSON.parse(
+      this.addon.parquetScan(fileUri, [...projectedColumns], JSON.stringify(wire)),
+    ) as unknown[][];
+    for (const row of rows) yield row.map(revive);
   }
 }
 
