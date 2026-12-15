@@ -23,6 +23,14 @@ const QSQL = fileURLToPath(
     import.meta.url,
   ),
 );
+// The registration section separated into its own file (2026-12-15): a verbatim slice of the
+// pinned whole, read alongside it so a separation that drops or invents a table fails here.
+const REGISTRATION_QSQL = fileURLToPath(
+  new URL(
+    '../../../../upstream/gotchoices/votetorrent/packages/vote-core/schema/registration.qsql',
+    import.meta.url,
+  ),
+);
 
 const DEVIATIONS = fileURLToPath(new URL('../../docs/spec/deviations.md', import.meta.url));
 
@@ -35,12 +43,22 @@ const EVERY = [
 ];
 const DECLARED = EVERY.map(key);
 
-const upstreamTables = (): string[] =>
-  [...readFileSync(QSQL, 'utf8').matchAll(/^\ttable (\w+)/gm)].map((m) => m[1] as string);
+const tablesIn = (path: string): string[] =>
+  [...readFileSync(path, 'utf8').matchAll(/^\ttable (\w+)/gm)].map((m) => m[1] as string);
+
+const upstreamTables = (): string[] => [...new Set([...tablesIn(QSQL), ...tablesIn(REGISTRATION_QSQL)])];
 
 describe("upstream's schema is fully accounted for (plan task 1.1)", () => {
   it('names every upstream table, and no table upstream does not have', () => {
     expect(Object.keys(UPSTREAM_TABLES).sort()).toEqual(upstreamTables().sort());
+  });
+
+  it('the separated registration schema adds no table the pinned whole does not have', () => {
+    const separated = tablesIn(REGISTRATION_QSQL);
+    const whole = new Set(tablesIn(QSQL));
+    expect(separated.length).toBeGreaterThan(0);
+    expect(new Set(separated).size).toBe(separated.length);
+    for (const table of separated) expect(whole.has(table), table).toBe(true);
   });
 
   it('maps each table to concepts vt declares, or says why it has none', () => {
