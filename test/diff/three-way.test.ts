@@ -36,6 +36,7 @@ import { runDaemon, type Daemon } from '../../src/daemon/main';
 import { builtVerbs, scriptVerbs } from '../support/catalogue';
 import { describeRecorded, sayWhySkipped } from '../support/recording';
 import { Ids, lines, normaliseLine, type Outcome } from './normalise';
+import { routeBridgeHere } from './bridge';
 import { FIXED, PEERS, SHARE_PREFIX, groupAt, makeScript, scriptHash, type Label, type Step } from './script';
 import { Made, readTranscript, type Raw } from './sides';
 import { TRANSCRIPT_PATH, type Transcript } from './transcript';
@@ -133,6 +134,10 @@ async function runInProcess(
   const dir = (label: Label): string => join(scratch, 'run', party, label);
   const mailboxes = new Mailboxes();
   const relay = stack === 'cosys' ? await startRelay(scratch) : null;
+  // Scripts name bridge hosts by `.example` names only the fake bridges answer, on loopback:
+  // in-process daemons reach them through this process's fetch, as the shim routes a daemon
+  // process's calls in the process differential.
+  const undoBridge = await routeBridgeHere();
   const daemons = new Map<Label, Daemon>();
   const shown = new Map<Label, string[]>();
   const results: Raw[] = [];
@@ -215,6 +220,7 @@ async function runInProcess(
     }
     return results;
   } finally {
+    undoBridge();
     for (const daemon of daemons.values()) await daemon.stop('three-way test');
     for (const daemon of daemons.values()) await daemon.stopped;
     relay?.kill('SIGTERM');
