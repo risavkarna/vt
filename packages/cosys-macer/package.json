@@ -1,0 +1,19 @@
+{
+  "name": "@cosys/macer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The MACER records in TypeScript, written by the emitter in spec/ (ADR-37 §9 as amended 2026-11-25): types, codecs over @cosys/cbor, validity and JSON. PLAN M56-5.",
+  "ring": [
+    "MA"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --config vitest.config.mts"
+  },
+  "dependencies": {
+    "@cosys/cbor": "0.0.0"
+  }
+}

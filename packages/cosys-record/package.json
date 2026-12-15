@@ -1,0 +1,25 @@
+{
+  "name": "@cosys/record",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The part of the record that names no kind: local time, the timestamp and reference primitives, the tombstone, and the executor conformance suite every app's database driver passes (ADR-02 §E), and the graph's vocabulary: incidences, the core roles and their registry, the claims (ADR-23). The substrate under @tapp/record (ADR-20 §1 as amended 2026-10-21).",
+  "ring": [
+    "MA"
+  ],
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "vitest run --config vitest.config.mts"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.2",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@cosys/crypto": "0.0.0",
+    "@cosys/macer": "0.0.0",
+    "fast-check": "4.10.2"
+  }
+}

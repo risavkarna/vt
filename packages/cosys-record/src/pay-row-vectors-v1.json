@@ -1,0 +1,48 @@
+{
+  "about": "A co-signed pay:request and a pay:open body, and the exact bytes each signature covers (ADR-28 §11; @cosys/record/pay). Written by TypeScript; SOMA kernel’s pay.rs rebuilds the bytes from the parsed JSON and verifies the signatures. The payer key is pay-pairing-vectors-v1.json’s first payer, the son in SOMA, and the relationship signature is its first actor’s key (ADR-28 call 16). The co-signature names the clinician who co-signed (ADR-28 §3 item 5): `cosignMessage` is the bytes the payee signs, the request’s own bytes with her role, name and key; the payee’s seed is 0x02 and the clinician’s staff key seed 0x05.",
+  "request": {
+    "requestId": "01JC0000000000000000000000",
+    "deviceId": "mother-phone",
+    "actor": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+    "modality": "health",
+    "mode": "cosys",
+    "payerKey": "5658ac797073d2fed61c6a4f3f8ecffb227bb59e64ae83719a710a9dc2fbb967",
+    "payee": {
+      "org": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+      "account": {
+        "kind": "vpa",
+        "value": "clinic-desk"
+      }
+    },
+    "payerIn": "nepal",
+    "amount": {
+      "minor": 150000,
+      "currency": "NPR"
+    },
+    "purpose": "health_service",
+    "reference": "INV-2026-0042",
+    "createdAt": "2026-11-05T05:00:00.000Z",
+    "expiresAt": "2026-11-12T05:00:00.000Z",
+    "signatures": {
+      "actor": "9xWrCtoPm6gSqMhu6eEvchpng1bQv6DrK3upr9Vj+EKOxpP5pprvj88FuNjr0coKXvv2TWfCde9+x0XKe279Bg==",
+      "payee": "vk+MxzF7Ya4kvnMBmH3nV8v5UXHW9ybSxs/dsrjAWzxx7TPuUfd5CRpgvDpjYMN9zSIRpvruFN8Q+Aed/raECA==",
+      "cosigner": {
+        "role": "clinician",
+        "name": "Dr Example",
+        "key": "6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1",
+        "signature": "j+X3EFtnoHVlT4eDn/jZ22D+UqkgZgKhDkrvsGOMFpyAokK5pqW8SX8d7JrA+E64KbonBWUFdrP9POlLKx9UAA=="
+      },
+      "relationship": "k1OoAQ3if/5HiY2h50draCys2OH5j2QhCfA1j+Gflmq3whBXFCydt2Ra0KgDOIErIpevzlgoZVh4QOhBOcl5AA=="
+    }
+  },
+  "requestMessage": "cosys-pay/row/v1\n[\"01JC0000000000000000000000\",\"pay:request\",\"mother-phone\",\"2026-11-05T05:00:00.000Z\",{\"actor\":\"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c\",\"amount\":{\"currency\":\"NPR\",\"minor\":150000},\"createdAt\":\"2026-11-05T05:00:00.000Z\",\"deviceId\":\"mother-phone\",\"expiresAt\":\"2026-11-12T05:00:00.000Z\",\"modality\":\"health\",\"mode\":\"cosys\",\"payee\":{\"account\":{\"kind\":\"vpa\",\"value\":\"clinic-desk\"},\"org\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\"},\"payerIn\":\"nepal\",\"payerKey\":\"5658ac797073d2fed61c6a4f3f8ecffb227bb59e64ae83719a710a9dc2fbb967\",\"purpose\":\"health_service\",\"reference\":\"INV-2026-0042\",\"requestId\":\"01JC0000000000000000000000\"}]",
+  "cosignMessage": "cosys-pay/cosign/v1\n[\"cosys-pay/row/v1\\n[\\\"01JC0000000000000000000000\\\",\\\"pay:request\\\",\\\"mother-phone\\\",\\\"2026-11-05T05:00:00.000Z\\\",{\\\"actor\\\":\\\"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c\\\",\\\"amount\\\":{\\\"currency\\\":\\\"NPR\\\",\\\"minor\\\":150000},\\\"createdAt\\\":\\\"2026-11-05T05:00:00.000Z\\\",\\\"deviceId\\\":\\\"mother-phone\\\",\\\"expiresAt\\\":\\\"2026-11-12T05:00:00.000Z\\\",\\\"modality\\\":\\\"health\\\",\\\"mode\\\":\\\"cosys\\\",\\\"payee\\\":{\\\"account\\\":{\\\"kind\\\":\\\"vpa\\\",\\\"value\\\":\\\"clinic-desk\\\"},\\\"org\\\":\\\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\\\"},\\\"payerIn\\\":\\\"nepal\\\",\\\"payerKey\\\":\\\"5658ac797073d2fed61c6a4f3f8ecffb227bb59e64ae83719a710a9dc2fbb967\\\",\\\"purpose\\\":\\\"health_service\\\",\\\"reference\\\":\\\"INV-2026-0042\\\",\\\"requestId\\\":\\\"01JC0000000000000000000000\\\"}]\",{\"key\":\"6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1\",\"name\":\"Dr Example\",\"role\":\"clinician\"}]",
+  "open": {
+    "id": "01JC00000000000000000000PN",
+    "requestId": "01JC0000000000000000000000",
+    "rail": "rail-wallet",
+    "deviceId": "son-phone",
+    "at": "2026-11-05T06:00:00.000Z"
+  },
+  "openMessage": "cosys-pay/row/v1\n[\"01JC00000000000000000000PN\",\"pay:open\",\"son-phone\",\"2026-11-05T06:00:00.000Z\",{\"rail\":\"rail-wallet\",\"requestId\":\"01JC0000000000000000000000\"}]"
+}
