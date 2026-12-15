@@ -333,3 +333,23 @@ upstream checks them.
    exists; until then a withdrawn invitation can still be accepted on another officer's peer, and
    only the inviting officer's own peer refuses it.
 
+## Amendment, 2026-12-15: a user's id is its signing key, so the key cannot be replaced
+
+Upstream's `replace-signing-key` revokes the signing key under a vault-held recovery key, adds a
+new signing key, and renews the intake key where one is stranded. vt cannot take that step as it
+stands. The founding amendment above makes the officer's user id H16 of the officer's public key,
+and every user vt founds takes its id the same way (`src/governance/found.ts`): the id other
+records cite is derived from the key, not stored beside it. A new signing key would therefore be a
+different user, and every record the old user wrote would name a user no peer holds.
+
+So `replace-signing-key` is refused with `signing-key-is-user-id` and changes nothing, registered
+as deviation X11 in `docs/spec/deviations.md`. The refusal is a presentation difference, not a
+capability loan: the verb is served, its arguments are upstream's, and the test in
+`test/verbs/user-keys.test.ts` holds that a refusal rewrites neither the vault nor the user.
+
+Rejected: a directory holding several keys per user, verifying against any of them. Upstream keeps
+a random user id with a keyring beside it, and that shape would let a replacement verify history
+while the id stays put. It is the right long-term shape if key replacement is wanted, but it
+changes what a user id is, the founding records, the directory, and the user history reads, in one
+step. Until vt's identity is a stored id, a replacement is a refusal rather than a silent reset.
+
