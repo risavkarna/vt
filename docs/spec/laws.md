@@ -208,7 +208,12 @@ change the live version, so the content ids that make ids distinct carry part of
 with warnings as errors, so a `sorry` fails it, and `prepush` runs it after `macer:check`. A proof
 on the model does not move the ratchet, which counts only `keeps` tests: each law leaves the list
 above when a seeded test holds vt's code to it. T4 left it with the election core below; T5 left it
-on 2026-12-14 with the tests named below.
+on 2026-12-14 with the tests named below. The four seals have their model in `docs/spec/lean/Seals.lean`
+(2026-12-15, plan P.2): the roll and result seals as one quorum machine whose payload never moves
+once a first signature fixes it, the ballot seal whose ballot set casting never widens, and the
+polls-closed seal characterised as the need-th earliest declared stamp, unique when it exists and
+never witnessed by undeclared stamps alone. Model proofs move no law off the list above: H5 left it
+on its code test the same day.
 
 E2, T4, F3 and B3 are kept on the election core in `src/election/`, by seeded tests in
 `test/election/election.test.ts` (from PR #718, 2026-12-11): a sealed roll does not change, the live
