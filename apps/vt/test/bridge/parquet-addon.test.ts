@@ -51,6 +51,21 @@ describe.skipIf(addon === null)('parquet addon: real files through the bridge co
     ]);
   });
 
+  test('a live table joins the snapshot table in one database', async () => {
+    const db = openParquetDatabase(new AddonParquetBridge(addon!));
+    await db.exec(
+      `CREATE TABLE cold (a integer, b text) USING parquet(fileUri='${FIXTURE.replaceAll("'", "''")}')`,
+    );
+    await db.exec('CREATE TABLE live (a integer, note text)');
+    await db.exec(`INSERT INTO live VALUES (2, 'today'), (9, 'gone')`);
+    const out: unknown[] = [];
+    for await (const row of db.eval(
+      'SELECT l.note, c.b FROM live l JOIN cold c ON c.a = l.a ORDER BY l.a',
+    ))
+      out.push(row);
+    expect(out).toEqual([{ note: 'today', b: 'b' }]);
+  });
+
   test('the fixture path joins the fixture directory as given', () => {
     expect(FIXTURE.endsWith(join('fixtures', 'cold.parquet'))).toBe(true);
   });
