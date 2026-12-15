@@ -341,21 +341,26 @@ truth a view must read. The work, when it is taken, runs in this order, each ste
 one before:
 
 1. **A read-only Parquet virtual-table module in `src/bridge/`**, behind a narrow
-   `ParquetBridge` adapter (schema, projected columns, pushed filters). The first slice proves
-   the module contract against Quereus 6.1.1 with a fake bridge in tests; real Parquet decoding
-   (a Rust crate, or `apache-arrow` in JS) is a separate pinned-dependency decision, not taken
-   here. No new dependency lands with the spike.
+   `ParquetBridge` adapter (schema, projected columns, pushed filters). The first slice proved
+   the module contract against Quereus 6.1.1 with a fake bridge in tests. Real Parquet decoding
+   then landed the same day as a Rust addon (`native/parquet`, Arrow and Parquet 59.3, the
+   versions DataFusion 55.2 already carries), with a committed fixture and a test that skips
+   where the addon is not built.
 2. **Compaction manifest design before compaction code**: schema version, strand and block range,
    content hash, who signs the manifest, the rollback horizon after which blocks may compact,
    and what retention means once originals are gone. Designed in
-   `docs/spec/compaction-manifest.md`; code waits on plan 7.3's persistent bridge store and on
-   the finality and retention answers recorded there.
+   `docs/spec/compaction-manifest.md`; the pure signing, chain and eligibility module
+   (`src/bridge/compaction-manifest.ts`) landed with it. Anchoring as a record and dropping
+   originals wait on plan 7.3's persistent bridge store and on the finality and retention
+   answers recorded there.
 3. **Bulk sync protocol**, only after (2): authentication, genesis and schema binding, and CID
    verification before ingest are requirements, not follow-ups. A stream that ingests first and
-   verifies later would let a peer rewrite history by sending it. Not started.
+   verifies later would let a peer rewrite history by sending it. Requirements are written in
+   `docs/spec/bulk-sync.md`; no code until (2) has a store to compact.
 4. **Flight SQL**, desktop sidecar only, never in a vt daemon or a health app: signed, expiring
    tickets (never the raw SQL unsigned), a streaming executor with cancellation and limits, and
-   no token returned to the client. Not started.
+   no token returned to the client. Requirements are written in `docs/spec/flight-sql.md`; no
+   code until the executor seam is chosen.
 
 *Rejected.* Arrow or Parquet in the core engine: Optimystic's conflict and cohort-commit model
 and Quereus's small-row workloads gain nothing from columnar batches, and Flight's gRPC transport
