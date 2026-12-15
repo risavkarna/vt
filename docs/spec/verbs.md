@@ -21,13 +21,13 @@ moves a row updates it too.
 
 | Track | Verbs | Implemented | Bisimilar | Deviation | Built | Todo |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 network and officers | 51 | 49 | 49 | 0 | 0 | 2 |
+| 1 network and officers | 51 | 51 | 49 | 1 | 1 | 0 |
 | 2 elections | 12 | 12 | 12 | 0 | 0 | 0 |
 | 3 registration | 48 | 48 | 48 | 0 | 0 | 0 |
 | 4 keys | 11 | 11 | 11 | 0 | 0 | 0 |
 | 5 vote | 4 | 4 | 4 | 0 | 0 | 0 |
 | 6 results | 6 | 6 | 6 | 0 | 0 | 0 |
-| All | 132 | 130 | 130 | 0 | 0 | 2 |
+| All | 132 | 132 | 130 | 1 | 1 | 0 |
 
 ## Verbs
 
@@ -97,7 +97,7 @@ moves a row updates it too.
 | officer | `add-key` | Add a key (`--recovery` for a vault-held recovery key) | 1 network and officers | bisimilar |
 | officer | `revoke-key` | Revoke a key | 1 network and officers | bisimilar |
 | officer | `revise-user` | Revise the user's name, signed over the engine digest | 2 elections | bisimilar |
-| officer | `replace-signing-key` | Replace the signing key under the recovery key and renew the intake key | 1 network and officers | todo |
+| officer | `replace-signing-key` | Refused: a vt user id is the hash of its signing key (X11) | 1 network and officers | deviation |
 | officer | `renew-intake-key` | Renew a stranded officer intake key | 3 registration | bisimilar |
 | officer | `export-founding-bundle` | Export the founding bundle and its fingerprint to 0600 `--bundle-file` / `--fingerprint-file` | 1 network and officers | bisimilar |
 | officer | `inspect-founding-bundle` | Inspect a founding bundle file | 1 network and officers | bisimilar |
@@ -110,7 +110,7 @@ moves a row updates it too.
 | officer | `sync-status` | Read the sync state: commits no other member holds yet (the sync chip) | 1 network and officers | bisimilar |
 | officer | `owner-key` | Write this peer's owner public key to a 0600 `--key-file` | 1 network and officers | bisimilar |
 | officer | `add-owner` | Add an owner key from a 0600 `--key-file` | 1 network and officers | bisimilar |
-| officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | todo |
+| officer | `remove-owner` | Remove an owner (never the last one) | 1 network and officers | built |
 | officer | `bridge-config` | Read the REST registration bridge URL | 3 registration | bisimilar |
 | officer | `set-bridge-url` | Save the REST registration bridge URL | 3 registration | bisimilar |
 | officer | `bridge-sync` | Run one REST bridge sync pass | 3 registration | bisimilar |

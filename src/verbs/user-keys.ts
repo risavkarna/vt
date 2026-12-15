@@ -10,6 +10,9 @@
  *   AddKeyScreen does;
  * - `revoke-key` revokes a key by its last 8 hex: a `RETRACTION` of its `USER_KEY` record, by the
  *   user. The signing key cannot be revoked.
+ * - `replace-signing-key` is refused: a vt user's id is H16 of its signing key (deviation X11), so
+ *   replacing the key would make the user a different user and orphan every record it wrote.
+ *   Upstream's user id is a random id with a keyring beside it.
  *
  * Each key is a `USER_KEY` record the user signs with the signing key. vt's directory names one key
  * a user signs with, the first it holds, so an added key signs nothing yet.
@@ -219,9 +222,22 @@ async function userHistory(peer: Peer, args: Answer): Promise<Answer> {
   };
 }
 
+/**
+ * Upstream's `runReplaceSigningKey` is refused here (deviation X11): vt's user id is H16 of the
+ * signing key (`governance/found.ts`), so a new key is a new user, and every record the old user
+ * wrote would name a user no peer holds. Upstream keeps a random user id and a keyring beside it;
+ * until vt's identity is a stored id, a replacement is a refusal rather than a silent reset.
+ */
+async function replaceSigningKey(peer: Peer, args: Answer): Promise<Answer> {
+  pickArgs(args, ['network', 'authority', ...APPROVAL_ARGS]);
+  assertTestParty(peer);
+  throw verbRefusal('signing-key-is-user-id');
+}
+
 export const USER_KEY_VERBS = {
   'user-history': userHistory,
   user,
   'add-key': addKey,
   'revoke-key': revokeKey,
+  'replace-signing-key': replaceSigningKey,
 };

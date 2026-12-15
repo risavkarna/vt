@@ -14,13 +14,30 @@ ADR says which intent rows it touches.
 | X5 | Private drafts, a witnessed close, one common casting period | improvement | 0005 | `voter cast`, `voter send`, `voter receipt`, `results`; added: `voter drafts`, `officer anchor` | `cast` may repeat and each repeat strikes the last draft; `send` is refused outside the casting period; only the final vote is ever sent |
 | X6 | Electoral and cryptographic metatypes; CBOR signatures | improvement | 0006 | `export-founding-bundle`, `import-founding-bundle`, `inspect-founding-bundle` | bundles are not exchanged between U and C; each side's own round trip is checked |
 | X7 | Agents draft, people sign | improvement | 0007 | reserved verbs called with an agent key | C refuses; U has no agent keys, so the script runs this only against C |
-| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter, officer and keyholder `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`), `disclosure-preview`, the dashboard pairing (`dashboard-code`, `paired-browsers`, `revoke-browser`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync` and the ceremony are written, the others are `open` |
+| X8 | Cadre and strand verbs map to CoSys equivalents on the default stack, and reach real cadres and strands on the bridge (ADR-0010) | presentation | 0000, 0010 | `owners`, `add-owner`, `remove-owner`, `owner-key`, `sync-status`, `peer-sync`, `readback`, `mint`, voter, officer and keyholder `join`, the registration ceremony (`register`, `stage-association`, `read-decision`, `answer-challenge`, `registrations`, `association-requests`, `approve`, `refuse`), the registrant roster (`registrants`, `registrant`, `set-registrant-status`, `associations`, `attestation-challenges`, `remove-attestation-challenge`), accepted devices (`remove-association`, voter `registration-code`), re-association (`reassociations`, `reassociation-review`, `approve-reassociation`, `reject-reassociation`, voter `reassociate`, `reassociate-advance`, `reassociation-status`, `device-retired`), `disclosure-preview`, the dashboard pairing (`dashboard-code`, `paired-browsers`, `revoke-browser`) | mapping per verb, written below when each verb is built; `readback`, `mint`, `join`, `peer-sync`, the ceremony and the owners are written, the others are `open` |
 | X9 | Upstream's unsigned officer writes are private drafts until a person signs them | improvement | 0007 | `revise-election`, `keyholder-policy` (propose), `withdraw-ballot`, `task-sign --reject`, `resend-invite`, `cancel-invite`, then `elections`, `election`, `tasks`, `task-sign`, `invites` and `accept-invite` on another officer | the writer's own reads compare as upstream's; another officer's reads are compared only after the draft is signed |
 | X10 | Invitation keys are Ed25519 (U: secp256k1), and an admin task's key is vt's own hash of its session and officer (U hashes a task row C does not store) | presentation | 0007 (amendments 2026-12-11, 2026-12-12) | `invite-officer`, `invite-authority`, `accept-invite`, `resend-invite`, `invite-keyholder`, keyholder `accept` and `decline`, `tasks`, `task-sign` | a share file is named as `<private file>` and each side accepts only its own shares; a slot is `<slot>` and a task key an id, so neither side's key bytes are compared |
+| X11 | A user's id is H16 of its signing key, so replacing the key would make the user another user and orphan every record it wrote. Upstream's user id is a random id with a keyring beside it. `replace-signing-key` is refused, and its answer says why | presentation, open | 0007 (amendment 2026-12-15) | `replace-signing-key` | C answers `signing-key-is-user-id` and changes nothing; U replaces the key under the recovery key |
 
 Registration schema separation is not a deviation: C follows it when upstream lands it.
 
 ## X8 per verb
+
+**`owners`, `owner-key`, `add-owner` and `remove-owner`** (written 2026-12-15, plan 2.1). U keeps
+the cadre's owner keys in its control database and removes one with `CadreNode.removeOwner`, which
+re-vouches the rows the removed key vouched. C keeps the owner set as this peer's own append-only
+`owners.log`, as a cadre invitation is (ADR-0001 §4), so a removal is one local entry and there is
+nothing to re-vouch. Arguments, the order of checks, refusal codes and the last-owner and self
+blocks are U's; `remove-owner` works as U's does since `gotchoices/votetorrent` `7bd4d442`.
+
+| Field | C's meaning | Compared as |
+| --- | --- | --- |
+| `owners`: `key8` | the last 8 of the owner key, in U's base64url | an id |
+| `owners`: `label`, `isThisPeer`, `thisPeerIsOwner` | the same as U's | equal |
+| `owners`: `removable`, `block` | U's `removalBlock` over C's set: `last-owner`, `self`, `not-an-owner` or null | equal |
+| `owner-key`: `keyFile`, `key8` | the 0600 file written and the key's tail | `keyFile` kind only; `key8` as an id |
+| `add-owner`: `key8`, `added` | the key's tail and whether the set gained it | `key8` as an id; `added` equal |
+| `remove-owner`: `key8`, `removed` | the key's tail and whether the entry went, which U's `removed` answers too | `key8` as an id; `removed` equal |
 
 **`readback`** (written 2026-12-10, plan 0.3). C answers with U's field names and meanings. Where
 U reports its libp2p node and cadre, C reports its own link to its relay and its own owner set. Since

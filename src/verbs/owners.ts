@@ -6,9 +6,9 @@
  *
  * - `capability` (officer and keyholder): can this peer mint voter join codes;
  * - `owner-setup`: make this peer's identity key the owner while the cadre has none;
- * - `owners`, `owner-key`, `add-owner`: read, hand over and add owner keys. `remove-owner` waits:
- *   upstream's own removal fails on its control database's constraint, so it has no success to
- *   compare with (parked in the project's vt/pending folder).
+ * - `owners`, `owner-key`, `add-owner`, `remove-owner`: read, hand over, add and remove owner keys.
+ *   `remove-owner` works as upstream's does since `7bd4d442`, and refuses the last owner, its own
+ *   key, and a caller that holds no owner key, as upstream's `removalBlock` does.
  *
  * @module
  */
@@ -21,6 +21,7 @@ import { networkVerbError, verbRefusal } from './refusals';
 import { readSecretSource, writeSecretFile } from './secrets';
 
 const LABEL = /^[\p{L}\p{N} .,'()#&/-]{1,64}$/u;
+const TAIL = /^[A-Za-z0-9_-]{8}$/;
 const tail8 = (s: string): string => s.slice(-8);
 const ms = (began: number): number => Math.round(performance.now() - began);
 
@@ -130,9 +131,32 @@ async function addOwner(peer: Peer, args: Answer): Promise<Answer> {
 
 export const CAPABILITY_VERBS = { capability };
 
+/**
+ * Upstream's `runRemoveOwner` (`vote-cli/src/verbs/officer/dashboard-verbs.ts`, read at `1261a4c`),
+ * which works since upstream's `7bd4d442`: an owner removes another owner by its last 8 characters,
+ * and the last owner is never removable. vt keeps the owner set as its own local state (deviation
+ * X8), so there is nothing to re-vouch and `removed` says whether the entry went.
+ */
+async function removeOwner(peer: Peer, args: Answer): Promise<Answer> {
+  const began = performance.now();
+  pickArgs(args, ['owner']);
+  assertTestParty(peer);
+  const tail = args['owner'];
+  if (typeof tail !== 'string' || !TAIL.test(tail)) throw verbRefusal('owner-required');
+  const view = viewOf(peer);
+  const hits = view.owners.filter((o) => tail8(o.key) === tail);
+  if (hits.length === 0) throw verbRefusal('owner-unknown');
+  if (hits.length > 1) throw verbRefusal('owner-ambiguous');
+  const block = blockOf(view, hits[0]!);
+  if (block !== null) throw verbRefusal(`remove-owner-${block}`);
+  const removed = peer.owners.remove(hits[0]!.key);
+  return { key8: tail, removed, ms: ms(began) };
+}
+
 export const OWNER_VERBS = {
   'owner-setup': ownerSetup,
   owners,
   'owner-key': ownerKey,
   'add-owner': addOwner,
+  'remove-owner': removeOwner,
 };

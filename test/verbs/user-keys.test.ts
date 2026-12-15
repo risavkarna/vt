@@ -101,3 +101,19 @@ test('user-history: the founder has no creation event, and each key added or rev
     done();
   }
 });
+
+test('replace-signing-key is refused: a vt user id is the key it signs with (X11)', async () => {
+  const { d, token, net, done } = await founded();
+  try {
+    const keys = async (): Promise<unknown> => (await result(d, 'user', { network: net })).keys;
+    const before = await keys();
+    expect(
+      await code(d, 'replace-signing-key', { network: net, tokenFile: token }),
+    ).toBe('signing-key-is-user-id');
+    // Nothing was rewritten: the vault, the user and its keys are as they were.
+    expect(await keys()).toEqual(before);
+  } finally {
+    await d.stop('test');
+    done();
+  }
+});
