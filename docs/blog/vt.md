@@ -16,6 +16,8 @@ implementation I wrote from upstream's published schemas and specs, checked agai
 observed behaviour. Its records are signed and immutable, validation happens per record at
 the door, and there is no consensus step.
 
+Per record at the door means this: every record is checked as it arrives, one at a time, before it joins the log it entered. Its signature must match a key the receiving party already knows, its id must hash from its content, and its concept must be one that party's role admits. A record that fails is quarantined with the reason and read by no view, and one that names a record not yet held waits and is checked again as the log grows. There is no consensus step because none is needed for records like these: signed and immutable, they converge by set union, so any two parties holding the same records hold the same log in any arrival order. Coordination returns only where a fact depends on an absence, at a seal.
+
 The two are held to a bisimulation: the same seeded script of verb calls runs through both,
 each over its own loopback setup, and the answers are compared after every call once
 normalised. Normalisation removes what neither side chooses, such as random ids and
