@@ -171,6 +171,8 @@ export const AUTHORITY_PEER_ID = '12D3KooWCosysVtAuthorityPeer0001';
 /** Another device's cadre owner key, the same on both sides. */
 // A real Ed25519 public key (seed 32 × 0x09): upstream's cadre removes only a key on the curve.
 export const OWNER_KEY_TEXT = '_RckOFqgx1tk-3jNYC-h2ZH96_drE8WO1wLqyDXp9hg';
+/** The last eight characters of that key: how `remove-owner` names it, the same on both sides. */
+export const OWNER_KEY_TAIL = OWNER_KEY_TEXT.slice(-8);
 const DEVICE_A = 'a'.repeat(64);
 const DEVICE_B = `B${'b'.repeat(63)}`;
 export const PRIVATE_FILES: Readonly<Record<string, string>> = {
@@ -2324,6 +2326,9 @@ function tour(built: readonly string[]): Step[] {
     ['add-owner', ['--key-file', '$file/bad-owner-key.txt']],
     ['add-owner', ['--key-file', '$file/owner-key.txt', '--label', '<x>']],
     ['owners', []],
+    ['remove-owner', ['--owner', OWNER_KEY_TAIL]],
+    ['owners', []],
+    ['remove-owner', ['--owner', OWNER_KEY_TAIL]],
     ['owners', []],
     ['sync-status', []],
     ['sync-status', []],

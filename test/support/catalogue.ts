@@ -100,9 +100,21 @@ export const builtVerbs = (role: Role, rows = verbRows()): string[] =>
     .map((r) => r.verb)
     .sort();
 
-/** The verbs any role has built: what a differential script may call. */
-export const scriptVerbs = (): string[] =>
-  [...new Set((['officer', 'keyholder', 'voter'] as const).flatMap((r) => builtVerbs(r)))].sort();
+/**
+ * The verbs a differential script may call: built verbs except registered deviations.
+ *
+ * A deviation answer differs from upstream's by registration, so drawing it would make every
+ * seeded script fail for a reason already recorded in `docs/spec/deviations.md` (for example
+ * `replace-signing-key`, X11). Deviation verbs are still served, still listed by `verbs`, and
+ * still covered by their own verb tests; they are simply not drawn here. Built (not yet
+ * bisimilar) verbs are drawn, so their refusals and successes compare until the ratchet moves.
+ */
+export const scriptVerbs = (rows = verbRows()): string[] =>
+  [
+    ...new Set(
+      rows.filter((r) => r.status !== 'todo' && r.status !== 'deviation').map((r) => r.verb),
+    ),
+  ].sort();
 
 /** Every law id in the catalogue's tables, in order. */
 export function lawIds(text = doc('laws.md')): string[] {
