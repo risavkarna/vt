@@ -359,8 +359,16 @@ one before:
    `docs/spec/bulk-sync.md`; no code until (2) has a store to compact.
 4. **Flight SQL**, desktop sidecar only, never in a vt daemon or a health app: signed, expiring
    tickets (never the raw SQL unsigned), a streaming executor with cancellation and limits, and
-   no token returned to the client. Requirements are written in `docs/spec/flight-sql.md`; no
-   code until the executor seam is chosen.
+   no token returned to the client. Requirements are written in `docs/spec/flight-sql.md`.
+
+*Decided the same day, after this amendment was written.* The bridge store's backend is SQLite
+(a per-peer file beside the peer directory, mirrored and replayed by the Quereus box; when
+Optimystic lands underneath in plan 7.3 its backend is SQLite too, not LevelDB or memory). The
+Flight sidecar lives in the vt CLI itself (`vt flight serve`, loopback, opt-in), not in a Tauri
+app: one binary less to ship, and the operator's token file stays a CLI file. DataFusion in the
+sidecar core answers SQL over the snapshot tables, which are projections of `@cosys/macer`
+records under electoral concepts; daemon verbs and the schema layer are unchanged by any of
+this. Bulk sync (step 3) applies into the same SQLite-backed box through the same door.
 
 *Rejected.* Arrow or Parquet in the core engine: Optimystic's conflict and cohort-commit model
 and Quereus's small-row workloads gain nothing from columnar batches, and Flight's gRPC transport

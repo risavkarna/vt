@@ -1,14 +1,22 @@
 # Flight SQL requirements (ADR-0010 amendment of 2026-12-15, step 4)
 
-Design only, for a desktop analytics sidecar. Never inside a vt daemon or a health app: a
-listening gRPC server is an egress and attack-surface decision those apps do not take (rule 2),
-and mobile nodes do not host servers at all.
+First slice implemented (`vt flight serve`, `native/flight-core`): loopback bind, HMAC-signed
+expiring tickets, streaming DoGet, and a Rust round-trip test. The metadata commands beyond
+statement queries are still stubs, and the audit log (requirement 6) is not written yet.
+
+Never inside a vt daemon or a health app: a listening gRPC server is an egress and
+attack-surface decision those apps do not take (rule 2), and mobile nodes do not host servers
+at all. The sidecar is a command of the vt CLI itself (`vt flight serve`), not a separate Tauri
+app (decided 2026-12-15): one binary, the operator's token file stays a CLI file, and the
+server core is a Rust crate behind a thin napi door.
 
 ## Requirements
 
 1. **Opt-in, loopback, off by default.** The server binds `127.0.0.1` only, starts when the
-   operator asks, and is a separate program from the node it reads. Nothing in a sync path
-   depends on it being up.
+   operator runs `vt flight serve`, and is a command of the vt CLI itself rather than a
+   separate app. Nothing in a sync path depends on it being up. It serves DataFusion over the
+   Parquet snapshot tables in `--dir`, which are projections of `@cosys/macer` records under
+   electoral concepts; daemon verbs are unchanged.
 2. **Tickets are signed and expiring.** A ticket carries a statement hash, an expiry, and a
    session id, signed by the server's local key. It never carries the raw SQL unsigned (anyone
    who can reach the port could alter or replay it), and the handshake never returns the auth
@@ -31,8 +39,9 @@ and mobile nodes do not host servers at all.
 
 ## Open questions
 
-- The executor seam: routing SQL to a Tauri WebView's Quereus (JS) from Rust needs a bridge the
-  sketch only names. Serving Parquet scans and snapshot tables from Rust directly may be the
-  smaller first cut, with WebView routing later.
+- The executor seam is settled for the first slice: DataFusion in Rust over the snapshot
+  directory (`native/flight-core`), not SQL routed into a WebView. Routing to a live Quereus
+  database in the CLI process remains a later option if snapshot-only serving stops being
+  enough.
 - Versions: `arrow-flight` and `tonic` pins must match the Arrow line vt already carries
   (59.3), decided when this step is taken, with the licence check the ADR requires.
