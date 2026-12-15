@@ -1,9 +1,11 @@
 # Bulk sync protocol requirements (ADR-0010 amendment of 2026-12-15, step 3)
 
 Design only. No bulk-sync code lands until the compaction manifest (step 2) has a home in a
-persistent bridge store (plan 7.3) and strand finality is defined there. The issue #852 sketch
-streams Arrow IPC batches over `/optimystic/bulk-sync/1.0.0` with a length-prefixed JSON
-request. The shape is usable; the trust rules around it are the work.
+persistent bridge store (plan 7.3) and strand finality is defined there. The bridge store's
+backend is SQLite (per-peer file, decided 2026-12-15), so bulk sync applies into that same
+SQLite-backed box through the storage door; there is no second store for synced blocks. The
+issue #852 sketch streams Arrow IPC batches over `/optimystic/bulk-sync/1.0.0` with a
+length-prefixed JSON request. The shape is usable; the trust rules around it are the work.
 
 ## Requirements
 
