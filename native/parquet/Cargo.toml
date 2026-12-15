@@ -1,0 +1,30 @@
+[package]
+name = "vt-parquet"
+version = "0.1.0"
+edition = "2021"
+description = "vt's Parquet reader (ADR-0010 amendment of 2026-12-15, issue #852 step 1): schema and projected, filtered scans over local files, as a Node addon behind ParquetBridge."
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[[bin]]
+name = "make_fixture"
+path = "src/bin/make_fixture.rs"
+
+[dependencies]
+# Arrow and Parquet at the versions DataFusion 55.2.0 (native/views) already carries, so the two
+# addons never disagree on what a column is. Pinned exactly, as everywhere in vt.
+arrow = "=59.3.2"
+parquet = "=59.3.0"
+serde_json = "=1.0.157"
+napi = { version = "3", default-features = false, features = ["napi4"] }
+napi-derive = "3"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+strip = true
