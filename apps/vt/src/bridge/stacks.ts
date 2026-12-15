@@ -6,12 +6,14 @@
  * shared names and the CoSys opening, so the daemon's start arguments never import this folder at
  * run time; this file is the one place the bridge openings live, beside the boxes they open.
  *
- * Two limits of this slice, stated rather than hidden (plan 7.3, 7.4): the Quereus box keeps its
- * tables in Quereus's memory module, so a bridge daemon's records live with its process and a
- * restart reads an empty store; and the libp2p courier's mailboxes are the caller's `Mailboxes`
- * held in memory, shared only within a process (a daemon may be handed shared ones; separate
- * processes each hold their own). The three-way differential (`test/diff/three-way.test.ts`)
- * therefore reads scripts with no restarted label and says so.
+ * Limits of this slice, stated rather than hidden (plan 7.3, 7.4): a bridge daemon's store is
+ * SQLite-backed (a per-peer file, ADR-0010 amendment of 2026-12-15), so its records survive a
+ * restart; the script runner's lazy bridge box stays in Quereus's memory module. The libp2p
+ * courier's mailboxes are the caller's `Mailboxes` held in memory, shared only within a process
+ * (a daemon may be handed shared ones; separate processes each hold their own). The three-way
+ * differential (`test/diff/three-way.test.ts`) therefore still reads scripts with no restarted
+ * label and says so: restart durability of records is proven by the box test, not by the
+ * differential.
  *
  * @module
  */
@@ -41,9 +43,10 @@ export function lazyBridgeStorage<B = unknown>(clock: () => number = Date.now): 
 /** Opens a bridge storage box, with the close the daemon's other stack has (Quereus has none to call). */
 export async function openBridgeStorage<B = unknown>(
   clock: () => number = Date.now,
+  path?: string,
 ): Promise<{ readonly box: StorageBox<B>; close(): void }> {
-  const s = await openQuereusStorage<B>(clock);
-  return { box: s.box, close: () => {} };
+  const s = await openQuereusStorage<B>(clock, path);
+  return { box: s.box, close: () => s.close() };
 }
 
 /**

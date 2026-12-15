@@ -5,6 +5,10 @@
  * fails the day a Quereus release closes it, so the box's comment can say so.
  */
 
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { penGuard, type Rec } from '@cosys/meta';
 import { describe, expect, it } from 'vitest';
 
@@ -45,5 +49,27 @@ describe('the Quereus bridge box, past its guard', () => {
     await q.unguardedForTests(sql);
     // The held record was overwritten: the database alone did not stop it.
     expect(await q.box.log()).not.toEqual([r]);
+  });
+
+  it('with a path, the SQLite backend holds the records across a reopen', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'vt-bridge-store-'));
+    const path = join(root, 'bridge-store.sqlite');
+    try {
+      const first = await openQuereusStorage<{ n: number }>(() => 0, path);
+      await first.box.append(r);
+      await first.box.quarantine(r, 'held aside');
+      first.close();
+      const second = await openQuereusStorage<{ n: number }>(() => 0, path);
+      expect(await second.box.log()).toEqual([r]);
+      expect(await second.box.quarantined()).toEqual([
+        { record: r, reason: 'held aside', at: 0 },
+      ]);
+      // Appending after the reopen continues the quarantine numbering, not over it.
+      await second.box.quarantine(r, 'again');
+      expect((await second.box.quarantined()).map((q) => q.reason)).toEqual(['held aside', 'again']);
+      second.close();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

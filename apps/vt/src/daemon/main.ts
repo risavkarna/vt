@@ -148,7 +148,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   try {
     store =
       stack === 'bridge'
-        ? await openBridgeStorage()
+        ? await openBridgeStorage(Date.now, join(peerDir, 'bridge-store.sqlite'))
         : openCosysStorage(join(peerDir, STORE_FILE));
   } catch {
     unlock();
@@ -157,7 +157,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   try {
     drafts =
       stack === 'bridge'
-        ? await openBridgeStorage()
+        ? await openBridgeStorage(Date.now, join(peerDir, 'bridge-drafts.sqlite'))
         : openCosysStorage(join(peerDir, DRAFTS_FILE));
   } catch {
     store.close();
