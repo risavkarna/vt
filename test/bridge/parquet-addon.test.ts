@@ -45,6 +45,12 @@ describe.skipIf(addon === null)('parquet addon: real files through the bridge co
     await expect(select(`SELECT a FROM cold WHERE b = 'b'`)).resolves.toEqual([{ a: 2 }]);
   });
 
+  test('two pushed predicates on one column both bind', async () => {
+    await expect(select('SELECT a, b FROM cold WHERE a >= 2 AND a <= 2')).resolves.toEqual([
+      { a: 2, b: 'b' },
+    ]);
+  });
+
   test('the fixture path joins the fixture directory as given', () => {
     expect(FIXTURE.endsWith(join('fixtures', 'cold.parquet'))).toBe(true);
   });

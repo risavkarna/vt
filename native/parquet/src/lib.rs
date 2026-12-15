@@ -1,8 +1,8 @@
 //! vt's Parquet reader (ADR-0010 amendment of 2026-12-15, issue #852 step 1): the decode half
 //! behind `ParquetBridge` (`src/bridge/parquet-module.ts`, `src/bridge/parquet-addon.ts`). It
-//! reads local files only: schema on request, and projected scans with pushed filters evaluated
-//! here over the decoded batches. Row-group pruning is not done; the projection is real (only
-//! named columns are decoded), the predicate is applied row by row after decode.
+//! reads local files only: schema on request, and projected scans whose pushed filters both
+//! prune row groups by statistics and evaluate during the read (`RowFilter`), so unprojected
+//! columns are not decoded for filtering and filter columns need not be projected.
 //!
 //! Values cross to JS as JSON: integers and floats as numbers, text as strings, booleans as
 //! booleans, nulls as null, binary as `{"$bytes": [...]}` for the adapter to hand back as bytes.
@@ -11,11 +11,12 @@
 
 use std::fs::File;
 
-use arrow::array::{Array, BinaryArray, BooleanArray, Float64Array, Int64Array, StringArray};
-use arrow::datatypes::SchemaRef;
+use arrow::array::{Array, BinaryArray, BooleanArray, BooleanBuilder, Float64Array, Int64Array, StringArray};
+use arrow::datatypes::{DataType, SchemaRef};
 use arrow::record_batch::RecordBatch;
 use napi_derive::napi;
-use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use parquet::arrow::arrow_reader::{ArrowPredicateFn, ParquetRecordBatchReaderBuilder, RowFilter};
+use parquet::arrow::ProjectionMask;
 use serde_json::Value;
 
 fn bad(why: impl std::fmt::Display) -> napi::Error {
@@ -56,20 +57,20 @@ fn cell(batch: &RecordBatch, col: usize, row: usize) -> Value {
         return Value::Null;
     }
     match array.data_type() {
-        arrow::datatypes::DataType::Int64 => {
+        DataType::Int64 => {
             Value::from(array.as_any().downcast_ref::<Int64Array>().unwrap().value(row))
         }
-        arrow::datatypes::DataType::Float64 => {
+        DataType::Float64 => {
             let v = array.as_any().downcast_ref::<Float64Array>().unwrap().value(row);
             serde_json::Number::from_f64(v).map(Value::Number).unwrap_or(Value::Null)
         }
-        arrow::datatypes::DataType::Utf8 => {
+        DataType::Utf8 => {
             Value::String(array.as_any().downcast_ref::<StringArray>().unwrap().value(row).to_string())
         }
-        arrow::datatypes::DataType::Boolean => {
+        DataType::Boolean => {
             Value::Bool(array.as_any().downcast_ref::<BooleanArray>().unwrap().value(row))
         }
-        arrow::datatypes::DataType::Binary => {
+        DataType::Binary => {
             let bytes = array.as_any().downcast_ref::<BinaryArray>().unwrap().value(row);
             serde_json::json!({ "$bytes": bytes.iter().map(|b| *b as u64).collect::<Vec<u64>>() })
         }
@@ -107,8 +108,9 @@ fn cmp(op: &str, left: &Value, right: &Value) -> bool {
 pub fn parquet_scan(path: String, projected: Vec<String>, filters_json: String) -> Result<String, napi::Error> {
     let filters: Vec<Value> = serde_json::from_str(&filters_json)
         .map_err(|e| bad(format!("filters are not JSON: {e}")))?;
-    let builder = reader(&path)?;
+    let mut builder = reader(&path)?;
     let schema: SchemaRef = builder.schema().clone();
+    let descriptor = builder.parquet_schema().clone();
     let mut indices = Vec::new();
     for name in &projected {
         let idx = schema
@@ -117,40 +119,73 @@ pub fn parquet_scan(path: String, projected: Vec<String>, filters_json: String) 
             .ok_or_else(|| bad(format!("{path} has no column {name}")))?;
         indices.push(idx);
     }
-    let mask = parquet::arrow::ProjectionMask::roots(builder.parquet_schema(), indices.iter().copied());
+    let mut predicates: Vec<Box<dyn parquet::arrow::arrow_reader::ArrowPredicate>> = Vec::new();
+    for f in &filters {
+        let obj = f.as_object().ok_or_else(|| bad("a filter is not an object"))?;
+        let column = obj.get("column").and_then(Value::as_str).unwrap_or("");
+        let op = obj.get("op").and_then(Value::as_str).unwrap_or("=").to_string();
+        let value = obj.get("value").cloned().unwrap_or(Value::Null);
+        let leaf = (0..descriptor.num_columns())
+            .find(|&i| descriptor.column(i).name() == column)
+            .ok_or_else(|| bad(format!("{path} has no column {column}")))?;
+        let mask = ProjectionMask::leaves(&descriptor, [leaf]);
+        predicates.push(Box::new(ArrowPredicateFn::new(mask, move |batch: RecordBatch| {
+            let array = batch.column(0).clone();
+            let mut out = BooleanBuilder::new();
+            for row in 0..batch.num_rows() {
+                let cell_value = if array.is_null(row) {
+                    Value::Null
+                } else {
+                    match array.data_type() {
+                        DataType::Int64 => Value::from(
+                            array.as_any().downcast_ref::<Int64Array>().unwrap().value(row),
+                        ),
+                        DataType::Float64 => {
+                            let v = array
+                                .as_any()
+                                .downcast_ref::<Float64Array>()
+                                .unwrap()
+                                .value(row);
+                            serde_json::Number::from_f64(v).map(Value::Number).unwrap_or(Value::Null)
+                        }
+                        DataType::Utf8 => Value::String(
+                            array
+                                .as_any()
+                                .downcast_ref::<StringArray>()
+                                .unwrap()
+                                .value(row)
+                                .to_string(),
+                        ),
+                        DataType::Boolean => Value::Bool(
+                            array
+                                .as_any()
+                                .downcast_ref::<BooleanArray>()
+                                .unwrap()
+                                .value(row),
+                        ),
+                        _ => Value::Null,
+                    }
+                };
+                out.append_value(cmp(&op, &cell_value, &value));
+            }
+            Ok(out.finish())
+        })));
+    }
+    if !predicates.is_empty() {
+        builder = builder.with_row_filter(RowFilter::new(predicates));
+    }
+    let mask = ProjectionMask::roots(&descriptor, indices.iter().copied());
     let reader = builder
         .with_projection(mask)
         .build()
         .map_err(|e| bad(format!("scan {path}: {e}")))?;
-    // Batch columns are the projected ones, in projected order; filter columns may not be
-    // projected, so filters naming them need the full batch. Decode filters against a second
-    // pass is wasteful; instead the caller projects filter columns by including them, and the
-    // adapter strips them again. Here we require every filter column to be projected.
     let mut out: Vec<Value> = Vec::new();
     for batch in reader {
         let batch = batch.map_err(|e| bad(format!("batch in {path}: {e}")))?;
-        let at = |name: &str| -> Result<usize, napi::Error> {
-            projected
-                .iter()
-                .position(|c| c == name)
-                .ok_or_else(|| bad(format!("filter column {name} is not projected")))
-        };
-        let checks: Vec<(usize, String, Value)> = filters
-            .iter()
-            .map(|f| {
-                let obj = f.as_object().ok_or_else(|| bad("a filter is not an object"))?;
-                let column = obj.get("column").and_then(Value::as_str).unwrap_or("");
-                let op = obj.get("op").and_then(Value::as_str).unwrap_or("");
-                let value = obj.get("value").cloned().unwrap_or(Value::Null);
-                Ok((at(column)?, op.to_string(), value))
-            })
-            .collect::<Result<Vec<_>, napi::Error>>()?;
         for row in 0..batch.num_rows() {
-            if checks.iter().all(|(col, op, v)| cmp(op, &cell(&batch, *col, row), v)) {
-                out.push(Value::Array(
-                    (0..projected.len()).map(|c| cell(&batch, c, row)).collect(),
-                ));
-            }
+            out.push(Value::Array(
+                (0..projected.len()).map(|c| cell(&batch, c, row)).collect(),
+            ));
         }
     }
     Ok(Value::Array(out).to_string())
