@@ -1,0 +1,28 @@
+[package]
+name = "vt-flight-core"
+version = "0.1.0"
+edition = "2021"
+description = "vt's Flight SQL sidecar core (ADR-0010 amendment of 2026-12-15, issue #852 step 4): DataFusion over local Parquet snapshots behind signed, expiring tickets. Plain library so its round-trip test links without Node symbols; native/flight is the thin napi wrapper the vt CLI loads."
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+# Arrow, Parquet and DataFusion at the versions native/views already carries, pinned exactly.
+arrow = "=59.3.2"
+arrow-flight = { version = "=59.3.0", features = ["flight-sql-experimental"] }
+datafusion = { version = "=55.2.0", default-features = false, features = ["parquet", "sql", "unicode_expressions"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time"] }
+tokio-stream = "0.1"
+tonic = "0.14"
+prost = "0.14"
+serde_json = "=1.0.157"
+futures = "=0.3.32"
+hmac = "=0.12.1"
+sha2 = "=0.10.9"
+
+[dev-dependencies]
+parquet = "=59.3.0"
+arrow = "=59.3.2"
+
+[profile.release]
+strip = true
