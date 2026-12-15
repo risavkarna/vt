@@ -100,6 +100,10 @@ export const builtVerbs = (role: Role, rows = verbRows()): string[] =>
     .map((r) => r.verb)
     .sort();
 
+/** The verbs any role has built: what a differential script may call. */
+export const scriptVerbs = (): string[] =>
+  [...new Set((['officer', 'keyholder', 'voter'] as const).flatMap((r) => builtVerbs(r)))].sort();
+
 /** Every law id in the catalogue's tables, in order. */
 export function lawIds(text = doc('laws.md')): string[] {
   const ids: string[] = [];

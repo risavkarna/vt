@@ -30,10 +30,17 @@
  *   to each peer it joined through; vt has one link, to its relay).
  * - A usage text is presentation: it compares as `<usage>`.
  *
+ * `NORMALISER` names this version. A transcript records it, and a replay refuses a transcript
+ * recorded by another version: answers normalised by a rule that has since changed must be
+ * recorded again, never read as if they still matched (ADR-0009, 2026-12-15).
+ *
  * @module
  */
 
 import type { Role } from '../../src/ctl/protocol';
+
+/** The normaliser's version. Bump it in the commit that changes a rule above. */
+export const NORMALISER = 1;
 
 export interface Outcome {
   readonly exit: number;
@@ -56,106 +63,222 @@ export class Ids {
   }
 }
 
-const PRIVATE_FILES = new Set([
-  'needleFile',
-  'codeFile',
-  'fingerprintFile',
-  'shareFile',
-  'outFile',
-  'keyFile',
-  'bundleFile',
-  'choiceFile',
-]);
+/**
+ * Everything the normaliser sets aside, one row each, with the reason neither side chooses it.
+ * `docs/adr/0009-bisimulation.md` prints these rows (amendment of 2026-12-15) and
+ * `test/diff/exemptions.test.ts` checks that it prints every one: an exemption is a decision on the
+ * register, not a rule hidden in this file. The sets below are built from the rows.
+ */
+export interface Exemption {
+  /** The answer fields the row covers, or the one structural rule it names. */
+  readonly fields: readonly string[];
+  /** What each compares as. */
+  readonly as: string;
+  /** Why neither side chooses it. */
+  readonly why: string;
+}
+
+export const EXEMPTIONS: readonly Exemption[] = [
+  {
+    fields: [
+      'ms',
+      'uptimeMs',
+      'readyMs',
+      'relayReadyMs',
+      'createMs',
+      'proposeMs',
+      'submitMs',
+      'joinMs',
+      'waitMs',
+      'waitedMs',
+      'digestMs',
+      'completeMs',
+      'detailMs',
+      'readMs',
+      'decideMs',
+      'publishMs',
+      'medianTimeToDecisionMs',
+      'castMs',
+      'sendMs',
+      'revealMs',
+      'tallyMs',
+      'decryptMs',
+    ],
+    as: '<time>',
+    why: 'bookkeeping: how long a call took on this host',
+  },
+  {
+    fields: ['rssMb', 'heapUsedMb', 'chars'],
+    as: '<measure>',
+    why: "memory is the host's, and a code's length is its own wire form (X8)",
+  },
+  {
+    fields: [
+      'peerId8',
+      'recent0',
+      'networkHash',
+      'networkHash8',
+      'authorityId8',
+      'me8',
+      'id8',
+      'id',
+      'hash',
+      'electionId',
+      'ballotId',
+      'inviteKey8',
+      'userId8',
+      'key',
+      'task',
+      'registrantId',
+      'associationRequestId',
+      'requestId',
+      'deviceKeyTag',
+      'deviceKey8',
+      'nonce',
+      'challengeNonce',
+      'jointKeyTag',
+      'cid',
+      'removed',
+      'viewer8',
+      'pinned',
+      'unpinned',
+      'authority8',
+      'key8',
+      'added',
+      'revoked',
+      'tallyRoot8',
+      'blockRoot8',
+      'agreementSha256',
+      'tallyRoot',
+    ],
+    as: '#n',
+    why: 'random or key-derived, and each side makes its own: compared up to the order each first shows them',
+  },
+  {
+    fields: ['effectiveAt', 'cancelled', 'expiration'],
+    as: '@n',
+    why: 'a wall-clock instant the run made, compared by which change it names',
+  },
+  {
+    fields: [
+      'savedAt',
+      'votingStartsAt',
+      'releasingKeysAt',
+      'syncedAt',
+      'closedAt',
+      'date',
+      'expiresAt',
+      'receivedAt',
+      'submittedAt',
+      'decidedAt',
+      'timestamp',
+      'mintedAt',
+      'lastSeenAt',
+      'publishedAt',
+      'certifiedAt',
+    ],
+    as: '<instant>',
+    why: 'an instant an election derives from the clock, or a bookkeeping stamp',
+  },
+  {
+    fields: ['officer', 'authority'],
+    as: '<set>',
+    why: 'an `invites` list, whose order is the order of content ids neither side chooses',
+  },
+  {
+    fields: ['slot', 'previous'],
+    as: '<slot>',
+    why: "an invitation's key, a hash neither side chooses",
+  },
+  {
+    fields: [
+      'needleFile',
+      'codeFile',
+      'fingerprintFile',
+      'shareFile',
+      'outFile',
+      'keyFile',
+      'bundleFile',
+      'choiceFile',
+    ],
+    as: '<private file>',
+    why: 'a path each side writes in its own run directory',
+  },
+  {
+    fields: ['peers'],
+    as: '<set>',
+    why: "an authority's peers, where this daemon names itself: its own row is `<self>`",
+  },
+  {
+    fields: ['keys'],
+    as: 'signing, other, recovery',
+    why: "upstream reads a user's keys in public-key order, which neither side chooses",
+  },
+  {
+    fields: ['officers'],
+    as: '#n each',
+    why: 'id prefixes, as `ids` are',
+  },
+  {
+    fields: ['ballots'],
+    as: '#n each',
+    why: 'ballot ids, which carry the instant each was submitted',
+  },
+  {
+    fields: ['timeline'],
+    as: '<instant>',
+    why: "an election's events, each compared by its kind, not by when the run reached it",
+  },
+  {
+    fields: ['ownerSetTag'],
+    as: '#n:count',
+    why: 'the digest of the owner set, compared as an id and its count',
+  },
+  {
+    fields: ['circuitAddrs', 'members', 'controlConnections'],
+    as: '1+',
+    why: 'X8: upstream shows one address and one connection per relay transport, vt one',
+  },
+  {
+    fields: ['election-<digits>'],
+    as: '#n in a message',
+    why: "an engine's message naming an election by the id it derives from the clock",
+  },
+  {
+    fields: ['usage:'],
+    as: '<usage>',
+    why: 'a usage text is presentation; one-line refusals and exit codes still match',
+  },
+  {
+    fields: ['verbs'],
+    as: 'built verbs',
+    why: 'a `todo` verb is not compared until it is built; the ratchet checks the list itself',
+  },
+  {
+    fields: ['readyMs=', 'relayReadyMs=', 'ms='],
+    as: '=<time>',
+    why: "a daemon's printed line, field by field, as its JSON is",
+  },
+];
+
+const of = (as: string): Set<string> =>
+  new Set(EXEMPTIONS.filter((e) => e.as === as).flatMap((e) => e.fields));
+
+const PRIVATE_FILES = of('<private file>');
 const EMPTY_OWNER_SET = 'e3b0c442:0';
-const TIMES = new Set([
-  'ms',
-  'uptimeMs',
-  'readyMs',
-  'relayReadyMs',
-  'createMs',
-  'proposeMs',
-  'submitMs',
-  'joinMs',
-  'waitMs',
-  'waitedMs',
-  'digestMs',
-  'completeMs',
-  'detailMs',
-  'readMs',
-  'decideMs',
-  'publishMs',
-  'medianTimeToDecisionMs',
-  'castMs',
-  'sendMs',
-  'revealMs',
-  'tallyMs',
-  'decryptMs',
-]);
+const TIMES = of('<time>');
 /** The lists of invitations `invites` answers. */
-const INVITATIONS = new Set(['officer', 'authority']);
+const INVITATIONS = new Set(EXEMPTIONS.find((e) => e.fields.includes('officer'))?.fields ?? []);
 /** An invitation's slot and the one a resend superseded, which neither side chooses. */
-const SLOTS = new Set(['slot', 'previous']);
+const SLOTS = of('<slot>');
 const isRows = (x: unknown): x is Record<string, unknown>[] =>
   Array.isArray(x) && x.every((y) => typeof y === 'object' && y !== null && !Array.isArray(y));
-const MEASURES = new Set(['rssMb', 'heapUsedMb', 'chars']);
-const ORDERED_INSTANTS = new Set(['effectiveAt', 'cancelled', 'expiration']);
+const MEASURES = of('<measure>');
+const ORDERED_INSTANTS = of('@n');
 const ID8 = /^[0-9a-f]{8}$/;
-const IDS = new Set([
-  'peerId8',
-  'recent0',
-  'networkHash',
-  'networkHash8',
-  'authorityId8',
-  'me8',
-  'id8',
-  'id',
-  'hash',
-  'electionId',
-  'ballotId',
-  'inviteKey8',
-  'userId8',
-  'key',
-  'task',
-  'registrantId',
-  'associationRequestId',
-  'requestId',
-  'deviceKeyTag',
-  'deviceKey8',
-  'nonce',
-  'challengeNonce',
-  'jointKeyTag',
-  'cid',
-  'removed',
-  'viewer8',
-  'pinned',
-  'unpinned',
-  'authority8',
-  'key8',
-  'added',
-  'revoked',
-  'tallyRoot8',
-  'blockRoot8',
-  'agreementSha256',
-  'tallyRoot',
-]);
+const IDS = of('#n');
 /** Instants an election derives from the clock: compared as their kind. */
-const INSTANTS = new Set([
-  'savedAt',
-  'votingStartsAt',
-  'releasingKeysAt',
-  'syncedAt',
-  'closedAt',
-  'date',
-  'expiresAt',
-  'receivedAt',
-  'submittedAt',
-  'decidedAt',
-  'timestamp',
-  'mintedAt',
-  'lastSeenAt',
-  'publishedAt',
-  'certifiedAt',
-]);
+const INSTANTS = of('<instant>');
 
 /** Where a user's key sorts when both sides name them: signing, then other, then recovery. */
 const keyRank = (row: Record<string, unknown>): number =>

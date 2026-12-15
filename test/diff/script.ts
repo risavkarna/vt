@@ -14,6 +14,7 @@
  * @module
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, writeFileSync } from 'node:fs';
 
 import { gen, mulberry32 } from '@cosys/meta';
@@ -63,8 +64,7 @@ export type Step =
       readonly group?: string;
     };
 
-/** The calls of the group that starts at `at`: it and every call after it with the same group. */
-export function groupAt(script: readonly Step[], at: number): Extract<Step, { kind: 'call' }>[] {
+/** The calls of the group that starts at `at`: it and every call after it with the same group. */export function groupAt(script: readonly Step[], at: number): Extract<Step, { kind: 'call' }>[] {
   const first = script[at];
   if (first?.kind !== 'call' || first.group === undefined) return [];
   const group = [first];
@@ -73,6 +73,22 @@ export function groupAt(script: readonly Step[], at: number): Extract<Step, { ki
     next = script[at + group.length];
   }
   return group;
+}
+
+/**
+ * A script's identity: SHA-256, first 16 hex, over its steps in canonical form. The recording names
+ * it beside each run, so a transcript proves which argument lists its answers belong to, whether or
+ * not the generator would draw them again today (ADR-0009, 2026-12-15).
+ */
+export function scriptHash(script: readonly Step[]): string {
+  const canonical = script.map((s) =>
+    s.kind === 'start'
+      ? ['start', s.label, s.flags ?? []]
+      : s.kind === 'pause'
+        ? ['pause', s.label, s.ms, s.since ?? null]
+        : ['call', s.label, s.role, s.verb, s.flags, s.group ?? null],
+  );
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex').slice(0, 16);
 }
 
 export const FLAGS: readonly (readonly string[])[] = [

@@ -70,3 +70,54 @@ Written with the first slice of the checker, where it had to decide what this AD
 
 Rejected: comparing `verbs` in full and listing every unbuilt verb as a deviation. A missing verb is
 not a deviation, and a register of 130 such rows would hide the real ones.
+
+## Amendment, 2026-12-15: what a recording proves, and every exemption as a row
+
+Two things the checker could not answer before: which upstream answers a recording holds, and
+which differences the normaliser hides while they are compared.
+
+### The recording is evidence
+
+1. **The commit is recorded in full.** `test/upstream/read-verbs.json` names `upstreamCommit`, the
+   40 hexadecimal characters of the clone's `HEAD`, beside the words that name the repository and
+   branch. A live run refuses a clone that is not at that commit, and refuses a clone with changes
+   to the files it tracks: answers come from a commit, never from a working tree.
+2. **The normaliser's version is recorded.** `NORMALISER` in `test/diff/normalise.ts` goes up in the
+   commit that changes a rule, and a replay refuses a recording written by another version. Answers
+   normalised by a rule that has since changed have to be recorded again, not read as if they still
+   matched.
+3. **Each run names its script's hash.** `scriptHash` is SHA-256, first 16 hex, over the script's
+   steps in canonical form (label, role, verb, flags, group; a pause its length). A recording
+   therefore says which argument lists its answers belong to, and the always-run
+   `test/diff/integrity.test.ts` checks that hash, that the script is the one today's generator or
+   `FIXED` table makes, and that the run has one outcome per step. It runs even when the
+   differential is skipped, because none of it needs upstream.
+
+### The exemptions, one row each
+
+Every field and rule below is set aside by the normaliser, and `EXEMPTIONS` in
+`test/diff/normalise.ts` is built from these rows. `test/diff/exemptions.test.ts` checks that this
+table prints every exemption and no other. Times a person or script chooses (deadlines, `--at`)
+and exit codes are not here: they match exactly.
+
+| Fields or rule | Compares as | Why neither side chooses it |
+| --- | --- | --- |
+| `ms`, `uptimeMs`, `readyMs`, `relayReadyMs`, `createMs`, `proposeMs`, `submitMs`, `joinMs`, `waitMs`, `waitedMs`, `digestMs`, `completeMs`, `detailMs`, `readMs`, `decideMs`, `publishMs`, `medianTimeToDecisionMs`, `castMs`, `sendMs`, `revealMs`, `tallyMs`, `decryptMs` | `<time>` | bookkeeping: how long a call took on this host |
+| `rssMb`, `heapUsedMb`, `chars` | `<measure>` | memory is the host's, and a code's length is its own wire form (X8) |
+| `peerId8`, `recent0`, `networkHash`, `networkHash8`, `authorityId8`, `me8`, `id8`, `id`, `hash`, `electionId`, `ballotId`, `inviteKey8`, `userId8`, `key`, `task`, `registrantId`, `associationRequestId`, `requestId`, `deviceKeyTag`, `deviceKey8`, `nonce`, `challengeNonce`, `jointKeyTag`, `cid`, `removed`, `viewer8`, `pinned`, `unpinned`, `authority8`, `key8`, `added`, `revoked`, `tallyRoot8`, `blockRoot8`, `agreementSha256`, `tallyRoot` | `#n` | random or key-derived, and each side makes its own: compared up to the order each first shows them |
+| `effectiveAt`, `cancelled`, `expiration` | `@n` | a wall-clock instant the run made, compared by which change it names |
+| `savedAt`, `votingStartsAt`, `releasingKeysAt`, `syncedAt`, `closedAt`, `date`, `expiresAt`, `receivedAt`, `submittedAt`, `decidedAt`, `timestamp`, `mintedAt`, `lastSeenAt`, `publishedAt`, `certifiedAt` | `<instant>` | an instant an election derives from the clock, or a bookkeeping stamp |
+| `officer`, `authority` | `<set>` | an `invites` list, whose order is the order of content ids neither side chooses |
+| `slot`, `previous` | `<slot>` | an invitation's key, a hash neither side chooses |
+| `needleFile`, `codeFile`, `fingerprintFile`, `shareFile`, `outFile`, `keyFile`, `bundleFile`, `choiceFile` | `<private file>` | a path each side writes in its own run directory |
+| `peers` | `<set>` | an authority's peers, where this daemon names itself: its own row is `<self>` |
+| `keys` | signing, other, recovery | upstream reads a user's keys in public-key order, which neither side chooses |
+| `officers` | `#n each` | id prefixes, as `ids` are |
+| `ballots` | `#n each` | ballot ids, which carry the instant each was submitted |
+| `timeline` | `<instant>` | an election's events, each compared by its kind, not by when the run reached it |
+| `ownerSetTag` | `#n:count` | the digest of the owner set, compared as an id and its count |
+| `circuitAddrs`, `members`, `controlConnections` | `1+` | X8: upstream shows one address and one connection per relay transport, vt one |
+| `election-<digits>` | `#n in a message` | an engine's message naming an election by the id it derives from the clock |
+| `usage:` | `<usage>` | a usage text is presentation; one-line refusals and exit codes still match |
+| `verbs` | built verbs | a `todo` verb is not compared until it is built; the ratchet checks the list itself |
+| `readyMs=`, `relayReadyMs=`, `ms=` | `=<time>` | a daemon's printed line, field by field, as its JSON is |

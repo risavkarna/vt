@@ -25,7 +25,7 @@ import { REGISTRIES } from '../src/verbs/common';
 import { builtVerbs, lawIds, notYet, statedTally, tallyOf, verbRows } from './support/catalogue';
 import { mergeBase, ratchetBase } from './support/ratchet-base';
 import { sayWhySkipped, testRecorded } from './support/recording';
-import type { Transcript } from './diff/read-verbs.test';
+import type { Transcript } from './diff/transcript';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
