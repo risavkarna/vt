@@ -461,9 +461,13 @@ signature tasks, elections and election.
       through the differential runner.)*
       *(2026-12-15, Parquet slice (ADR-0010 amendment, issue #852 step 1): `src/bridge/parquet-module.ts`
       is a read-only Parquet virtual-table module behind a narrow bridge adapter, proven against
-      Quereus 6.1.1's real contract with a fake bridge; real Parquet decoding is a later pinned
-      dependency decision. Step 2, the compaction manifest, is designed in
-      `docs/spec/compaction-manifest.md` and waits on this task's persistence and finality.)*
+      Quereus 6.1.1's real contract with a fake bridge. Real decoding landed the same day as a Rust
+      addon (`native/parquet`, Arrow and Parquet 59.3) behind the same adapter, with `RowFilter`
+      row-group pruning and a committed fixture; a live table joins a snapshot table in one database
+      in `test/bridge/parquet-addon.test.ts`. Step 2, the compaction manifest, is designed in
+      `docs/spec/compaction-manifest.md` with its pure signing and chain module landed; anchoring
+      waits on this task's persistence and finality. Steps 3 (bulk sync) and 4 (Flight SQL) are
+      requirement specs in `docs/spec/bulk-sync.md` and `docs/spec/flight-sql.md`, no code yet.)*
 - [ ] **7.4 Bridge courier box.** Sereus networking with FRET over libp2p. *K2.*
       *(2026-12-11, first slice: `src/bridge/libp2p-courier.ts`, a courier over the client node
       `@optimystic/db-p2p` 1.32.0 builds (libp2p 3 with TCP, Noise and yamux, FRET beside it), on
