@@ -113,7 +113,7 @@ function linkForm(outcomes: readonly Outcome[]): Outcome[] {
       ...rest
     } = o;
     const up = upCount(circuitAddrs) || upCount(nonCircuitAddrs) || upCount(controlConnections);
-    return { ...map(rest), link: up ? 'up' : 'down' };
+    return { ...(map(rest) as Record<string, unknown>), link: up ? 'up' : 'down' };
   };
   return outcomes.map((o) => ({
     exit: o.exit,
