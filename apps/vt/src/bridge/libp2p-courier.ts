@@ -10,9 +10,12 @@
  *   the receiver checks it is a record for this party, hands it to `onArrival`, answers `ok` and
  *   closes. `delivered` means the `ok` came back; a party not announced, or not dialled, is
  *   `unreachable`, and nothing is kept.
- * - **Mailboxes** are a `Mailboxes` the caller hands in, shared by the parties of one process as the
- *   hub's are; `withMailboxes` puts any `MailboxStore` behind this courier instead. Mailboxes in an Optimystic collection, and routing to a party by FRET rather than
- *   a directory, are the rest of 7.4.
+ * - **Mailboxes** are a store the caller hands in (`Mailboxes` in memory, or any `MailboxStore`).
+ *   In memory they are shared only within a process, so deposits between processes strand in the
+ *   sender; the daemon's bridge opening therefore hands in file-backed mailboxes over the stack
+ *   directory (`FileMailboxes` in `stacks.ts`), and an in-memory caller shares one instance
+ *   across its parties, as the conformance suite does. Mailboxes in an Optimystic collection,
+ *   and routing to a party by FRET rather than a directory, are the rest of 7.4.
  *
  * @module
  */
@@ -34,6 +37,7 @@ import {
   type CourierBox,
   type Sent,
 } from '../boxes/courier';
+import type { MailboxStore } from '../boxes/couch-mailbox';
 import type { PeerDirectory } from '../boxes/iroh-courier';
 
 export const PROTOCOL = '/cosys-vt/courier/1';
@@ -72,7 +76,7 @@ export async function joinLibp2p<B = unknown>(
   network: string,
   party: string,
   onArrival: Arrival<B>,
-  mailboxes: Mailboxes = new Mailboxes(),
+  mailboxes: Mailboxes | MailboxStore = new Mailboxes(),
 ): Promise<CourierBox<B> & { readonly address: string }> {
   if (!PARTY.test(party)) throw new CourierError('bad-party');
   const node = (await createLibp2pNode({
@@ -149,11 +153,11 @@ export async function joinLibp2p<B = unknown>(
     },
     deposit: async (to, record) => {
       live();
-      return mailboxes.deposit(to, checked(to, record));
+      return await mailboxes.deposit(to, checked(to, record));
     },
     collect: async () => {
       live();
-      return ordered(mailboxes.collect(party).map((j) => JSON.parse(j) as Rec<B>));
+      return ordered((await mailboxes.collect(party)).map((j) => JSON.parse(j) as Rec<B>));
     },
     reachable: async (other) => {
       live();

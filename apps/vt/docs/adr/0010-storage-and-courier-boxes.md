@@ -377,7 +377,13 @@ branch's `VoteDispute` table waits for the pin to move to schema version 6: at t
 commit the tally's disputed list (flat, per voter) is the recorded shape the differential
 compares, and changing it mid-pin would break that comparison for shape alone. The behaviours
 underneath already match there: a pool refuses both of two different finals, a resend and a
-redelivery are not disputes, and a voter's first counted block stands.
+redelivery are not disputes, and a voter's first counted block stands. *Correction,
+2026-12-15:* `feat/vote-integrity` is pushed on both remotes (gotchoices and inspirions) at
+`d57a31a1`, carrying schema version 6 (`a95c8249`, merged as `7c1c85fe`) and the per-ballot
+disputed counts (`7ab8c9db`, `eda45a6f`, joined by merge `d57a31a1`); verified by `ls-remote`
+the same day. The branch is not merged into upstream `main` yet, and pushing it does not move
+this repo's pin, which stays at `a8b3835` (schema version 5) until plan task 0.7 moves it and
+re-records the transcript there.
 
 *Rejected.* Arrow or Parquet in the core engine: Optimystic's conflict and cohort-commit model
 and Quereus's small-row workloads gain nothing from columnar batches, and Flight's gRPC transport
@@ -391,11 +397,17 @@ extracted packages in cosys-work/cosys (`@cosys/datafusion` over a new
 `cosys-datafusion-core`, and `cosys-flight-core` answering `CommandStatementSubstraitPlan`
 tickets alongside SQL tickets; round-trip tests in both cores). The vendoring lag is recorded,
 not hidden: vt's vendored crates and loaders still answer SQL text only until that change is
-mirrored here, at which point this note is struck. Separately, measured the same day: the
-bridge-stack daemon cannot yet complete the `pooled` election script. A founding now lists the
-bridge node's own listen address (so `found` passes), but a voter's registration and association
-records are quarantined at the officer as `unknown author` because the voter's user key never
-reaches the officer on that stack; the default-stack daemon completes the same script in
-671.8 s wall. The bridge timings that hold are the in-process ones in
-`docs/review/2026-12-15-benchmarks.md`.
+mirrored here, at which point this note is struck. *Amendment, 2026-12-15 (bridge mailboxes).*
+Measured the same day, the bridge-stack daemon first could not complete the `pooled` election
+script at all, for two reasons in order: a founding supplied no relay addresses, so `found`
+refused it; and the libp2p courier's in-memory mailboxes stranded every deposited record in the
+depositor's process, so the registration ceremony (which travels by deposit, the officer
+learning each voter's key from its deposited request at `peer-sync`) never arrived, and its
+live-sent copies were quarantined `unknown author`. Both are fixed: a founding lists the bridge
+node's own listen address, and the daemon's bridge opening defaults to file-backed mailboxes in
+the shared stack directory. The bridge daemon then completes `pooled` in 673.8 s wall against
+the default stack's 671.8 s, failing only the script's own probes. The retrospect and the
+remaining plan (process-level bridge differential, conformance without sharing by
+construction, ceremony requests travelling twice) are in
+`docs/review/2026-12-15-bridge-registration-retrospect.md` and plan 7.4/7.5.
 
