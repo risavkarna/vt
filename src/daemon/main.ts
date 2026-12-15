@@ -2,7 +2,9 @@
  * A role daemon: one peer, its storage and courier boxes (ADR-0010), and its control endpoint.
  *
  * Boot order: take the directory's lock, read or make the peer key, add this boot's record, open
- * the storage box (SQLite in `store.sqlite`, append only, plan 1.2), join the courier (the loopback relay, unless the caller gives another), write the
+ * the storage box (SQLite in `store.sqlite`, append only, plan 1.2, unless `--stack bridge` opens
+ * the bridge's Quereus box instead, ADR-0010), join the courier (the loopback relay, the bridge's
+ * libp2p courier on that stack, unless the caller gives another), write the
  * control token, serve, and write `ctl.port` last, so a port file means the daemon is ready.
  *
  * A record the courier hands this peer whose concept its role does not declare is quarantined with
@@ -20,7 +22,7 @@
  */
 
 import { mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import {
   bytesToHex,
@@ -30,8 +32,9 @@ import {
   signingPublicKey,
 } from '@cosys/crypto';
 
-import type { Arrival, CourierBox } from '../boxes/courier';
-import { openSqliteStorage, type SqliteStorage } from '../boxes/sqlite';
+import type { Arrival, CourierBox, Mailboxes } from '../boxes/courier';
+import { openCosysStorage, type OpenStorage } from '../boxes/stacks';
+import { bridgeCourier, openBridgeStorage } from '../bridge/stacks';
 import { dialRelay } from '../relay/client';
 import { readRelayEnv, relayMultiaddr } from '../relay/wire';
 import { Recents } from '../governance/recents';
@@ -66,6 +69,8 @@ export interface DaemonDeps {
   readonly courier?: (party: string, onArrival: Arrival) => CourierBox | Promise<CourierBox>;
   /** The relay addresses a founded network lists, with a courier other than the relay (tests). */
   readonly relays?: readonly string[];
+  /** Shared mailboxes for the bridge courier (in-process tests); a process daemon holds its own. */
+  readonly mailboxes?: Mailboxes;
 }
 
 export interface Daemon {
@@ -135,16 +140,25 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     `${JSON.stringify({ bootN, role, label, at: new Date(began).toISOString() })}\n`,
   );
 
-  let store: SqliteStorage;
-  let drafts: SqliteStorage;
+  // The stack selector (ADR-0010): the CoSys stack's SQLite files, or the bridge's Quereus boxes,
+  // which keep their tables with this process in this slice (`src/bridge/stacks.ts`).
+  const stack = opts.stack ?? 'cosys';
+  let store: OpenStorage;
+  let drafts: OpenStorage;
   try {
-    store = openSqliteStorage(join(peerDir, STORE_FILE));
+    store =
+      stack === 'bridge'
+        ? await openBridgeStorage()
+        : openCosysStorage(join(peerDir, STORE_FILE));
   } catch {
     unlock();
     return fail('store');
   }
   try {
-    drafts = openSqliteStorage(join(peerDir, DRAFTS_FILE));
+    drafts =
+      stack === 'bridge'
+        ? await openBridgeStorage()
+        : openCosysStorage(join(peerDir, DRAFTS_FILE));
   } catch {
     store.close();
     unlock();
@@ -189,6 +203,20 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   if (deps.courier) {
     try {
       courier = await deps.courier(peerId, onArrival);
+    } catch {
+      release();
+      return fail('relay');
+    }
+  } else if (stack === 'bridge') {
+    // Peers of one party find each other in the party's stack directory beside their state dirs.
+    try {
+      courier = await bridgeCourier(
+        join(dirname(peerDir), 'stack-directory'),
+        opts.party,
+        peerId,
+        onArrival,
+        deps.mailboxes,
+      );
     } catch {
       release();
       return fail('relay');

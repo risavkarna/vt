@@ -138,7 +138,13 @@ async function start(
 ): Promise<ExitCode> {
   let options;
   try {
-    options = readStartArgs(role, args);
+    // The harness starts a whole run on one stack (`VT_STACK`, `test/diff/sides.ts`); a script's
+    // own `--stack` wins when it gives one.
+    const withStack =
+      args['stack'] === undefined && opts.env?.['VT_STACK'] !== undefined
+        ? { ...args, stack: opts.env['VT_STACK'] }
+        : args;
+    options = readStartArgs(role, withStack);
   } catch (e) {
     if (!(e instanceof StartRefused)) throw e;
     io.err(`vt: ${role} start refused (${e.code})\n`);

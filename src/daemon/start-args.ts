@@ -6,6 +6,10 @@
  * refused, and so is a test posture on a reserved party. Each refusal is a code alone; nothing from
  * the command line is echoed.
  *
+ * `--stack cosys|bridge` selects the boxes the daemon runs on (ADR-0010, `src/boxes/stacks.ts`);
+ * absent, the bin (not this parser) also reads `VT_STACK` from the environment, which is how the
+ * differential runner starts a whole run on the bridge stack without changing any script.
+ *
  * Not carried yet (refused as `not-yet`, listed in `docs/baseline.md`): colocating roles in one
  * process, instruments, the peer budget, ping settings, and the boot and run time limits.
  *
@@ -17,6 +21,7 @@ import { basename, dirname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { Role } from '../ctl/protocol';
+import { parseStack, type Stack } from '../boxes/stacks';
 
 export const LABEL = /^[a-z][a-z0-9-]{0,31}$/;
 export const PARTY = /^[a-z0-9][a-z0-9-]{2,62}$/;
@@ -33,6 +38,8 @@ export interface StartOptions {
   readonly posture: 'production' | 'test';
   readonly acceptTokenAttestations: boolean;
   readonly relayReadyMs: number;
+  /** The stack this daemon runs on (ADR-0010): `cosys` by default, `bridge` for GotChoices' boxes. */
+  readonly stack?: Stack;
 }
 
 export class StartRefused extends Error {
@@ -42,7 +49,14 @@ export class StartRefused extends Error {
   }
 }
 
-const KNOWN = new Set(['state', 'relay', 'party', 'acceptTokenAttestations', 'relayReadyMs']);
+const KNOWN = new Set([
+  'state',
+  'relay',
+  'party',
+  'acceptTokenAttestations',
+  'relayReadyMs',
+  'stack',
+]);
 const NOT_YET = new Set([
   'colocate',
   'instruments',
@@ -107,6 +121,10 @@ export function readStartArgs(
     relayReadyMs = /^\d{1,12}$/.test(text) ? Number(text) : 0;
     if (relayReadyMs < 1000 || relayReadyMs > 90_000) throw new StartRefused('relay-ready-ms');
   }
+  // The stack selector (ADR-0010): absent means the CoSys stack. `--stack` is vt's own flag, not
+  // upstream's, so the harness passes it only to vt (the bin also reads VT_STACK, `cli.ts`).
+  const stack = args['stack'] === undefined ? 'cosys' : parseStack(args['stack']);
+  if (stack === null) throw new StartRefused('stack-shape');
   return {
     role,
     label,
@@ -116,5 +134,6 @@ export function readStartArgs(
     posture: token === true ? 'test' : 'production',
     acceptTokenAttestations: token === true,
     relayReadyMs,
+    stack,
   };
 }
