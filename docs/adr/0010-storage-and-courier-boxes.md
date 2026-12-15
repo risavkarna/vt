@@ -324,3 +324,41 @@ file can be checked against that root. Rejected: a sealed `registrant_selective`
 approval, which only the officers' stores could hold and which would keep salts that the secret
 already gives back.
 
+## Amendment, 2026-12-15: Arrow, Parquet and Flight stay an analytics sidecar, sequenced read-only first
+
+*Context.* Issue #852 proposes Apache Arrow, Parquet and Arrow Flight around Quereus and
+Optimystic: Parquet virtual tables in Quereus, strand compaction into Parquet snapshots, bulk peer
+sync over Arrow IPC, and a desktop Flight SQL server for BI tools. The sketch puts bulk sync
+first and carries illustrative code. Read against Quereus 6.1.1 as pinned here, its module sketch
+does not match the real contract: planning is module-level (`getBestAccessPlan(db, tableInfo,
+request)`), there is no `planData` field to carry a plan (pushed filters arrive in `FilterInfo`
+as constraints and args), columns are declared in the DDL, and the result field is `rows`, not
+`estimatedRows`.
+
+*Decision.* None of it enters the transactional path. Parquet snapshots are derived, read-only
+projections: pen only still holds, a snapshot is never a writable table and never a source of
+truth a view must read. The work, when it is taken, runs in this order, each step gated on the
+one before:
+
+1. **A read-only Parquet virtual-table module in `src/bridge/`**, behind a narrow
+   `ParquetBridge` adapter (schema, projected columns, pushed filters). The first slice proves
+   the module contract against Quereus 6.1.1 with a fake bridge in tests; real Parquet decoding
+   (a Rust crate, or `apache-arrow` in JS) is a separate pinned-dependency decision, not taken
+   here. No new dependency lands with the spike.
+2. **Compaction manifest design before compaction code**: schema version, strand and block range,
+   content hash, who signs the manifest, the rollback horizon after which blocks may compact,
+   and what retention means once originals are gone. Not started.
+3. **Bulk sync protocol**, only after (2): authentication, genesis and schema binding, and CID
+   verification before ingest are requirements, not follow-ups. A stream that ingests first and
+   verifies later would let a peer rewrite history by sending it. Not started.
+4. **Flight SQL**, desktop sidecar only, never in a vt daemon or a health app: signed, expiring
+   tickets (never the raw SQL unsigned), a streaming executor with cancellation and limits, and
+   no token returned to the client. Not started.
+
+*Rejected.* Arrow or Parquet in the core engine: Optimystic's conflict and cohort-commit model
+and Quereus's small-row workloads gain nothing from columnar batches, and Flight's gRPC transport
+does not run in browsers or on phones as a server. Bulk sync first, as sketched: it spends the
+trust budget before the snapshot format it would carry exists. Any `object_store` http/S3 egress
+in a health app: rule 2's host list is closed, and a desktop analytics tool is a different app
+with its own egress decision.
+
