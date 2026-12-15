@@ -1,5 +1,7 @@
 {
  "upstream": "gotchoices/votetorrent feat/VoterConnectNetwork a8b3835",
+ "upstreamCommit": "a8b383517f05eae0b6556ae531320da9432f8324",
+ "normaliser": 1,
  "note": "Upstream vt answers, normalised as in test/diff/normalise.ts. Recorded by npm run diff:record -w vt.",
  "runs": [
   {
@@ -415,6 +417,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "472db65330e2ff30",
    "outcomes": [
     {
      "exit": 0,
@@ -1449,6 +1452,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "9f35cdb4a1dd858d",
    "outcomes": [
     {
      "exit": 0,
@@ -2145,6 +2149,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "dedf15795774ea0d",
    "outcomes": [
     {
      "exit": 0,
@@ -2812,6 +2817,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "00987c7e1cf2097d",
    "outcomes": [
     {
      "exit": 0,
@@ -3440,6 +3446,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "62ab4a1d3287a9eb",
    "outcomes": [
     {
      "exit": 0,
@@ -4079,6 +4086,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "fbcc3958bfcfebe7",
    "outcomes": [
     {
      "exit": 0,
@@ -4755,6 +4763,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "64610793dc2645f2",
    "outcomes": [
     {
      "exit": 0,
@@ -7453,6 +7462,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "42a43f0b27a9a4f7",
    "outcomes": [
     {
      "exit": 0,
@@ -11208,6 +11218,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "7a787e14eb32b374",
    "outcomes": [
     {
      "exit": 0,
@@ -12437,6 +12448,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "d2f7d8ef5e6f4494",
    "outcomes": [
     {
      "exit": 0,
@@ -13528,6 +13540,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "3b663319c511fcb6",
    "outcomes": [
     {
      "exit": 0,
@@ -14989,6 +15002,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "fecf551e582d5288",
    "outcomes": [
     {
      "exit": 0,
@@ -16499,6 +16513,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "76d9e9861444ffb5",
    "outcomes": [
     {
      "exit": 0,
@@ -17620,6 +17635,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "9239b1690ff885b7",
    "outcomes": [
     {
      "exit": 0,
@@ -18941,6 +18957,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "13e31a8b0e0735e6",
    "outcomes": [
     {
      "exit": 0,
@@ -19719,6 +19736,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "157335bc5504aa65",
    "outcomes": [
     {
      "exit": 0,
@@ -21360,8 +21378,57 @@
       "--require-published",
       "true"
      ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "certifications",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election"
+     ]
+    },
+    {
+     "kind": "pause",
+     "label": "officer",
+     "ms": 670000,
+     "since": 4
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "certify-election",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election",
+      "--outcome",
+      "positive",
+      "--statement",
+      "counted",
+      "--token-file",
+      "$token"
+     ]
+    },
+    {
+     "kind": "call",
+     "label": "officer",
+     "role": "officer",
+     "verb": "certifications",
+     "flags": [
+      "--network",
+      "$net",
+      "--election",
+      "$election"
+     ]
     }
    ],
+   "scriptHash": "fd039622a4a231ae",
    "outcomes": [
     {
      "exit": 0,
@@ -23189,6 +23256,63 @@
       }
      ],
      "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "certifications": [],
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "certification": {
+        "authorityId8": "#5",
+        "outcome": "positive",
+        "status": "certified",
+        "statement": "counted",
+        "electionRevision": 0,
+        "tallyRoot": "#28",
+        "certifiedAt": "<instant>"
+       },
+       "signatures": 1,
+       "ms": "<time>"
+      }
+     ],
+     "err": []
+    },
+    {
+     "exit": 0,
+     "out": [
+      {
+       "electionId": "#4",
+       "certifications": [
+        {
+         "authorityId8": "#5",
+         "outcome": "positive",
+         "status": "certified",
+         "statement": "counted",
+         "electionRevision": 0,
+         "tallyRoot": "#28",
+         "certifiedAt": "<instant>"
+        }
+       ],
+       "ms": "<time>"
+      }
+     ],
+     "err": []
     }
    ]
   },
@@ -24096,6 +24220,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "0b03ba3a90085040",
    "outcomes": [
     {
      "exit": 0,
@@ -25851,6 +25976,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "34b1e447f1abfbe9",
    "outcomes": [
     {
      "exit": 0,
@@ -27578,6 +27704,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "6f7df8e69fb56b85",
    "outcomes": [
     {
      "exit": 0,
@@ -29839,6 +29966,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "79376e36340dd1c5",
    "outcomes": [
     {
      "exit": 0,
@@ -31712,6 +31840,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "b2f979e41a8bef68",
    "outcomes": [
     {
      "exit": 0,
@@ -32699,6 +32828,7 @@
      "flags": []
     }
    ],
+   "scriptHash": "107cf692632372de",
    "outcomes": [
     {
      "exit": 0,
