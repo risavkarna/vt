@@ -8,9 +8,12 @@
  *
  * Limits of this slice, stated rather than hidden (plan 7.3, 7.4): a bridge daemon's store is
  * SQLite-backed (a per-peer file, ADR-0010 amendment of 2026-12-15), so its records survive a
- * restart; the script runner's lazy bridge box stays in Quereus's memory module. The libp2p
- * courier's mailboxes are the caller's `Mailboxes` held in memory, shared only within a process
- * (a daemon may be handed shared ones; separate processes each hold their own). The three-way
+ * restart; the script runner's lazy bridge box stays in Quereus's memory module. A bridge
+ * daemon's mailboxes are file-backed in the stack directory (`FileMailboxes` below), so a
+ * deposit from one process waits for the party that collects it in another: deposits carry the
+ * registration ceremony, so they are load-bearing, not an optimisation (retrospect
+ * `docs/review/2026-12-15-bridge-registration-retrospect.md`). A caller that hands in its own
+ * mailboxes keeps responsibility for sharing them across its parties. The three-way
  * differential (`test/diff/three-way.test.ts`) therefore still reads scripts with no restarted
  * label and says so: restart durability of records is proven by the box test, not by the
  * differential.
@@ -18,10 +21,31 @@
  * @module
  */
 
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { Mailboxes, type Arrival, type CourierBox } from '../boxes/courier';
+import {
+  CourierError,
+  MAILBOXES,
+  MAILBOX_BYTES,
+  PARTY,
+  type Arrival,
+  type CourierBox,
+  type Deposited,
+  type Mailboxes,
+} from '../boxes/courier';
+import type { MailboxStore } from '../boxes/couch-mailbox';
 import { MemoryDirectory, type PeerDirectory } from '../boxes/iroh-courier';
 import type { StorageBox } from '../boxes/storage';
 import { joinLibp2p } from './libp2p-courier';
@@ -93,15 +117,111 @@ export class FileDirectory implements PeerDirectory {
   }
 }
 
+/**
+ * Mailboxes as files under the stack directory: one file per held record in the party's box
+ * directory, named by the SHA-256 of its wire form, so the same record deposited twice is kept
+ * once and two records claiming one id stay apart, as every courier keeps them. A deposit lands
+ * on the shared directory atomically (a temporary file renamed into place), so it waits there
+ * for the party to collect it from its own process, online or not; `collect` reads exactly the
+ * files it found and deletes those, so a deposit that lands meanwhile stays for the next
+ * collection. The limits are every courier's: `MAILBOX_BYTES` per box, `MAILBOXES` boxes holding
+ * anything. A mailbox is transport, not a fact store (ADR-0001): files are deleted on collection.
+ */
+export class FileMailboxes implements MailboxStore {
+  private readonly root: string;
+  constructor(dir: string) {
+    this.root = resolve(join(dir, 'mailboxes'));
+  }
+
+  private box(to: string): string {
+    return join(this.root, to);
+  }
+
+  private files(dir: string): string[] {
+    try {
+      return readdirSync(dir).filter((f) => f.endsWith('.json'));
+    } catch {
+      return [];
+    }
+  }
+
+  private inUse(): number {
+    try {
+      return readdirSync(this.root).filter((d) => this.files(join(this.root, d)).length > 0)
+        .length;
+    } catch {
+      return 0;
+    }
+  }
+
+  async deposit(to: string, json: string): Promise<Deposited> {
+    if (!PARTY.test(to)) throw new CourierError('bad-party');
+    const dir = this.box(to);
+    const name = `${createHash('sha256').update(json).digest('hex')}.json`;
+    const held = this.files(dir);
+    if (held.includes(name)) return 'deposited';
+    if (held.length === 0 && this.inUse() >= MAILBOXES) return { refused: 'mailbox-full' };
+    const bytes = held.reduce((n, f) => {
+      try {
+        return n + statSync(join(dir, f)).size;
+      } catch {
+        return n;
+      }
+    }, 0);
+    if (bytes + Buffer.byteLength(json, 'utf8') > MAILBOX_BYTES)
+      return { refused: 'mailbox-full' };
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const tmp = join(dir, `.${name}.${process.pid}.tmp`);
+    writeFileSync(tmp, json, { mode: 0o600, flag: 'w' });
+    renameSync(tmp, join(dir, name));
+    return 'deposited';
+  }
+
+  async collect(party: string): Promise<string[]> {
+    if (!PARTY.test(party)) throw new CourierError('bad-party');
+    const dir = this.box(party);
+    const out: string[] = [];
+    for (const f of this.files(dir)) {
+      const path = join(dir, f);
+      let json: string;
+      try {
+        json = readFileSync(path, 'utf8');
+      } catch {
+        continue;
+      }
+      out.push(json);
+      try {
+        unlinkSync(path);
+      } catch {
+        // already gone: the next collection simply does not see it twice
+      }
+    }
+    if (existsSync(dir)) {
+      try {
+        rmSync(dir, { recursive: false });
+      } catch {
+        // a deposit landed meanwhile: its directory and files stay for the next collection
+      }
+    }
+    return out;
+  }
+}
+
 /** Joins the bridge courier over a file directory in `dir`, on `network`, as `party`. */
 export async function bridgeCourier<B = unknown>(
   dir: string,
   network: string,
   party: string,
   onArrival: Arrival<B>,
-  mailboxes?: Mailboxes,
+  mailboxes?: Mailboxes | MailboxStore,
 ): Promise<CourierBox<B> & { readonly address: string }> {
-  return joinLibp2p<B>(new FileDirectory(dir), network, party, onArrival, mailboxes ?? new Mailboxes());
+  return joinLibp2p<B>(
+    new FileDirectory(dir),
+    network,
+    party,
+    onArrival,
+    mailboxes ?? new FileMailboxes(dir),
+  );
 }
 
 export { MemoryDirectory };

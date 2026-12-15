@@ -64,6 +64,20 @@ so the meeting plans from results. The order after that follows the election's o
       as the hub. Suites in `test/boxes/`; K3 is off the not-yet list. Each daemon holds both boxes
       and quarantines what arrives as `unvalidated` until plan 1.3 validates it.)*
 
+- [ ] **0.7 Move the pin to `d57a31a1` (schema version 6).** Record the transcript live at the
+      new pin, `pooled` included, and re-derive every deviation and exemption there rather than
+      carrying them over unseen.
+      *(2026-12-15: the target is available. `feat/vote-integrity` is pushed on both remotes
+      (gotchoices and inspirions) at `d57a31a1`, verified by `ls-remote`: schema version 6 and
+      the `VoteDispute` table (`a95c8249`, merged as `7c1c85fe`), and the merged results work
+      with per-ballot disputed counts (`7ab8c9db`, `eda45a6f`, joined by `d57a31a1`). The pin
+      stays at `a8b3835` until this task runs; the branch is not in upstream `main` yet, so the
+      recording names the branch commit it was taken at. The move takes with it: the separated
+      `registration.qsql` refreshed from the new whole, `VoteDispute` and the per-ballot
+      disputed counts in translation and tally (replacing the flat per-voter list the pin
+      records today, ADR-0010), and a fresh ruling on each deviation at the new pin, X8
+      included.)*
+
 ## Track 1: records and the store
 
 - [x] **1.1 Concepts.** Read upstream's schema (tda `upstream/gotchoices/votetorrent/`) and declare vt's concepts with metatype and archetype in a `Registry`; closed
@@ -474,7 +488,16 @@ signature tasks, elections and election.
       vt's own protocol `/cosys-vt/courier/1`. It passes the courier conformance suite, the delivery
       property included, with the iroh courier's `PeerDirectory` and mailboxes in memory. Open:
       routing to a party through FRET instead of a directory, mailboxes in an Optimystic
-      collection, and K2 through the differential runner.)*
+      collection, and K2 through the differential runner.)
+      *(2026-12-15, mailboxes across processes: the daemon's bridge opening now defaults to
+      file-backed mailboxes in the stack directory (`FileMailboxes`, `src/bridge/stacks.ts`),
+      after the registration retrospect (`docs/review/2026-12-15-bridge-registration-
+      retrospect.md`): in-memory per-process mailboxes stranded every deposited ceremony
+      request in the depositor's process, and the conformance suite's one shared instance could
+      not see it. Owed under K2: a conformance network whose parties hold separate mailbox
+      instances over a shared directory, and the same audit for the iroh courier's standalone
+      in-memory default before any daemon wires it. Optimystic-collection mailboxes stay the
+      rest of this task.)*
 - [ ] **7.5 The stacks bisimilar.** The differential runner over vt-on-CoSys, vt-on-bridge and upstream
       `vt`, the same seeded scripts. *K1, K2, G2, G4.*
       *(2026-12-15, selector and first three-way run: `--stack cosys|bridge` on a daemon start (with
@@ -485,7 +508,16 @@ signature tasks, elections and election.
       restarted bridge daemon reads an empty store in the Quereus memory slice, 7.3) and pause
       scripts, bridge mailboxes are shared only within a process (7.4), and the readback link
       fields compare as up or down under deviation X8's bridge note. G2 came off the ratchet on
-      the storage boxes' cross-box equality; G4 stays open.)*
+      the storage boxes' cross-box equality; G4 stays open.
+      *(2026-12-15, process-level bridge gaps: timing the `pooled` script on `VT_STACK=bridge`
+      found two gaps the in-process three-way run cannot see (retrospect of the same date):
+      a bridge daemon supplied no founding relays, and its in-memory mailboxes stranded
+      deposited ceremony requests across processes. Both fixed the same day. Owed here: the
+      seeded scripts through process daemons on the bridge stack under the selection rule
+      above, `pooled` in that set on a regular run, and a decision on ceremony requests
+      travelling twice (live push quarantined at the officer, deposited copy imported by
+      `peer-sync`). Stated slice limits now also say which verbs answer differently because
+      of them.)*
 
 7.1 and 7.2 can start as soon as track 0 is done; the in-process boxes carry tracks 1 to 6 until then.
 
