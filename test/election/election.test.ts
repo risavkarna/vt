@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { keeps } from '../support/law';
+import { forAll, keeps } from '../support/law';
 
-import { PenLog, draftLeak, forAll, gen, type Rec } from '@cosys/meta';
+import { PenLog, draftLeak, gen, type Rec } from '@cosys/meta';
 
 import { FINAL_VOTE, sharedRegistry, key, voteDraft } from '../../src/concepts';
 import {

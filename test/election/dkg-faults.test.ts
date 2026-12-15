@@ -6,7 +6,7 @@
  */
 
 import { sealTo, transportKeyPair } from '@cosys/crypto';
-import { PenLog, forAll, gen, type Rec } from '@cosys/meta';
+import { PenLog, gen, type Rec } from '@cosys/meta';
 import { describe, expect, it } from 'vitest';
 
 import { DKG_COMPLAINT, DKG_SHARE, key } from '../../src/concepts';
@@ -24,7 +24,7 @@ import {
 } from '../../src/election/keys';
 import { stamp } from '../../src/election/witness';
 import { record } from '../../src/records';
-import { keeps } from '../support/law';
+import { forAll, keeps } from '../support/law';
 
 const base = (keyholders: string[], need: number): ElectionBody => ({
   title: 'Board 2027',

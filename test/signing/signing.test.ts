@@ -4,7 +4,7 @@
  * Laws A1 (signed), A3 and H1 (agents draft, people sign), C5 and H4 (checked at every door).
  */
 
-import { forAll, gen } from '@cosys/meta';
+import { gen } from '@cosys/meta';
 import { describe, expect, it } from 'vitest';
 
 import { ELECTION, REGISTRATION_REQUEST, WITNESS_STAMP, key } from '../../src/concepts';
@@ -14,7 +14,7 @@ import { bytesToHex } from '@cosys/crypto';
 import { Directory, Signer, cborOf, signatureRefusal, signedBytes } from '../../src/signing';
 import { stampMessage } from '../../src/time/tsa';
 import { World, addressOf } from '../../src/world';
-import { keeps } from '../support/law';
+import { forAll, keeps } from '../support/law';
 
 const draft = (
   author: string,

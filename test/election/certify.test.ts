@@ -4,7 +4,7 @@
  * order; a proposal naming another root, or signed by someone who is not an officer, never counts.
  */
 
-import { PenLog, forAll, gen, type Gen, type Rec } from '@cosys/meta';
+import { PenLog, gen, type Gen, type Rec } from '@cosys/meta';
 import { describe, expect, it } from 'vitest';
 
 import { createElection, type ElectionBody } from '../../src/election/election';
@@ -16,7 +16,7 @@ import {
   type ProposalBody,
 } from '../../src/election/certify';
 import { record } from '../../src/records';
-import { keeps } from '../support/law';
+import { forAll, keeps } from '../support/law';
 
 const E: ElectionBody = {
   title: 'Board 2027',

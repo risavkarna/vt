@@ -169,6 +169,13 @@ already has one, or if a law kept on `origin/main` goes back on it. A law comes 
 PR whose task closes it. A new law, such as one that fixes a flaw found while formalising, enters the
 catalogue and this list together (ADR-0000, amendment of 2026-12-10).
 
+A `keeps` test has to check something. A law test that returns without asserting and without running
+a property is green whatever the code does, and it would look exactly like a law kept, so
+`test/support/law.ts` refuses one after it passes: a `[<id>]` test must have made an assertion or run
+`forAll`/`forAllAsync` at least once (2026-12-15). The check is on evidence, not on shape: a test
+whose body is a call that throws fails anyway, and a test that asserts inside a loop over an empty
+list is caught, which is the case it exists for.
+
 ```ratchet
 not yet: A2 A5
 not yet: B1 B2 B4 B5
