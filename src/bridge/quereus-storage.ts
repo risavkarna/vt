@@ -13,11 +13,19 @@
  * This slice keeps the tables in Quereus's memory module, so a box lives with its process. Optimystic
  * underneath, and a Sereus strand around it, are the rest of 7.3.
  *
+ * With a path (the daemon's bridge stack), the box is backed by SQLite (ADR-0010 amendment of
+ * 2026-12-15: the bridge store's backend is SQLite, per peer file): every added or quarantined
+ * record is mirrored into the SQLite file in the same tables, and opening the box replays them
+ * into Quereus. Quereus stays the query engine; SQLite is the durable hold. A restarted bridge
+ * daemon therefore reads what it held, which the in-memory slice could not promise. Optimystic's
+ * own SQLite backend, when 7.3 lands it underneath, replaces this mirror, not the box interface.
+ *
  * @module
  */
 
 import { Database } from '@quereus/quereus';
 import { PenError, PenLog, penGuard, type Rec } from '@cosys/meta';
+import Sqlite from 'better-sqlite3';
 
 import type { Quarantined, StorageBox } from '../boxes/storage';
 
@@ -31,13 +39,41 @@ const SCHEMA = [
 /** A Quereus storage box and what its owner needs beside it. */
 export interface QuereusStorage<B = unknown> {
   readonly box: StorageBox<B>;
+  /** Closes the SQLite backend, if any. The box fails every call after. */
+  close(): void;
   /** Runs SQL past `penGuard`, straight into the database: for the tests of what the database holds. */
   unguardedForTests(sql: string): Promise<void>;
 }
 
-/** Opens a Quereus storage box, its tables in Quereus's memory module. */
+const MIRROR_SCHEMA = `
+create table if not exists records (
+  id text not null unique,
+  stamp integer not null,
+  rec text not null
+);
+create table if not exists quarantine (
+  seq integer primary key autoincrement,
+  rec text not null,
+  reason text not null,
+  at integer not null
+);
+create trigger if not exists records_no_update before update on records
+  begin select raise(abort, 'pen only: records are never updated'); end;
+create trigger if not exists records_no_delete before delete on records
+  begin select raise(abort, 'pen only: records are never deleted'); end;
+create trigger if not exists quarantine_no_update before update on quarantine
+  begin select raise(abort, 'pen only: quarantine is never updated'); end;
+create trigger if not exists quarantine_no_delete before delete on quarantine
+  begin select raise(abort, 'pen only: quarantine is never deleted'); end;
+`;
+
+/**
+ * Opens a Quereus storage box, its tables in Quereus's memory module. With `path`, a SQLite file
+ * backs the box: held records replay from it on open and new ones mirror into it.
+ */
 export async function openQuereusStorage<B = unknown>(
   clock: () => number = Date.now,
+  path?: string,
 ): Promise<QuereusStorage<B>> {
   const db = new Database();
   for (const sql of SCHEMA) await db.exec(sql);
@@ -59,6 +95,25 @@ export async function openQuereusStorage<B = unknown>(
     for await (const row of db.eval(sql, args as never)) out.push(row as T);
     return out;
   };
+
+  // The SQLite backend (path given): replay held rows into Quereus now; mirror new ones below.
+  const mirror = path !== undefined && path !== ':memory:' ? new Sqlite(path) : null;
+  let mirrorClosed = false;
+  if (mirror !== null) {
+    mirror.exec(MIRROR_SCHEMA);
+    const heldRows = mirror
+      .prepare('select id, stamp, rec from records order by stamp, id')
+      .all() as { id: string; stamp: number; rec: string }[];
+    for (const r of heldRows) await db.exec(INSERT, [r.id, r.stamp, r.rec] as never);
+    const aside = mirror
+      .prepare('select seq, rec, reason, at from quarantine order by seq')
+      .all() as { seq: number; rec: string; reason: string; at: number }[];
+    for (const q of aside) await db.exec(ASIDE, [q.seq, q.rec, q.reason, q.at] as never);
+  }
+  const mirrorInsert = mirror?.prepare('insert into records (id, stamp, rec) values (?, ?, ?)');
+  const mirrorAside = mirror?.prepare(
+    'insert into quarantine (seq, rec, reason, at) values (?, ?, ?, ?)',
+  );
   const held = async (asOf?: number): Promise<PenLog<B>> => {
     const log = PenLog.of(
       (await rows<{ rec: string }>(ALL)).map((r) => JSON.parse(r.rec) as Rec<B>),
@@ -87,6 +142,7 @@ export async function openQuereusStorage<B = unknown>(
           }
         }
         await db.exec(INSERT, [record.id, record.stamp, JSON.stringify(record)] as never);
+        mirrorInsert?.run(record.id, record.stamp, JSON.stringify(record));
         return 'added' as const;
       }),
     log: (asOf) => serial(async () => (await held(asOf)).records()),
@@ -94,7 +150,10 @@ export async function openQuereusStorage<B = unknown>(
     quarantine: (record, reason) =>
       serial(async () => {
         const [{ n }] = (await rows<{ n: number | bigint }>(COUNT)) as [{ n: number | bigint }];
-        await db.exec(ASIDE, [Number(n) + 1, JSON.stringify(record), reason, clock()] as never);
+        const seq = Number(n) + 1;
+        const at = clock();
+        await db.exec(ASIDE, [seq, JSON.stringify(record), reason, at] as never);
+        mirrorAside?.run(seq, JSON.stringify(record), reason, at);
       }),
     quarantined: () =>
       serial(async () =>
@@ -107,5 +166,13 @@ export async function openQuereusStorage<B = unknown>(
         ),
       ),
   };
-  return { box, unguardedForTests: (sql) => serial(() => db.exec(sql)) };
+  return {
+    box,
+    close: () => {
+      if (mirrorClosed) return;
+      mirrorClosed = true;
+      mirror?.close();
+    },
+    unguardedForTests: (sql) => serial(() => db.exec(sql)),
+  };
 }
