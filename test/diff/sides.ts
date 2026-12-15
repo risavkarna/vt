@@ -186,7 +186,8 @@ async function until(test: () => boolean, ms: number, what: string): Promise<voi
  * `found` answered, the officer id prefix its latest `admin` answered and the election id its latest
  * `create-election` answered, so a script can name them before either side has made them.
  */
-class Made {
+/** What a run makes along the way: tokens, the networks and elections its peers name, shares. */
+export class Made {
   private readonly nets = new Map<Label, string>();
   private readonly me8s = new Map<Label, string>();
   /** Each peer's share paths, in the order its calls named them. */

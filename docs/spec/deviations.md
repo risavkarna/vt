@@ -56,6 +56,14 @@ here, and on the bridge (ADR-0010) the real libp2p node, as U's are:
 | `ownerTrust` | `ok` while every owner key is one the peer pinned; `null` on a voter | equal; other classes come with `owners` |
 | `rssMb`, `heapUsedMb`, `uptimeMs` | the same as U's | host measures and bookkeeping time: kind only (ADR-0009) |
 
+**On the bridge stack** (written 2026-12-15, plan 7.5). With `--stack bridge` the link fields read
+from the libp2p courier's `status()` instead of a relay's: `circuitViaRelay` false, `circuitAddrs`
+and `controlConnections` 0, `nonCircuitAddrs` 1 while the node listens, so the table's `equal`
+rows do not hold there and are not claimed to. The three-way differential
+(`test/diff/three-way.test.ts`) compares the five link fields as one derived field, `link`: up when
+the courier reports any address or connection, on all three runs alike. The default stack's
+comparison is unchanged and stays exact in the process differential.
+
 **`dashboard-code`, `paired-browsers` and `revoke-browser`** (written 2026-12-12, track 1). U's
 pairing code is a statement the officer signs (network, user, nonce, expiry), a one-use cadre
 invitation for the browser's machine, and the founding anchor. C's code (`src/governance/pairing.ts`,
