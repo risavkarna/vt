@@ -27,6 +27,33 @@ Our daemon run is built the same way up to the waits: separate processes, a real
 signatures per record. What it does not pay is consensus, because records here are immutable
 and validation is per record (below).
 
+### Same election script on three stacks (measured today)
+
+The 66-step in-process election above, timed per step inside the runner (median of 3 runs,
+fresh store per run; process startup excluded):
+
+| Stack | Median `run()` time | Slowest steps | By verb |
+| --- | --- | --- | --- |
+| CoSys, memory storage | 0.83 s | keyholder DKG rounds, about 34 ms each | dkg 346 ms, approve 85 ms, publish 58 ms, stamp 57 ms, register 54 ms |
+| CoSys, SQLite storage (`--store`) | 0.82 s | keyholder DKG rounds, about 34 ms each | dkg 349 ms, approve 83 ms, publish 57 ms, stamp 56 ms, register 54 ms |
+| Bridge, Quereus storage (`--stack bridge`) | 1.38 s | keyholder DKG rounds, about 44 to 56 ms each | dkg 554 ms, approve 152 ms, register 103 ms, stamp 101 ms, publish 79 ms |
+
+Storage is not the bottleneck on the default stack (memory and SQLite tie, and the DKG's
+signatures dominate both); the bridge stack pays roughly 1.7x per step for the same script,
+all of it in box calls into Quereus. End to end through the CLI the same runs measure 2.2 s
+(memory) to 3.0 s (bridge) including about half a second of `tsx` startup.
+
+How transport actually runs today, since the short version below oversimplifies it: a daemon
+on the default stack dials vt's own loopback relay (TCP, one JSON object per line; the relay
+forwards addressed sends and holds mailboxes in memory) unless a caller injects another
+courier. The bridge stack joins a libp2p node per daemon, discovers peers through a file
+directory in the party's stack directory, and opens one stream per send, with mailboxes held
+in the process. In-process worlds and tests use the memory hub. The iroh direct courier with
+CouchDB mailboxes is implemented and passes the courier conformance suite, but no daemon path
+selects it yet; ADR-0010 names it the product default and the wiring is still open. Records
+move only when addressed to a party, and nothing waits on consensus; that, not the relay
+hop, is the saving against upstream's profile.
+
 ## Micro-benchmarks (measured today unless dated)
 
 | Operation | Before | Now |
@@ -96,12 +123,14 @@ Reproduce ours: `npm run read-cost -w vt` for the storage rows, and
 | --- | --- | --- | --- |
 | Storage | Quereus 6.2 over LevelDB (one open LevelDB per table on a join), inside Optimystic blocks; 224 lines of local Quereus patches | SQLite append-only tables behind `penGuard`, triggers refuse UPDATE and DELETE in the database (better-sqlite3) | Quereus 6.1.1 (pinned) tables, SQLite-backed per peer; same box interface |
 | Replication and ordering | Sereus cadre strands and control groups, Optimystic cohort commits with optimistic concurrency; read-only members patched out of write groups (1,364-line cadre-core patch) | No consensus: immutable records converge by set union (`PenLog` join) after per-record validation at the door; an officer peer hands records onward | Same convergence rule over the libp2p courier; Optimystic underneath is plan 7.3, not yet landed |
-| Transport and discovery | libp2p everywhere: relay reservations (fan-out costed in the deck: connections per relay about clients times strand nodes, and a 16-connection cap stopped the 14 Dec run), FRET, websockets with local patches | Own loopback relay for daemons; product stack is iroh direct with CouchDB mailboxes | libp2p courier on Optimystic's node, file peer directory between processes, mailboxes in memory per process |
-| Query and views | Quereus SQL in the engine (5% of profiled run time), patched for nullable context and datetime CHECKs | Folds in TypeScript per view, plus DataFusion SQL views through vt's own addon over projected tables | Quereus SQL through the same box interface (G2/K1 agreement tests) |
+| Transport and discovery | libp2p everywhere: relay reservations (fan-out costed in the deck: connections per relay about clients times strand nodes, and a 16-connection cap stopped the 14 Dec run), FRET, websockets with local patches | Daemon default is vt's own loopback relay (TCP, JSON lines, hub-and-spoke through the relay process, mailboxes in relay memory); iroh direct with CouchDB mailboxes is implemented and conformance-tested but not yet wired into the daemon | libp2p courier on Optimystic's node (one stream per send), file peer directory between processes, mailboxes in memory per process |
+| Query and views | Quereus SQL in the engine (5% of profiled run time), patched for nullable context and datetime CHECKs | Folds in TypeScript per view, plus DataFusion SQL views through vt's own addon over projected tables (SQL text in, record batches out; no Substrait plan exchange is implemented) | Quereus SQL through the same box interface (G2/K1 agreement tests) |
 | Time and seals | CHECKs trust `context.now` in places (the schema says so); seals are signed rows | Witnessed time only from need-th earliest declared TSA stamps (H5); seals are records needing quorum or witness | Same rules; the stack under them changes nothing a view can see |
 | Versions and patches | serfab 2.4.0, Optimystic 1.33.0, Quereus 6.2.0, libp2p 3.5.4 pinned; 5 yarn patches remade per bump | No patches; pins are exact and few (better-sqlite3, noble crypto behind `@cosys/crypto`) | Quereus 6.1.1 and Optimystic 1.32.0 pinned in `src/bridge/` only, unpatched; drift against upstream's 6.2/1.33 is a recorded gap, fenced by `test/bridge/fence.test.ts` |
 
 The short version: upstream spends its run time waiting on peers inside consensus and cadre
 machinery, and carries patches to keep that machinery correct at phone scale. vt spends its
-time in folds and signatures locally, and pays for transport only where a record actually
-moves. The bridge stack exists to prove the two agree (K1, K2, G2), not to adopt the machinery.
+time in folds and signatures locally, and pays for transport per addressed record (through
+the loopback relay on the default daemon stack, one libp2p stream per send on the bridge
+stack, direct calls in-process), with no consensus round trips waiting on peers. The bridge
+stack exists to prove the two agree (K1, K2, G2), not to adopt the machinery.
