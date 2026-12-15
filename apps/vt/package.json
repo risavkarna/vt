@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lean": "node scripts/lean-check.mjs",
     "views-addon": "node scripts/build-views-addon.mjs",
+    "parquet-addon": "node scripts/build-parquet-addon.mjs",
     "read-cost": "tsx scripts/read-cost.ts",
     "test": "vitest run --config vitest.config.mts",
     "diff:live": "VT_DIFF_LIVE=1 vitest run --config vitest.config.mts test/diff",

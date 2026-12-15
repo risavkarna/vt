@@ -1,1 +1,5 @@
 node_modules/
+apps/vt/native/parquet/target/
+apps/vt/native/parquet/*.node
+apps/vt/native/views/target/
+apps/vt/native/views/*.node
