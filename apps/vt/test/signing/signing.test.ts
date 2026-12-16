@@ -103,6 +103,22 @@ describe('arrival checks (C5, H4)', () => {
     },
   );
 
+  it('a child directory reads its parent and holds its own keys', () => {
+    const parent = new Directory();
+    const ana = new Signer('ana', 'person');
+    const bo = new Signer('bo', 'person');
+    parent.add('ana', ana.key, 'person');
+    const child = parent.child();
+    child.add('bo', bo.key, 'person');
+    expect(child.get('ana')?.key).toBe(ana.key);
+    expect(child.hasOwn('ana')).toBe(false);
+    expect(child.hasOwn('bo')).toBe(true);
+    expect(parent.get('bo')).toBeUndefined();
+    expect(() => child.add('ana', new Signer('ana', 'person').key, 'person')).toThrow(
+      /another key/,
+    );
+  });
+
   it('a signer signs only its own records', () => {
     expect(() => new Signer('bo', 'person').sign(draft('ana'))).toThrow(/cannot sign/);
   });

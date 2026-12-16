@@ -99,6 +99,32 @@ describe('log: pen only', () => {
     penLaw(readings, gen.array(reading, 4), { seed: 7, runs: 300 });
   });
 
+  it('caches canonical order, keeps logs immutable, and appends a door batch in place', () => {
+    const r = (id: string, stamp: number): Rec => ({
+      id,
+      concept: 'reading@1',
+      author: 'ana',
+      stamp,
+      entity: 'e1',
+      refs: [],
+      body: stamp,
+    });
+    const r1 = r('r1', 2);
+    const r2 = r('r2', 1);
+    const log = PenLog.of([r1, r2]);
+    expect(log.records().map((x) => x.id)).toEqual(['r2', 'r1']);
+    const next = log.append({ ...r('r3', 3) });
+    expect(next).not.toBe(log);
+    expect(log.records().map((x) => x.id)).toEqual(['r2', 'r1']);
+    expect(next.records().map((x) => x.id)).toEqual(['r2', 'r1', 'r3']);
+
+    const batch = PenLog.editable([r1]);
+    const same = batch.append(r2);
+    expect(same).toBe(batch);
+    expect(batch.records().map((x) => x.id)).toEqual(['r2', 'r1']);
+    expect(() => batch.append({ ...r1, body: 99 })).toThrow(PenError);
+  });
+
   it('cuts by record time', () => {
     const log = PenLog.of(
       [1, 2, 3].map((t): Rec => ({
