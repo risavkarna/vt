@@ -20,6 +20,7 @@
 
 import type { Rec, Registry as Concepts } from '@cosys/meta';
 
+import { bundled } from './bundles';
 import type { CourierBox } from './boxes/courier';
 import type { StorageBox } from './boxes/storage';
 import type { Cadre } from './cadre';
@@ -36,6 +37,13 @@ export class Replicator {
     private readonly cadre: Cadre,
     private readonly shared: () => Concepts,
   ) {}
+
+  /** Marks ids handed to a party without sending them: the cadre sent them as its join. */
+  handedTo(party: string, ids: Iterable<string>): void {
+    let handed = this.handed.get(party);
+    if (!handed) this.handed.set(party, (handed = new Set()));
+    for (const id of ids) handed.add(id);
+  }
 
   /** Hands every party what it lacks; pushes run one at a time, in call order. */
   push(): Promise<void> {
@@ -62,16 +70,19 @@ export class Replicator {
     for (const party of parties) {
       let handed = this.handed.get(party);
       if (!handed) this.handed.set(party, (handed = new Set()));
-      for (const r of records) {
-        if (handed.has(r.id)) continue;
+      const pending = records.filter((r) => !handed.has(r.id));
+      if (pending.length === 0) continue;
+      // Several records travel in each courier message; a batch that does not arrive leaves its
+      // records unhanded for a later push.
+      for (const batch of bundled(pending, { stamp: Date.now(), entity: 'replicate' })) {
         let sent: string;
         try {
-          sent = await courier.send(party, r);
+          sent = await courier.send(party, batch.wire);
         } catch {
           sent = 'unreachable';
         }
-        if (sent !== 'delivered') break; // offline now: the rest waits for a later push
-        handed.add(r.id);
+        if (sent !== 'delivered') break;
+        for (const r of batch.records) handed.add(r.id);
       }
     }
   }

@@ -131,15 +131,27 @@ export interface Holder {
 export class Directory {
   private readonly byName = new Map<string, Holder>();
 
+  constructor(private readonly parent: Directory | null = null) {}
+
+  /** A directory that reads this one and adds keys of its own, without copying the map. */
+  child(): Directory {
+    return new Directory(this);
+  }
+
   add(name: string, key: string, kind: KeyKind): void {
-    const had = this.byName.get(name);
+    const had = this.get(name);
     if (had && (had.key !== key || had.kind !== kind))
       throw new Error(`${name} already holds another key`);
     this.byName.set(name, { key, kind });
   }
 
   get(name: string): Holder | undefined {
-    return this.byName.get(name);
+    return this.byName.get(name) ?? this.parent?.get(name);
+  }
+
+  /** Whether this directory itself holds `name`, not only an overlay it is built on. */
+  hasOwn(name: string): boolean {
+    return this.byName.has(name);
   }
 }
 
@@ -168,6 +180,15 @@ export class Signer {
   }
 }
 
+/**
+ * Signature answers already computed in this process, by holder key, signature and content id. A
+ * verification depends only on those three, so a record every party checks costs one curve check
+ * here and not one per party (in-process worlds and tests hold many parties in one process). The
+ * map is cleared when it fills, so a long-lived daemon keeps a bounded cache.
+ */
+const verified = new Map<string, boolean>();
+const VERIFY_CACHE_MAX = 100_000;
+
 /** Why a record is refused on arrival, or `null` if its signature holds. */
 export function signatureRefusal(
   dir: Directory,
@@ -180,11 +201,16 @@ export function signatureRefusal(
   const { concept, author, stamp, entity, refs, body } = r;
   if (idOf({ concept, author, stamp, entity, refs, body }) !== r.id)
     return 'id is not the hash of its content';
-  let ok = false;
-  try {
-    ok = verifySignature(hexToBytes(sig), signedBytes(r), hexToBytes(holder.key));
-  } catch (err) {
-    return `not signable: ${err instanceof Error ? err.message : String(err)}`;
+  const key = `${holder.key}\u0000${sig}\u0000${r.id}`;
+  let ok = verified.get(key);
+  if (ok === undefined) {
+    try {
+      ok = verifySignature(hexToBytes(sig), signedBytes(r), hexToBytes(holder.key));
+    } catch (err) {
+      return `not signable: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    if (verified.size >= VERIFY_CACHE_MAX) verified.clear();
+    verified.set(key, ok);
   }
   if (!ok) return 'bad signature';
   if (holder.kind === 'agent' && RESERVED.has(r.concept)) return `an agent key signed ${r.concept}`;

@@ -43,21 +43,20 @@ export const STORAGE_OPS = ['append', 'log', 'view', 'quarantine', 'quarantined'
 
 /** The in-process storage box: a `PenLog` in memory. Records are copied in and out as JSON. */
 export function memoryStorage<B = unknown>(clock: () => number = Date.now): StorageBox<B> {
-  let held = PenLog.empty<B>();
+  const held = PenLog.editable<B>();
   const aside: Quarantined<B>[] = [];
   const cut = (asOf?: number): PenLog<B> => (asOf === undefined ? held : held.asOf(asOf));
   return {
     append: async (record) => {
-      let next: PenLog<B>;
+      const r = copy(record);
+      const had = held.has(r.id);
       try {
-        next = held.append(copy(record));
+        held.append(r);
       } catch (e) {
         if (e instanceof PenError) return { refused: 'id-held' };
         throw e;
       }
-      if (next === held) return 'held';
-      held = next;
-      return 'added';
+      return had ? 'held' : 'added';
     },
     log: async (asOf) => cut(asOf).records().map(copy),
     view: async (v, asOf) => v.of(cut(asOf).records().map(copy)),

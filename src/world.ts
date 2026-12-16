@@ -65,6 +65,8 @@ export class World {
   private readonly parties = new Map<string, Party>();
   /** What each party was handed while online and has not yet taken. */
   private readonly handed = new Map<string, Rec[]>();
+  /** Each party's held log, kept as it is added to, so a publish does not read the store again. */
+  private readonly logs = new Map<string, PenLog>();
   private readonly devices = new Map<string, VoterDevice>();
   /** Each keyholder's own DKG state per election: never in a store. */
   private readonly keyholders = new Map<string, Keyholder>();
@@ -95,6 +97,7 @@ export class World {
         : new Signer(p.name, p.agent ? 'agent' : 'person');
       this.directory.add(p.name, signer.key, signer.kind);
       const store = storage(p.name, () => this.now);
+      this.logs.set(p.name, PenLog.editable());
       this.parties.set(p.name, {
         name: p.name,
         role: p.role,
@@ -148,10 +151,12 @@ export class World {
    */
   async publishSigned(from: string, r: Signed): Promise<void> {
     const p = this.party(from);
-    const v = validate(r, await this.log(from), this.doorway);
+    const held = this.logs.get(from) ?? PenLog.editable();
+    const v = validate(r, held, this.doorway);
     if (v !== 'valid') throw new Error(`refused: ${'refused' in v ? v.refused : v.pending}`);
     const out = await p.store.append(r);
     if (typeof out === 'object') throw new Error(`refused: another record holds id ${r.id}`);
+    this.logs.set(from, held.append(r));
     for (const other of this.parties.keys()) {
       if (other === from) continue;
       const to = addressOf(other);
@@ -167,16 +172,33 @@ export class World {
     for (const p of this.parties.values()) {
       const handed = this.handed.get(p.name) ?? [];
       const arrived = [...handed.splice(0), ...(await p.courier.collect())];
-      for (const r of arrived) await this.arrive(p, r);
+      if (arrived.length > 0) await this.arrive(p, arrived);
     }
   }
 
-  /** A record reaches a party, through its door: appended, set aside with the reason, or kept waiting. */
-  private async arrive(p: Party, r: Rec): Promise<void> {
-    await p.door.arrive(r);
+  /** Records reach a party, through its door: appended, set aside with the reason, or kept waiting. */
+  private async arrive(p: Party, records: readonly Rec[]): Promise<void> {
+    let held = this.logs.get(p.name) ?? PenLog.editable();
+    const verdicts = await p.door.arriveMany(records, undefined, held);
+    let changed = false;
+    for (let i = 0; i < records.length; i++) {
+      if (verdicts[i] !== 'valid') continue;
+      try {
+        const next = held.append(records[i]!);
+        if (next !== held) {
+          held = next;
+          changed = true;
+        }
+      } catch {
+        // a different record under a held id was refused by the door, not added
+      }
+    }
+    if (changed) this.logs.set(p.name, held);
   }
 
   async log(name: string): Promise<PenLog> {
+    const cached = this.logs.get(name);
+    if (cached) return cached;
     return PenLog.of(await this.party(name).store.log());
   }
 

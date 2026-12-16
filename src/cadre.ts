@@ -10,21 +10,26 @@
  * A voter's peer joins (`join`) by sending the officer's peer a join request signed with the pass's
  * secret half, over the courier. The officer's peer admits it while the pass runs and has uses
  * left, writes the member once as `cadre/members/<network hash>/<user>.json`, and sends back the
- * network's shared records, then a word that it is done. The voter's peer takes the records only if
- * the founding ones hash to the digest its code names, and stores them through a door whose
- * directory is the network's own keys, so every record is checked as any arrival is (plan 1.3).
+ * network's shared records in bundles (several records to a courier message), then a word that
+ * it is done, carrying the count and the digest of the shared set. The voter's peer takes the
+ * records only if the founding ones hash to the digest its code names, checks that what it holds
+ * matches the count and digest, asks again with its summary when it is short, and
+ * stores the records through a door whose directory is the network's own keys, so every record is
+ * checked as any arrival is (plan 1.3).
  *
  * Requests and answers are messages, not records of a network: they never reach a store.
  *
  * @module
  */
 
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { bytesToHex, generateSigningKey, signingPublicKey, hexToBytes } from '@cosys/crypto';
-import { PenLog, type Rec, type Registry as Concepts } from '@cosys/meta';
+import { PenLog, canonical, type Rec, type Registry as Concepts } from '@cosys/meta';
 
+import { bundled, bundleRecords } from './bundles';
 import type { CourierBox } from './boxes/courier';
 import type { StorageBox } from './boxes/storage';
 import { USER_KEY, key } from './concepts';
@@ -41,6 +46,8 @@ import { Directory, Signer, signatureRefusal } from './signing';
 
 export const JOIN_REQUEST = 'cosys-join-request';
 export const JOIN_ANSWER = 'cosys-join-answer';
+/** The most rounds one join makes: a short transfer asks again for what it lacks. */
+export const JOIN_ROUNDS = 4;
 
 type Body = Readonly<Record<string, unknown>>;
 const bodyOf = (r: Rec): Body => r.body as Body;
@@ -63,8 +70,12 @@ export type Joined =
   | { readonly ok: false; readonly reason: string };
 
 interface Waiting {
-  readonly records: Rec[];
-  readonly done: (answer: Body) => void;
+  /** The shared records taken for this join so far, by id. */
+  readonly received: Map<string, Rec>;
+  /** The round this join is waiting on: an answer for another round is ignored. */
+  nonce: string;
+  /** Resolves the round's wait; null between rounds. */
+  answer: ((answer: Body) => void) | null;
 }
 
 /** The party a member address names: its last `/p2p/` segment. */
@@ -72,6 +83,11 @@ export const partyOf = (address: string): string => address.split('/p2p/').pop()
 
 export class Cadre {
   courier: CourierBox | null = null;
+  /**
+   * Called after an admitted party was sent every shared record it lacked and every send arrived:
+   * the replicator marks those ids handed so it does not send the same log again.
+   */
+  onSynced: ((party: string, ids: readonly string[]) => void) | null = null;
   private readonly waiting = new Map<string, Waiting>();
 
   constructor(
@@ -222,12 +238,16 @@ export class Cadre {
       return true;
     }
     if (r.concept === JOIN_ANSWER) {
-      this.waiting.get(String(bodyOf(r).networkHash))?.done(bodyOf(r));
+      const b = bodyOf(r);
+      const w = this.waiting.get(String(b.networkHash));
+      if (w && w.nonce === b.nonce) w.answer?.(b);
       return true;
     }
     const w = this.joiningFor(r);
     if (w) {
-      w.records.push(r);
+      // While a join waits, every arrival is part of what the officer's peer sends for it; a
+      // bundle carries several records in one courier message.
+      for (const x of bundleRecords(r) ?? [r]) w.received.set(x.id, x);
       return true;
     }
     return false;
@@ -243,6 +263,7 @@ export class Cadre {
     const b = bodyOf(r);
     const networkHash = String(b.networkHash);
     const to = String(b.party);
+    const nonce = typeof b.nonce === 'string' ? b.nonce : '';
     const answer = async (x: Body): Promise<void> => {
       await this.courier?.send(
         to,
@@ -251,7 +272,7 @@ export class Cadre {
           author: 'cadre',
           stamp: this.now(),
           entity: `join/${networkHash}`,
-          body: { networkHash, ...x },
+          body: { networkHash, nonce, ...x },
         }),
       );
     };
@@ -278,22 +299,38 @@ export class Cadre {
     }
     const shared = this.shared();
     const records = (await this.storage.log()).filter((x) => shared.admits(x));
-    for (const x of records) await this.courier?.send(to, x);
-    await answer({ admitted: via, count: records.length });
+    // A joiner that already holds the whole set asks for nothing; any other asks again and is sent
+    // the set, which it merges by id. The summary is a count and digest, never a growing id list.
+    const haveCount = typeof b.haveCount === 'number' ? b.haveCount : -1;
+    const haveDigest = typeof b.haveDigest === 'string' ? b.haveDigest : '';
+    const complete = haveCount === records.length && haveDigest === digestOf(records);
+    const missing = complete ? [] : records;
+    let delivered = true;
+    for (const batch of bundled(missing, { stamp: this.now(), entity: `join/${networkHash}` })) {
+      if ((await this.courier?.send(to, batch.wire)) !== 'delivered') {
+        delivered = false;
+        break;
+      }
+    }
+    if (delivered) this.onSynced?.(to, records.map((x) => x.id));
+    // The count and digest let the joiner check it holds the whole shared log, not only the part
+    // that arrived first, and ask again for what is missing.
+    await answer({ admitted: via, count: records.length, digest: digestOf(records) });
   }
 
   /**
-   * The voter's side: asks the code's members to admit `user`, waits for the network, checks its
-   * founding records against the code's digest and stores what holds.
+   * The voter's side: asks the code's members to admit `user`, waits for the network, checks it
+   * holds every shared record the officer reports (count and digest) and its founding records
+   * against the code's digest, asks again for any it lacks, and stores what holds.
    */
   async join(code: JoinCode, user: string, admissionMs: number): Promise<Joined> {
     const courier = this.courier;
     if (!courier) return { ok: false, reason: 'not-reachable' };
     if (this.waiting.size > 0) return { ok: false, reason: 'busy' };
-    const records: Rec[] = [];
-    let done: (answer: Body) => void = () => {};
-    const answered = new Promise<Body>((r) => (done = r));
-    this.waiting.set(code.networkHash, { records, done });
+    const received = new Map<string, Rec>();
+    const waiting: Waiting = { received, nonce: '', answer: null };
+    const deadline = Date.now() + admissionMs;
+    this.waiting.set(code.networkHash, waiting);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const signer = new Signer(
@@ -301,26 +338,64 @@ export class Cadre {
         'person',
         hexToBytes(code.invitation.secret),
       );
-      const request = signer.sign(
-        record({
-          concept: JOIN_REQUEST,
-          author: signer.name,
-          stamp: this.now(),
-          entity: `join/${code.networkHash}/${user}`,
-          body: { networkHash: code.networkHash, party: courier.party, user },
-        }),
-      );
-      let sent = false;
-      for (const m of code.members)
-        if ((await courier.send(partyOf(m), request)) === 'delivered') sent = true;
-      if (!sent) return { ok: false, reason: 'not-reachable' };
-      const answer = await Promise.race([
-        answered,
-        new Promise<Body>(
-          (r) => (timer = setTimeout(() => r({ refused: 'admission-timeout' }), admissionMs)),
-        ),
-      ]);
-      if (typeof answer.refused === 'string') return { ok: false, reason: answer.refused };
+      const shared = this.shared();
+      let complete = false;
+      let last: Body = { refused: 'admission-timeout' };
+      // A retried request finds the member already written by the first round; the join was still
+      // redeemed by this code, so keep the first answer's word for it.
+      let redeemed = false;
+      for (let round = 0; round < JOIN_ROUNDS; round++) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) break;
+        const nonce = bytesToHex(randomBytes(8));
+        waiting.nonce = nonce;
+        const mine = [...received.values()].filter((x) => shared.admits(x));
+        const request = signer.sign(
+          record({
+            concept: JOIN_REQUEST,
+            author: signer.name,
+            stamp: this.now(),
+            entity: `join/${code.networkHash}/${user}`,
+            body: {
+              networkHash: code.networkHash,
+              party: courier.party,
+              user,
+              nonce,
+              haveCount: mine.length,
+              haveDigest: digestOf(mine),
+            },
+          }),
+        );
+        const answered = new Promise<Body>((r) => {
+          waiting.answer = r;
+        });
+        let sent = false;
+        for (const m of code.members)
+          if ((await courier.send(partyOf(m), request)) === 'delivered') sent = true;
+        if (!sent) return { ok: false, reason: 'not-reachable' };
+        last = await Promise.race([
+          answered,
+          new Promise<Body>((r) => {
+            timer = setTimeout(() => r({ refused: 'admission-timeout' }), remaining);
+          }),
+        ]);
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+        waiting.answer = null;
+        if (typeof last.refused === 'string') return { ok: false, reason: last.refused };
+        if (last.admitted === 'redeemed') redeemed = true;
+        const now = [...received.values()].filter((x) => shared.admits(x));
+        if (now.length === last.count && digestOf(now) === last.digest) {
+          complete = true;
+          break;
+        }
+      }
+      if (!complete) return { ok: false, reason: 'incomplete' };
+      const records = [...received.values()]
+        .filter((x) => shared.admits(x))
+        .sort(canonical);
       const founding = foundingOf(records, code.network);
       if (founding.length === 0 || digestOf(founding) !== code.digest)
         return { ok: false, reason: 'anchor-mismatch' };
@@ -336,7 +411,7 @@ export class Cadre {
       for (const x of records)
         if (x.concept === key(USER_KEY)) add(String(bodyOf(x).user), String(bodyOf(x).key));
       const door = new Door(this.storage, { concepts: this.shared(), directory });
-      for (const x of records) await door.arrive(x);
+      await door.arriveMany(records);
       const log = PenLog.of(await this.storage.log());
       if (!founding.every((x) => log.get(x.id))) return { ok: false, reason: 'anchor-mismatch' };
       // Where the voter's later requests go: the parties it was admitted through.
@@ -346,7 +421,7 @@ export class Cadre {
       return {
         ok: true,
         outcome: 'joined',
-        admittedVia: answer.admitted === 'already-member' ? 'already-member' : 'redeemed',
+        admittedVia: redeemed ? 'redeemed' : 'already-member',
       };
     } finally {
       if (timer !== undefined) clearTimeout(timer);

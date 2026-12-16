@@ -31,8 +31,10 @@ import {
   randomBytes,
   signingPublicKey,
 } from '@cosys/crypto';
+import type { Rec } from '@cosys/meta';
 
 import type { Arrival, CourierBox, Mailboxes } from '../boxes/courier';
+import { bundleRecords } from '../bundles';
 import { openCosysStorage, type OpenStorage } from '../boxes/stacks';
 import { bridgeCourier, openBridgeStorage } from '../bridge/stacks';
 import { dialRelay } from '../relay/client';
@@ -54,7 +56,7 @@ import { Attempts } from '../attempts';
 import { Cadre } from '../cadre';
 import { sharedRegistry } from '../concepts';
 import { PoolWire } from '../pool-wire';
-import { CONCEPTS_FOR, arrivalDoor } from './arrival';
+import { CONCEPTS_FOR, arrivalDoor, type ArrivalDoor } from './arrival';
 import { Replicator } from '../replication';
 import { WITNESS_POLL_MS, stampDue } from './witness';
 import { handle, type Peer, type Registry } from './peer';
@@ -166,7 +168,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   }
   const storage = store.box;
   const cadre = new Cadre(join(peerDir, 'cadre'), storage, sharedRegistry);
-  const door: Arrival = arrivalDoor(
+  const door: ArrivalDoor = arrivalDoor(
     storage,
     CONCEPTS_FOR[role](),
     (u) => cadre.admitted(u),
@@ -179,16 +181,42 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     cadre,
     sharedRegistry,
   );
+  // A party the cadre just sent the whole shared log to as a join has it already: the replicator
+  // need not hand it the same records again.
+  cadre.onSynced = (party, ids) => replicator.handedTo(party, ids);
   const pool = new PoolWire(() => (stopping ? null : courierNow));
-  const onArrival: Arrival = async (r) => {
-    if (await pool.take(r)) return;
-    if (await cadre.take(r)) return;
+  /** One record's way in: the pool, then the cadre, then the door. True when it reached the door. */
+  const enter = async (r: Rec): Promise<boolean> => {
+    if (await pool.take(r)) return false;
+    if (await cadre.take(r)) return false;
     await door(r);
+    return true;
+  };
+  const settleReplication = async (): Promise<void> => {
     // An officer's peer hands what one member wrote on to the others (law C6) before it acknowledges
     // the record, so a member's verb returns once every member reachable now holds what it wrote.
     // Only the hub waits: a member that waited too could wait on the hub while the hub waits on it.
     if (cadre.hosts()) await replicator.push();
     else void replicator.push();
+  };
+  const onArrival: Arrival = async (r) => {
+    // A bundle is several records in one courier message: each is taken as an ordinary arrival, in
+    // order, and the door reads the store once for the set rather than once per record.
+    const inner = bundleRecords(r);
+    if (inner) {
+      const toDoor: Rec[] = [];
+      for (const x of inner) {
+        if (await pool.take(x)) continue;
+        if (await cadre.take(x)) continue;
+        toDoor.push(x);
+      }
+      if (toDoor.length > 0) {
+        await door.arriveMany(toDoor);
+        await settleReplication();
+      }
+      return;
+    }
+    if (await enter(r)) await settleReplication();
   };
   /** A boot that fails after the store is open closes it and gives the lock back. */
   const release = (): void => {
