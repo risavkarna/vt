@@ -17,10 +17,18 @@ import type { Rec } from './macer';
  * log that holds every record the old one held.
  */
 export class PenLog<B = unknown> {
-  private readonly byId: ReadonlyMap<string, Rec<B>>;
+  private byId: ReadonlyMap<string, Rec<B>>;
+  /** The records in canonical order, sorted once: a fold reads the same log many times. */
+  private sorted: Rec<B>[] | null = null;
+  /**
+   * A log a door takes a batch into. It is the only log whose `append` writes in place, so taking
+   * a thousand records does not copy the map a thousand times; it is never handed out.
+   */
+  private editable: boolean;
 
-  private constructor(byId: ReadonlyMap<string, Rec<B>>) {
+  private constructor(byId: ReadonlyMap<string, Rec<B>>, editable = false) {
     this.byId = byId;
+    this.editable = editable;
   }
 
   static empty<B = unknown>(): PenLog<B> {
@@ -29,6 +37,15 @@ export class PenLog<B = unknown> {
 
   static of<B>(records: Iterable<Rec<B>>): PenLog<B> {
     return PenLog.empty<B>().appendAll(records);
+  }
+
+  /**
+   * A log a door takes a batch into: `append` adds in place, so each record of a set is checked
+   * against what came before it without copying the held map per record. Its caller must not keep
+   * or share it, and no log it was made from changes.
+   */
+  static editable<B>(records: Iterable<Rec<B>> = []): PenLog<B> {
+    return new PenLog<B>(new Map(), true).appendAll(records);
   }
 
   /** Adds a record. A record already held (same id) is a no-op; a different record under a held id is refused. */
@@ -44,6 +61,21 @@ export class PenLog<B = unknown> {
    * held id is refused, as `append` does it.
    */
   appendAll(records: Iterable<Rec<B>>): PenLog<B> {
+    if (this.editable) {
+      const map = this.byId as Map<string, Rec<B>>;
+      let changed = false;
+      for (const r of records) {
+        const held = map.get(r.id);
+        if (held) {
+          if (!sameRecord(held, r)) throw new PenError(`id ${r.id} already holds a different record`);
+          continue;
+        }
+        map.set(r.id, r);
+        changed = true;
+      }
+      if (changed) this.sorted = null;
+      return this;
+    }
     let next: Map<string, Rec<B>> | null = null;
     for (const r of records) {
       const held = (next ?? this.byId).get(r.id);
@@ -76,7 +108,8 @@ export class PenLog<B = unknown> {
 
   /** Every record, in a canonical order (stamp, then id), so a fold over it is deterministic. */
   records(): Rec<B>[] {
-    return [...this.byId.values()].sort(canonical);
+    this.sorted ??= [...this.byId.values()].sort(canonical);
+    return this.sorted;
   }
 
   /** True when every record of this log is in `other`: log growth, `L ⊆ L′`. */

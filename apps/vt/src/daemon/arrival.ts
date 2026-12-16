@@ -11,17 +11,25 @@
  * shared concepts; a voter's or a keyholder's admits only the shared ones, so drafts and final votes
  * never get past it (ADR-0005, law T9).
  *
+ * The directory a door checks against is kept as records come in, one pass over the store per batch
+ * of arrivals (`Door.arriveMany`): a voter taking a network's log at join does not rebuild it from
+ * the whole log for every record. A directory for waiting records is a child overlay, so the held
+ * directory is not copied per record either.
+ *
  * @module
  */
 
-import { PenLog, type Rec, type Registry as Concepts } from '@cosys/meta';
+import { PenLog, canonical, targets, type Rec, type Registry as Concepts } from '@cosys/meta';
 
 import type { Arrival } from '../boxes/courier';
 import type { StorageBox } from '../boxes/storage';
 import {
+  ASSOCIATION,
+  ELECTION_WITNESS,
   INVITATION,
   INVITATION_ANSWER,
   NETWORK,
+  RETRACTION,
   USER_KEY,
   VOTE_BLOCK,
   VOTE_BLOCK_VOTER,
@@ -30,12 +38,13 @@ import {
   sharedRegistry,
 } from '../concepts';
 import type { Role } from '../ctl/protocol';
-import { Door } from '../door';
+import { Door, type Prepare } from '../door';
 import { isCeremonyRequest } from '../election/ceremony';
+import { liveAssociations } from '../election/registrant';
 import { isReassociation } from '../election/reassociation';
 import { userIdOf } from '../governance/found';
-import { signatureRefusal, type Directory } from '../signing';
-import { deviceDirectoryOf, directoryOf } from '../verbs/officer';
+import { inviteeOf } from '../governance/invite';
+import { Directory, signatureRefusal } from '../signing';
 
 /** The concepts each role's daemon admits from the courier. */
 export const CONCEPTS_FOR: Readonly<Record<Role, () => Concepts>> = {
@@ -47,29 +56,179 @@ export const CONCEPTS_FOR: Readonly<Record<Role, () => Concepts>> = {
 type Body = Readonly<Record<string, unknown>>;
 const bodyOf = (r: Rec): Body => r.body as Body;
 
-/**
- * The users whose own first key a peer takes from an arrival: those an acceptance names, held,
- * waiting or arriving, that the invitation's key signed (the authority made that key, so it vouches
- * for the user), and those this peer admitted itself.
- */
-function vouched(
-  held: PenLog,
-  offered: readonly Rec[],
-  member: (user: string) => boolean,
-): (user: string) => boolean {
-  const dir = directoryOf(held);
-  const named = new Set(
-    [...held.records(), ...offered]
-      .filter(
-        (r) =>
-          r.concept === key(INVITATION_ANSWER) &&
-          bodyOf(r).accepted === true &&
-          held.get(r.refs[0]?.target ?? '')?.concept === key(INVITATION) &&
-          signatureRefusal(dir, r) === null,
-      )
-      .map((r) => String(bodyOf(r).user)),
-  );
-  return (user) => named.has(user) || member(user);
+export interface ArrivalDoor extends Arrival {
+  /** Takes a set of records together, one store read and one turn at the door. */
+  arriveMany(records: readonly Rec[]): Promise<void>;
+}
+
+interface HeldState {
+  ref: PenLog;
+  size: number;
+  last: Rec | null;
+  hasNetwork: boolean;
+  /** `directoryOf(held)`: the keys held records name, in canonical order. */
+  plain: Directory;
+  /** For a member's door: plain plus associated devices and self-keyed requests. */
+  member: Directory | null;
+  memberDirty: boolean;
+  selfKeys: { name: string; key: string }[];
+  deviceKeys: { name: string; key: string }[];
+  named: Set<string>;
+  answersByInv: Map<string, Rec[]>;
+  answersByAuthor: Map<string, Rec[]>;
+}
+
+const addKey = (dir: Directory, name: string, k: string): void => {
+  try {
+    dir.add(name, k, 'person');
+  } catch {
+    // a name the directory already holds keeps its key
+  }
+};
+
+const answerUser = (r: Rec): string => String(bodyOf(r).user);
+
+/** The accepted answer's user when its invitation is held and its signature holds, else null. */
+function acceptedOf(st: HeldState, held: PenLog, r: Rec): string | null {
+  if (r.concept !== key(INVITATION_ANSWER) || bodyOf(r).accepted !== true) return null;
+  const inv = held.get(r.refs[0]?.target ?? '');
+  if (inv?.concept !== key(INVITATION)) return null;
+  return signatureRefusal(st.plain, r) === null ? answerUser(r) : null;
+}
+
+/** Rechecks the answers whose referenced invitation just arrived. */
+function recheckByInvitation(st: HeldState, held: PenLog, invitationId: string): void {
+  for (const r of st.answersByInv.get(invitationId) ?? []) {
+    const user = acceptedOf(st, held, r);
+    if (user !== null) st.named.add(user);
+  }
+}
+
+/** Rechecks the answers authored by a name whose key just entered the directory. */
+function recheckByAuthor(st: HeldState, held: PenLog, author: string): void {
+  for (const r of st.answersByAuthor.get(author) ?? []) {
+    const user = acceptedOf(st, held, r);
+    if (user !== null) st.named.add(user);
+  }
+}
+
+function addPlain(st: HeldState, name: string, k: string): void {
+  if (st.member?.hasOwn(name)) st.memberDirty = true;
+  const had = st.plain.get(name);
+  if (had && had.key === k) return;
+  addKey(st.plain, name, k);
+}
+
+/** Adds one record to the held state, in canonical order, as `directoryOf` reads the log. */
+function addRecord(st: HeldState, held: PenLog, r: Rec): void {
+  const b = bodyOf(r);
+  if (r.concept === key(NETWORK)) st.hasNetwork = true;
+  if (r.concept === key(USER_KEY)) {
+    const name = String(b.user);
+    addPlain(st, name, String(b.key));
+    recheckByAuthor(st, held, name);
+  }
+  if (r.concept === key(ELECTION_WITNESS)) {
+    const name = String(b.tsa);
+    addPlain(st, name, String(b.key));
+    recheckByAuthor(st, held, name);
+  }
+  if (r.concept === key(INVITATION)) {
+    const inviteKey = String(b.inviteKey);
+    addPlain(st, inviteeOf(inviteKey), inviteKey);
+    recheckByInvitation(st, held, r.id);
+  }
+  if (r.concept === key(INVITATION_ANSWER)) {
+    const inv = String(r.refs[0]?.target ?? '');
+    const byInv = st.answersByInv.get(inv);
+    if (byInv) byInv.push(r);
+    else st.answersByInv.set(inv, [r]);
+    const byAuthor = st.answersByAuthor.get(r.author);
+    if (byAuthor) byAuthor.push(r);
+    else st.answersByAuthor.set(r.author, [r]);
+    const user = acceptedOf(st, held, r);
+    if (user !== null) st.named.add(user);
+  }
+  if (r.concept === key(ASSOCIATION)) {
+    if (targets(r, 'supersedes').length > 0) st.memberDirty = true;
+    else {
+      const deviceKey = String(b.deviceKey);
+      st.deviceKeys.push({ name: userIdOf(deviceKey), key: deviceKey });
+    }
+  }
+  if (r.concept === key(RETRACTION)) st.memberDirty = true;
+  if (
+    (isCeremonyRequest(r) || isReassociation(r)) &&
+    typeof b.key === 'string' &&
+    r.author === userIdOf(b.key)
+  )
+    st.selfKeys.push({ name: r.author, key: b.key });
+}
+
+function rebuildMember(st: HeldState, held: PenLog): void {
+  const dir = st.plain.child();
+  st.deviceKeys = liveAssociations(held).map((a) => {
+    const deviceKey = a.body.deviceKey;
+    return { name: userIdOf(deviceKey), key: deviceKey };
+  });
+  for (const k of st.deviceKeys) addKey(dir, k.name, k.key);
+  for (const k of st.selfKeys) addKey(dir, k.name, k.key);
+  st.member = dir;
+  st.memberDirty = false;
+}
+
+function rebuild(st: HeldState, held: PenLog): void {
+  st.ref = held;
+  st.size = 0;
+  st.last = null;
+  st.hasNetwork = false;
+  st.plain = new Directory();
+  st.member = st.member === null ? null : new Directory();
+  st.memberDirty = false;
+  st.selfKeys = [];
+  st.deviceKeys = [];
+  st.named = new Set();
+  st.answersByInv = new Map();
+  st.answersByAuthor = new Map();
+  for (const r of held.records()) {
+    addRecord(st, held, r);
+    st.last = r;
+    st.size += 1;
+  }
+  if (st.member !== null) rebuildMember(st, held);
+}
+
+function stateOf(st: HeldState, held: PenLog, added: Rec | null): HeldState {
+  if (st.ref !== held) {
+    rebuild(st, held);
+    return st;
+  }
+  if (added !== null) {
+    if (st.size === held.size) return st; // already taken
+    if (st.size !== held.size - 1 || (st.last !== null && canonical(st.last, added) > 0)) {
+      rebuild(st, held);
+      return st;
+    }
+    addRecord(st, held, added);
+    st.last = added;
+    st.size = held.size;
+    if (st.member !== null) {
+      if (st.memberDirty) rebuildMember(st, held);
+      else {
+        const dir = st.member;
+        // The newly added record's device or self-key entries are appended in canonical order.
+        if (added.concept === key(ASSOCIATION) && targets(added, 'supersedes').length === 0) {
+          const deviceKey = String(bodyOf(added).deviceKey);
+          addKey(dir, userIdOf(deviceKey), deviceKey);
+        }
+        const lastSelf = st.selfKeys[st.selfKeys.length - 1];
+        if (lastSelf && !st.memberDirty) addKey(dir, lastSelf.name, lastSelf.key);
+      }
+    }
+    return st;
+  }
+  if (st.size !== held.size) rebuild(st, held);
+  return st;
 }
 
 /**
@@ -88,33 +247,95 @@ export function arrivalDoor(
    * associated device: so it can check the vote blocks and consents it counts (track 5).
    */
   asMember = false,
-): Arrival {
+): ArrivalDoor {
   const at: { concepts: Concepts; directory: Directory | null } = { concepts, directory: null };
   const door = new Door(storage, at);
-  return async (record) => {
-    const held = PenLog.of(await storage.log());
-    if (!held.records().some((r) => r.concept === key(NETWORK))) at.directory = null;
-    else {
-      const offered = [...door.pending(), record];
-      const ok = vouched(held, offered, member);
-      const keys = offered.filter((r) => r.concept === key(USER_KEY) && ok(String(bodyOf(r).user)));
-      const log = PenLog.of([...held.records(), ...keys]);
-      // A vote block and its consents are signed by voters' devices (track 5), and a consent may
-      // wait among the pending for its block.
-      const vote = (r: Rec): boolean =>
-        r.concept === key(VOTE_BLOCK) || r.concept === key(VOTE_BLOCK_VOTER);
-      if (asMember) {
-        const dir = deviceDirectoryOf(log);
-        selfKeyed(dir, [...log.records(), ...offered]);
-        at.directory = dir;
-      } else at.directory = offered.some(vote) ? deviceDirectoryOf(log) : directoryOf(log);
-    }
-    await door.arrive(record);
+  const st: HeldState = {
+    ref: PenLog.empty(),
+    size: -1,
+    last: null,
+    hasNetwork: false,
+    plain: new Directory(),
+    member: asMember ? new Directory() : null,
+    memberDirty: false,
+    selfKeys: [],
+    deviceKeys: [],
+    named: new Set(),
+    answersByInv: new Map(),
+    answersByAuthor: new Map(),
   };
+  const prepare: Prepare = (held, record, added) => {
+    const state = stateOf(st, held, added);
+    if (!state.hasNetwork) {
+      at.directory = null;
+      return;
+    }
+    const offered = [...door.pending(), record];
+    // Users vouched by an acceptance in the held log, or by one among the offered records.
+    const extraNames: string[] = [];
+    for (const r of offered) {
+      if (r.concept !== key(INVITATION_ANSWER) || bodyOf(r).accepted !== true) continue;
+      const inv = held.get(r.refs[0]?.target ?? '');
+      if (inv?.concept !== key(INVITATION)) continue;
+      if (signatureRefusal(state.plain, r) === null) extraNames.push(answerUser(r));
+    }
+    const ok = (user: string): boolean =>
+      state.named.has(user) || extraNames.includes(user) || member(user);
+    const keys = offered.filter(
+      (r) => r.concept === key(USER_KEY) && ok(String(bodyOf(r).user)),
+    );
+    const vote = (r: Rec): boolean =>
+      r.concept === key(VOTE_BLOCK) || r.concept === key(VOTE_BLOCK_VOTER);
+    const offeredVote = offered.some(vote);
+    if (!asMember) {
+      if (!offeredVote && keys.length === 0) {
+        at.directory = state.plain;
+      } else {
+        const dir = state.plain.child();
+        if (keys.length > 0) {
+          for (const r of keys) addKey(dir, String(bodyOf(r).user), String(bodyOf(r).key));
+        }
+        if (offeredVote) {
+          for (const a of liveAssociations(held)) {
+            const deviceKey = a.body.deviceKey;
+            addKey(dir, userIdOf(deviceKey), deviceKey);
+          }
+        }
+        at.directory = dir;
+      }
+      return;
+    }
+    if (keys.length === 0 && offered.every((r) => !(isCeremonyRequest(r) || isReassociation(r)))) {
+      if (st.member === null || st.memberDirty) rebuildMember(state, held);
+      at.directory = state.member;
+      return;
+    }
+    // Offered keys and self-keyed requests come after the held directory and devices, as they do
+    // when `deviceDirectoryOf` and `selfKeyed` read `held` plus the offered keys.
+    const dir = state.plain.child();
+    for (const r of keys) addKey(dir, String(bodyOf(r).user), String(bodyOf(r).key));
+    const deviceKeys = state.memberDirty
+      ? liveAssociations(held).map((a) => ({
+          name: userIdOf(a.body.deviceKey),
+          key: a.body.deviceKey,
+        }))
+      : state.deviceKeys;
+    for (const k of deviceKeys) addKey(dir, k.name, k.key);
+    for (const k of state.selfKeys) addKey(dir, k.name, k.key);
+    selfKeyedRecords(dir, offered);
+    at.directory = dir;
+  };
+  const arrive = (async (record: Rec) => {
+    await door.arrive(record, prepare);
+  }) as ArrivalDoor;
+  arrive.arriveMany = async (records) => {
+    await door.arriveMany(records, prepare);
+  };
+  return arrive;
 }
 
 /** Adds the key each ceremony request carries, under the user id it names, as `peer-sync` does. */
-function selfKeyed(dir: Directory, records: readonly Rec[]): void {
+function selfKeyedRecords(dir: Directory, records: readonly Rec[]): void {
   for (const r of records) {
     const b = bodyOf(r);
     if (
@@ -122,10 +343,6 @@ function selfKeyed(dir: Directory, records: readonly Rec[]): void {
       typeof b.key === 'string' &&
       r.author === userIdOf(b.key)
     )
-      try {
-        dir.add(r.author, b.key, 'person');
-      } catch {
-        // a name the directory already holds keeps its key
-      }
+      addKey(dir, r.author, b.key);
   }
 }

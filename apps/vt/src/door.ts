@@ -8,12 +8,14 @@
  * validated like a new record, so an unsigned or re-signed one is set aside.
  *
  * Arrivals are taken one at a time, in the order they come, so two never read the same store state
- * and both append.
+ * and both append. A set arriving together (`arriveMany`) is one turn at the door with the store
+ * read once: each valid record joins the in-memory log the next one is checked against, so
+ * handing a peer a log does not cost a full store read per record.
  *
  * @module
  */
 
-import { PenLog, type Rec } from '@cosys/meta';
+import { PenError, PenLog, type Rec } from '@cosys/meta';
 
 import type { StorageBox } from './boxes/storage';
 import { idOf } from './records';
@@ -31,6 +33,18 @@ const namesItsContent = (r: Rec): boolean => {
 
 const sigOf = (r: Rec): unknown => (r as { readonly sig?: unknown }).sig;
 
+/**
+ * Called before each record of a set is checked, with what the door holds so far: lets the
+ * caller refresh a doorway (a directory that grows with each stored record) without reading the
+ * store again.
+ */
+export type Prepare = (
+  held: PenLog,
+  record: Rec,
+  /** The record the door appended since the previous call, if any. */
+  added: Rec | null,
+) => void;
+
 export class Door {
   /** Waiting records, by their whole text: copies of one id that differ wait apart. */
   private readonly waiting = new Map<string, Rec>();
@@ -44,11 +58,39 @@ export class Door {
   ) {}
 
   /** A record arrives: appended, set aside with the reason, or kept waiting. */
-  arrive(r: Rec): Promise<Verdict> {
+  arrive(r: Rec, prepare?: Prepare): Promise<Verdict> {
+    return this.arriveMany([r], prepare).then((v) => v[0]!);
+  }
+
+  /**
+   * Records arrive together, in order: one turn at the door, the store read once, each valid
+   * record added to the log the rest are checked against, and waiting records rechecked after
+   * each valid arrival as one-at-a-time arrivals would recheck them.
+   */
+  arriveMany(
+    records: readonly Rec[],
+    prepare?: Prepare,
+    /** An editable log the caller keeps, so the door does not read the store for it. */
+    from?: PenLog,
+  ): Promise<Verdict[]> {
     const next = this.turn.then(async () => {
-      const v = await this.check(r);
-      if (v === 'valid') await this.recheck();
-      return v;
+      let held = from ?? PenLog.editable(await this.store.log());
+      const out: Verdict[] = [];
+      let added: Rec | null = null;
+      for (const r of records) {
+        prepare?.(held, r, added);
+        added = null;
+        const c = await this.check(r, held);
+        held = c.held;
+        out.push(c.verdict);
+        if (c.verdict === 'valid') {
+          if (c.added) added = r;
+          const rechecked = await this.recheck(held, prepare, added);
+          held = rechecked.held;
+          added = rechecked.added;
+        }
+      }
+      return out;
     });
     this.turn = next.catch(() => undefined);
     return next;
@@ -59,46 +101,69 @@ export class Door {
     return [...this.waiting.values()];
   }
 
-  private async check(r: Rec): Promise<Verdict> {
-    const held = PenLog.of(await this.store.log());
+  private async check(
+    r: Rec,
+    held: PenLog,
+  ): Promise<{ verdict: Verdict; held: PenLog; added: boolean }> {
     const text = JSON.stringify(r);
     // A copy of a record the store holds, its content under its signature, is the same fact.
     const mine = held.get(r.id);
     if (mine && namesItsContent(r) && sigOf(r) === sigOf(mine)) {
       this.waiting.delete(text);
-      return 'valid';
+      return { verdict: 'valid', held, added: false };
     }
     const v = validate(r, held, this.at);
     if (v === 'valid') {
       this.waiting.delete(text);
       const out = await this.store.append(r);
-      if (typeof out !== 'object') return v;
+      if (typeof out !== 'object') {
+        let added = false;
+        if (!held.get(r.id)) {
+          try {
+            held = held.append(r);
+            added = true;
+          } catch (e) {
+            if (!(e instanceof PenError)) throw e;
+            held = PenLog.editable(await this.store.log());
+          }
+        }
+        return { verdict: v, held, added };
+      }
       const why = `another record holds id ${r.id}`;
       await this.store.quarantine(r, why);
-      return { refused: why };
+      return { verdict: { refused: why }, held, added: false };
     }
     if ('pending' in v) {
       if (this.waiting.has(text) || this.waiting.size < this.limit) {
         this.waiting.set(text, r);
-        return v;
+        return { verdict: v, held, added: false };
       }
       const why = `too many records wait; this one for: ${v.pending}`;
       await this.store.quarantine(r, why);
-      return { refused: why };
+      return { verdict: { refused: why }, held, added: false };
     }
     this.waiting.delete(text);
     await this.store.quarantine(r, v.refused);
-    return v;
+    return { verdict: v, held, added: false };
   }
 
-  /** Checks the waiting records again until none moves. */
-  private async recheck(): Promise<void> {
+  /** Checks the waiting records again, against `held`, until none moves. */
+  private async recheck(
+    held: PenLog,
+    prepare?: Prepare,
+    added: Rec | null = null,
+  ): Promise<{ held: PenLog; added: Rec | null }> {
     for (let moved = true; moved;) {
       moved = false;
       for (const r of this.pending()) {
-        const v = await this.check(r);
-        if (!(typeof v === 'object' && 'pending' in v)) moved = true;
+        prepare?.(held, r, added);
+        added = null;
+        const c = await this.check(r, held);
+        held = c.held;
+        if (c.added) added = r;
+        if (!(typeof c.verdict === 'object' && 'pending' in c.verdict)) moved = true;
       }
     }
+    return { held, added };
   }
 }
