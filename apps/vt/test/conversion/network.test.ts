@@ -1,8 +1,8 @@
 /**
- * T on the network family (plan 1.4, first slice): upstream's `Authority`, `Network`, `Admin`,
+ * The conversion on the network family (plan 1.4, first slice): upstream's `Authority`, `Network`, `Admin`,
  * `Officer` and `AdminCancellation` rows to vt's records. Seeded tests of A2 (the back-map gives the
- * row again), G1 (every relation lands on the translated record it named) and G3 (the `network` and
- * `admin` reads commute with T). They are not `keeps` tests: the laws leave the ratchet when T covers
+ * row again), G1 (every relation lands on the converted record it named) and G3 (the `network` and
+ * `admin` reads commute with the conversion). They are not `keeps` tests: the laws leave the ratchet when it covers
  * every table the read verbs show.
  */
 
@@ -22,7 +22,13 @@ import { describe, expect, it } from 'vitest';
 
 import { sharedRegistry } from '../../src/concepts';
 import { UPSTREAM_TABLES } from '../../src/schema/upstream-tables';
-import { NETWORK_T, NETWORK_TABLES, canonicalOf, h16, msOf } from '../../src/translation/network';
+import {
+  NETWORK_CONVERSION,
+  NETWORK_TABLES,
+  canonicalOf,
+  h16,
+  msOf,
+} from '../../src/conversion/network';
 import {
   rowConcept,
   upstreamAdmin,
@@ -32,7 +38,7 @@ import {
   type NetworkAnswer,
   type Row,
   type UpstreamState,
-} from '../../src/translation/upstream';
+} from '../../src/conversion/upstream';
 import { adminView, networkView } from '../../src/views/governance';
 
 const RUNS = 200;
@@ -176,19 +182,19 @@ const states: Gen<UpstreamState> = (r) => {
   };
 };
 
-describe('T on the network family (plan 1.4)', () => {
-  it('maps each table to a concept plan 1.1 gives it, and vt admits every translated record', () => {
+describe('the conversion on the network family (plan 1.4)', () => {
+  it('maps each table to a concept plan 1.1 gives it, and vt admits every converted record', () => {
     for (const [table, m] of Object.entries(NETWORK_TABLES)) {
       const mapped = UPSTREAM_TABLES[table];
       expect(mapped && 'concepts' in mapped ? mapped.concepts : []).toContain(m.concept);
     }
     const shared = sharedRegistry();
     forAll(
-      'translated records are admitted',
+      'converted records are admitted',
       states,
       (s) => {
         const log = upstreamLog(s);
-        const there = translateLog(NETWORK_T, log);
+        const there = translateLog(NETWORK_CONVERSION, log);
         return (
           there.records().length === log.records().length &&
           there.records().every((rec) => shared.refusal(rec) === null)
@@ -199,35 +205,35 @@ describe('T on the network family (plan 1.4)', () => {
   });
 
   it('A2: the back-map gives every row again', () => {
-    forAll('A2 network family', states, (s) => roundTrips(NETWORK_T, upstreamLog(s)), {
+    forAll('A2 network family', states, (s) => roundTrips(NETWORK_CONVERSION, upstreamLog(s)), {
       seed: 10,
       runs: RUNS,
     });
   });
 
-  it('L2: T is a well-behaved lens on whole logs (GetPut and PutGet), and keeps rows apart', () => {
+  it('L2: the conversion is a well-behaved lens on whole logs (GetPut and PutGet), and keeps rows apart', () => {
     const logs = (r: () => number) => upstreamLog(states(r));
-    lensLaws(NETWORK_T, logs, { seed: 11, runs: RUNS });
-    injectiveLaw(NETWORK_T, logs, { seed: 12, runs: RUNS });
+    lensLaws(NETWORK_CONVERSION, logs, { seed: 11, runs: RUNS });
+    injectiveLaw(NETWORK_CONVERSION, logs, { seed: 12, runs: RUNS });
   });
 
-  it('G1: every relation lands on the translated record it named', () => {
+  it('G1: every relation lands on the converted record it named', () => {
     forAll(
       'G1 network family',
       states,
       (s) => {
         const log = upstreamLog(s);
-        const there = translateLog(NETWORK_T, log);
+        const there = translateLog(NETWORK_CONVERSION, log);
         let relations = 0;
         for (const r of log.records()) {
-          const t = translate(NETWORK_T, r);
+          const t = translate(NETWORK_CONVERSION, r);
           if (!t) return false;
           for (const ref of r.refs) {
             relations++;
             const target = log.get(ref.target);
             const landed = there.get(ref.target);
             if (!target || !landed) return false;
-            if (landed.concept !== NETWORK_T.concepts[target.concept]) return false;
+            if (landed.concept !== NETWORK_CONVERSION.concepts[target.concept]) return false;
             if (!t.refs.some((x) => x.role === ref.role && x.target === ref.target)) return false;
           }
         }
@@ -237,7 +243,7 @@ describe('T on the network family (plan 1.4)', () => {
     );
   });
 
-  it('G3: the network read commutes with T', () => {
+  it('G3: the network read commutes with the conversion', () => {
     let founded = 0;
     let proposed = 0;
     let orphaned = 0;
@@ -250,7 +256,7 @@ describe('T on the network family (plan 1.4)', () => {
         if (before) founded++;
         if (before?.proposed) proposed++;
         if (!before && (s.Network ?? []).length > 0) orphaned++;
-        return commutes(NETWORK_T, upstreamNetworkRead, networkView, same, log);
+        return commutes(NETWORK_CONVERSION, upstreamNetworkRead, networkView, same, log);
       },
       { seed: 12, runs: RUNS },
     );
@@ -259,7 +265,7 @@ describe('T on the network family (plan 1.4)', () => {
     expect(orphaned).toBeGreaterThan(0);
   });
 
-  it('G3: the admin read commutes with T, at every time and for every authority', () => {
+  it('G3: the admin read commutes with the conversion, at every time and for every authority', () => {
     let current = 0;
     let withOfficers = 0;
     forAll(
@@ -278,7 +284,7 @@ describe('T on the network family (plan 1.4)', () => {
           name: 'upstream admin',
           of: (rs) => upstreamAdmin(rs, authority, canonicalOf(now)),
         };
-        return commutes(NETWORK_T, upstreamRead, adminView(authority, now), same, log);
+        return commutes(NETWORK_CONVERSION, upstreamRead, adminView(authority, now), same, log);
       },
       { seed: 13, runs: RUNS },
     );
@@ -286,8 +292,8 @@ describe('T on the network family (plan 1.4)', () => {
     expect(withOfficers).toBeGreaterThan(RUNS / 8);
   });
 
-  it('refuses a table it does not translate yet, and a datetime that is not canonical', () => {
-    expect(() => upstreamLog({ Election: [{ Id: 'e1' }] })).toThrow(/does not translate/);
+  it('refuses a table it does not convert yet, and a datetime that is not canonical', () => {
+    expect(() => upstreamLog({ Election: [{ Id: 'e1' }] })).toThrow(/no conversion for/);
     expect(() => msOf('2026-12-01 00:00:00')).toThrow(/canonical/);
     expect(rowConcept('Network')).toBe('upstream/Network@1');
   });

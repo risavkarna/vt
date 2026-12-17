@@ -2,7 +2,7 @@
  * Officer invitations (plan 2.1, third slice): how an authority pairs with a person it has not met
  * yet, so that what the person sends it is admitted (law D1). They follow upstream's engine
  * (`AuthorityEngine.createOfficerInvite`, `saveInviteWithSigning`, `resendInvite`, `cancelInvite`,
- * `InvitationEngine.respondToInvite`, `readInviteChain`), in the shapes T gives upstream's rows.
+ * `InvitationEngine.respondToInvite`, `readInviteChain`), in the shapes the conversion gives upstream's rows.
  *
  * An officer of the current administration mints a one-time invitation key and writes an
  * invitation for it: the name and title it offers, the scopes, and an expiry an hour on. The key's

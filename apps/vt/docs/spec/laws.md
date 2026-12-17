@@ -7,6 +7,10 @@ read from upstream's code; it says where upstream stands, so the bisimulation (A
 laws vt keeps that upstream does not. For vt itself every law starts unchecked, and the ratchet test
 tracks vt: the list of laws vt does not keep yet only shrinks.
 
+*Conversion* (A2, G1, G3, G4) is the map from upstream's stored rows to vt's records and back,
+which checks the bisimulation at the level of state as well as answers (`src/conversion/`).
+`@cosys/meta` calls the same shape a `Translation`; vt called it translation until 2026-12-17.
+
 Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026), chapters 3, 4 and 9.
 
 ## A. Records
@@ -14,7 +18,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | # | Law | Connective | Kept by | VoteTorrent today |
 | --- | --- | --- | --- | --- |
 | A1 | For every record r and every two peers, encode(r) gives the same bytes (float-free deterministic CBOR), checked against fixed vectors. | put | tested | partly: rows are signed, no shared vectors seen |
-| A2 | For every record r, decode(encode(r)) = r. For every VoteTorrent row v, back(to(v)) = v when translated into CoSys records. | and | tested | not yet: no translation exists |
+| A2 | For every record r, decode(encode(r)) = r. For every VoteTorrent row v, back(conv(v)) = v when converted into CoSys records. | and | tested | not yet: no conversion exists |
 | A3 | For every signature, the signed bytes include kind, election id and content, so a signature made for one kind never verifies as another. | not | tested | partly: officer signatures carry a scope |
 | A4 | For every log L and step, L ⊆ next(L). A change is a new record that cites the old one. This holds in every schema, the registration schema included: no UPDATE, DELETE or INSERT OR REPLACE anywhere, and the engine refuses them. No pencils, no erasers. | never (no edit) | fenced | not yet: engines in eight files change rows in place (ADR-0001) |
 | A5 | For every registrant, the authority's signature binds the digests of its public, selective and private details, so a change to any tier breaks the signature. Added 2026-12-10 for intent I5 (ADR-0000). | and | tested | spec'd: the `Registrant` signature binds the three CIDs (`doc/registration.md`); code not read yet |
@@ -80,10 +84,10 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 
 | # | Law | Connective | Kept by | VoteTorrent today |
 | --- | --- | --- | --- | --- |
-| G1 | A translation T of schemas keeps composition: T(g∘f) = T(g)∘T(f), and keeps each kind's archetype. | and | proved | not yet: no translation |
+| G1 | A conversion of schemas keeps composition: conv(g∘f) = conv(g)∘conv(f), and keeps each kind's archetype. | and | proved | not yet: no conversion |
 | G2 | Two handlers that keep the effect equations give equal views for every log (for example, two different stores). | and | proved, then tested | not yet stated |
-| G3 | Views commute with translation: for every log L, T(view(L)) = view(T(L)). | and | tested | not yet |
-| G4 | Instances and models move together: a translation of records comes with a translation of the handlers that read them. | with | proved | not yet |
+| G3 | Views commute with conversion: for every log L, conv(view(L)) = view(conv(L)). | and | tested | not yet |
+| G4 | Instances and models move together: a conversion of records comes with a conversion of the handlers that read them. | with | proved | not yet |
 
 ## H. Fences
 
@@ -195,7 +199,7 @@ signature sealing nothing); F4 by `test/election/election.test.ts` (every voter 
 block finds that block in the log); G2 by `test/boxes/storage.test.ts` (the in-process, SQLite and
 Quereus boxes give equal logs, views and as-of cuts over seeded logs) beside the three-way
 differential of plan 7.5. G3's tests cover the network and admin reads
-(`test/translation/network.test.ts`) but the translation does not yet cover every table a read verb
+(`test/conversion/network.test.ts`) but the conversion does not yet cover every table a read verb
 shows, so G3 stays on the list, as do G1 and G4, which rest on model proofs (plan P.3) and have no
 code test yet.
 
@@ -240,7 +244,7 @@ at every as-of cut, beside each box's conformance runs against a `PenLog`. K2 is
 suite's delivery test, which runs the same seeded scripts of sends, deposits, collections, leaves
 and returns over the in-process hub and the libp2p bridge courier (and the relay and mailbox
 couriers), and compares each party's holdings with one reference model. G2, G3 and G4 stay on the
-list: G3 and G4 move only as far as the translation covers, and that is the network and admin tables
+list: G3 and G4 move only as far as the conversion covers, and that is the network and admin tables
 today.
 
 H3 is kept at every door a record enters a store by (plan 1.1, 2026-12-11): `World.publish` refuses

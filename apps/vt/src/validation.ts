@@ -180,7 +180,7 @@ import {
   inviteeOf,
 } from './governance/invite';
 import { KEYHOLDER_INVITE, presetExpiry, seatEntity } from './election/keyholders';
-import { canonicalOf } from './translation/network';
+import { canonicalOf } from './conversion/network';
 import { signatureRefusal, type Directory } from './signing';
 
 /** Why a peer on no network refuses every declared record. */

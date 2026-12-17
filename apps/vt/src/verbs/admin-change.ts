@@ -40,7 +40,7 @@ import {
 } from '../governance/admin';
 import { ALL_SCOPES } from '../governance/found';
 import { Signer } from '../signing';
-import { canonicalOf } from '../translation/network';
+import { canonicalOf } from '../conversion/network';
 import { validate, type Doorway } from '../validation';
 import { TokenRefused } from '../vault';
 import { assertTestParty, directoryOf, held, invitees, openNetwork, pickArgs } from './officer';
