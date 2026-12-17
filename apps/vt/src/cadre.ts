@@ -106,13 +106,22 @@ interface Book {
   readonly officers: Map<string, string[]>;
   /** Each party's memberships, network and user, in the book's order. */
   readonly byParty: Map<string, [string, string][]>;
+  /** How many members each pass admitted. */
+  readonly redeemed: Map<string, number>;
 }
 
 /** A member's file, entered in the book. */
-function enter(book: Book, net: string, user: string, party: string | null): void {
+function enter(
+  book: Book,
+  net: string,
+  user: string,
+  party: string | null,
+  pass: string | null,
+): void {
   const held = book.members.get(net) ?? new Map<string, string | null>();
   held.set(user, party);
   book.members.set(net, held);
+  if (pass !== null) book.redeemed.set(pass, (book.redeemed.get(pass) ?? 0) + 1);
   if (party === null) return;
   const of = book.byParty.get(party) ?? [];
   of.push([net, user]);
@@ -122,6 +131,11 @@ function enter(book: Book, net: string, user: string, party: string | null): voi
 const partyIn = (x: unknown): string | null => {
   const party = (x as { party?: unknown } | null)?.party;
   return typeof party === 'string' ? party : null;
+};
+
+const passIn = (x: unknown): string | null => {
+  const pass = (x as { pass?: unknown } | null)?.pass;
+  return typeof pass === 'string' ? pass : null;
 };
 
 const officersIn = (x: unknown): string[] => {
@@ -223,16 +237,14 @@ export class Cadre {
       joined: new Map(),
       officers: new Map(),
       byParty: new Map(),
+      redeemed: new Map(),
     };
     for (const net of list(join(this.dir, 'members'))) {
       book.members.set(net, new Map());
-      for (const f of list(join(this.dir, 'members', net)))
-        enter(
-          book,
-          net,
-          f.replace(/\.json$/, ''),
-          partyIn(json(join(this.dir, 'members', net, f))),
-        );
+      for (const f of list(join(this.dir, 'members', net))) {
+        const x = json(join(this.dir, 'members', net, f));
+        enter(book, net, f.replace(/\.json$/, ''), partyIn(x), passIn(x));
+      }
     }
     for (const net of list(join(this.dir, 'auditors')))
       book.auditors.set(
@@ -467,7 +479,11 @@ export class Cadre {
     const held = this.members(networkHash);
     let via: 'redeemed' | 'already-member' = 'already-member';
     if (!held.has(user)) {
-      if (held.size >= pass.uses) return answer({ refused: 'invitation-used' });
+      // A pass's uses are the members it admitted, not every member of the network: a network
+      // grows past one pass's uses with the next pass the officer mints (2026-12-17; before, no
+      // pass admitted anyone once the network held `VOTER_INVITE_USES` members).
+      if ((this.read().redeemed.get(passKey) ?? 0) >= pass.uses)
+        return answer({ refused: 'invitation-used' });
       if (
         this.write(join(this.dir, 'members', networkHash, `${user}.json`), {
           user,
@@ -476,7 +492,7 @@ export class Cadre {
           at: this.now(),
         })
       )
-        this.noted((b) => enter(b, networkHash, user, to), [to]);
+        this.noted((b) => enter(b, networkHash, user, to, passKey), [to]);
       via = 'redeemed';
     }
     const shared = this.shared();

@@ -228,3 +228,46 @@ test('a pass admits no one once it has run out', async () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a pass counts the members it admitted, so a new pass admits past an old one’s uses', async () => {
+  // Before 2026-12-17 a pass counted every member of the network against its uses, so once the
+  // network held `VOTER_INVITE_USES` members no pass, however new, admitted anyone.
+  const root = mkdtempSync(join(tmpdir(), 'vt-pass-'));
+  const hub = new MemoryHub();
+  const officer = new Cadre(join(root, 'officer'), memoryStorage(), sharedRegistry, () => 2_000);
+  const a = new Cadre(join(root, 'a'), memoryStorage(), sharedRegistry, () => 2_000);
+  const b = new Cadre(join(root, 'b'), memoryStorage(), sharedRegistry, () => 2_000);
+  officer.courier = hub.join('officer12', async (r) => void (await officer.take(r)));
+  a.courier = hub.join('voteraaa', async (r) => void (await a.take(r)));
+  b.courier = hub.join('voterbbb', async (r) => void (await b.take(r)));
+  const code = (invitation: JoinCode['invitation']): JoinCode => ({
+    v: 2,
+    network: 'n-1',
+    networkHash: 'a'.repeat(32),
+    name: 'River Town',
+    digest: 'b'.repeat(64),
+    founder: { user: 'c'.repeat(32), key: 'd'.repeat(64) },
+    invitation,
+    members: [`${RELAY}/p2p-circuit/p2p/officer12`],
+  });
+  try {
+    const first = code(officer.mint('a'.repeat(32), 1));
+    // Admitted: the join goes on to check the founding records, which this test has none of.
+    expect(await a.join(first, 'e'.repeat(32), 1000)).toEqual({
+      ok: false,
+      reason: 'anchor-mismatch',
+    });
+    expect(await b.join(first, '1'.repeat(32), 1000)).toEqual({
+      ok: false,
+      reason: 'invitation-used',
+    });
+    const second = code(officer.mint('a'.repeat(32), 1));
+    expect(await b.join(second, '1'.repeat(32), 1000)).toEqual({
+      ok: false,
+      reason: 'anchor-mismatch',
+    });
+    expect(officer.memberParty('a'.repeat(32), '1'.repeat(32))).toBe('voterbbb');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
