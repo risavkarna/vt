@@ -163,6 +163,8 @@ We ran the widened script from section 3 twice on one laptop on 17 December: onc
 | 128 | 810 | 90.21 | 4.98 | 18.1× |
 | 256 | 1,578 | 420.20 | 12.28 | 34.2× |
 
+![risav.dev vt CLI, whole election in one process, before and after the fix, 3 to 256 voters on log scales](img/vt-scaling.png)
+
 The before column runs 6 to 15% faster on this laptop than the reviewer's Mac did in section 3, so the two machines agree on the shape. From 16 voters on, each doubling of voters costs 1.8 to 2.5 times after the change, against 2.5 to 4.7 times before. The curve keeps a quadratic term, because every voter's records reach every party. Each size has one refused step, the script's own probe of a keyholder releasing before polls close.
 
 ## What the canonical vt CLI took from the comparison
@@ -170,6 +172,10 @@ The before column runs 6 to 15% faster on this laptop than the reviewer's Mac di
 I asked the inspirions team to take the 16 December findings back to the canonical vt CLI. Their afternoon rerun, on the same Mac and script, carries three changes. The CLI loads daemon and run code only when a command needs them, so `vt --help` went from 1.75 s to 0.05 s, and a call to a running daemon loads 18 modules where it loaded 5,801. Officer peer-sync keeps a cursor per staging table and reads only new rows, with a full re-read every eighth sync as a safety net. And the bench calls their CLI inside its own process, as it already called ours.
 
 The median call fell from 2.0–2.2 s to 0.30–0.36 s. Summed call time fell from 240, 412 and 865 s to 126, 223 and 444 s at 3, 6 and 12 voters, and the pool phase from 26, 53 and 110 s to 5.9, 6.7 and 10.8 s. Whole-election time stayed at 748, 1,022 and 1,565 s, because both CLIs wait on the same scripted windows.
+
+![Summed call time and pool phase at 3, 6 and 12 voters: canonical vt CLI before and after, against risav.dev vt CLI default](img/vt-work-time.png)
+
+![Mean voter ceremony and pool send inside the daemon at 3, 6 and 12 voters: canonical vt CLI before and after, against risav.dev vt CLI default](img/vt-ceremony-send.png)
 
 Their profile also shows where the remaining time goes. Officer sync spends 92 to 95% of its time on cohort writes, each of which waits on every cohort member, and at 12 voters the last joiners' ceremonies take about twice as long as the first (49 to 51 s against 28 s). One approve makes about nine commits at about 0.25 s each, and agreement is paid on every write whether or not the write could conflict. The team's audit lists five writes that could move off agreement, the smallest being a shared ID counter at about three commits per approve. It keeps agreement for one vote per registrant, decision changes, the keyholder set and election key, and tally and certification. Those are the facts this post puts behind seals.
 
@@ -180,6 +186,8 @@ Voters refused at join never reached the pool. In the 16 December sweep, risav.d
 ## One SQLite seam behind the bridge stack
 
 The bridge stack keeps a local SQLite mirror under Quereus. It opens through `openSqliteMirror` in `boxes/sqlite.ts`, beside the default stack's SQLite box, and prepares its statements through the same `penGuard`. `bridge/quereus-storage.ts` does not import `better-sqlite3` itself, so every SQLite file in risav.dev vt CLI is opened in that one module.
+
+![The two risav.dev vt CLI stacks: one election in process, and a 1 KB courier send](img/vt-stacks.png)
 
 ## Conclusion
 
