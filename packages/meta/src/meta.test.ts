@@ -123,6 +123,15 @@ describe('log: pen only', () => {
     expect(same).toBe(batch);
     expect(batch.records().map((x) => x.id)).toEqual(['r2', 'r1']);
     expect(() => batch.append({ ...r1, body: 99 })).toThrow(PenError);
+
+    // A snapshot does not change as the editable log it came from grows.
+    const snapshot = batch.snapshot();
+    batch.append(r('r3', 3));
+    expect(snapshot.records().map((x) => x.id)).toEqual(['r2', 'r1']);
+    expect(batch.records().map((x) => x.id)).toEqual(['r2', 'r1', 'r3']);
+    expect(() => snapshot.append(r('r4', 4))).not.toThrow();
+    expect(snapshot.size).toBe(2);
+    expect(log.snapshot()).toBe(log);
   });
 
   it('cuts by record time', () => {

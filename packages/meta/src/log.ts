@@ -89,6 +89,17 @@ export class PenLog<B = unknown> {
     return next === null ? this : new PenLog(next);
   }
 
+  /**
+   * A read-only copy that does not see later writes to this log: a caller can hold it while the
+   * log goes on growing. For an editable log the map is copied; an ordinary log needs no copy.
+   */
+  snapshot(): PenLog<B> {
+    if (!this.editable) return this;
+    const copy = new PenLog<B>(new Map(this.byId), false);
+    copy.sorted = this.sorted === null ? null : [...this.sorted];
+    return copy;
+  }
+
   /** Set union by id: the join of two logs. */
   merge(other: PenLog<B>): PenLog<B> {
     return this.appendAll(other.records());
