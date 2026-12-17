@@ -1,0 +1,389 @@
+/**
+ * How many voters join over the network before the machine runs out:
+ *
+ *   npx tsx scripts/network-bench.ts --mode procs --max 512 --budget-mb 6000
+ *   npx tsx scripts/network-bench.ts --mode inproc --max 4096 --budget-mb 6000
+ *
+ * A loopback relay runs as its own process, and every daemon reaches the others through it over
+ * TCP. With `--mode procs` each daemon (the officer and every voter) is its own `vt <role> start`
+ * process, called over its control port as a person's command line would; with `--mode inproc`
+ * the daemons share this process and still talk only through the relay. The officer founds a
+ * network, creates an election and opens intake; each voter then joins with the one voter code,
+ * registers, runs the association ceremony and is approved, one after another, as `join-bench.ts`
+ * does. It stops at `--max` voters, when the resident memory of everything it started passes
+ * `--budget-mb`, or at the first failed step, and prints a line at each power of two.
+ *
+ * It covers joining and registration, the phase that grows with the voter count; it casts no votes.
+ * A benchmark script, not a test.
+ *
+ * @module
+ */
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+import { bytesToHex } from '@cosys/crypto';
+
+import { runCli, type Caller } from '../src/cli/cli';
+import type { Role } from '../src/ctl/protocol';
+import { handle } from '../src/daemon/peer';
+import { runDaemon, type Daemon } from '../src/daemon/main';
+
+const { values } = parseArgs({
+  options: {
+    mode: { type: 'string', default: 'procs' },
+    max: { type: 'string', default: '256' },
+    'budget-mb': { type: 'string', default: '6000' },
+    keep: { type: 'boolean', default: false },
+    offline: { type: 'boolean', default: false },
+    'snap-at': { type: 'string', default: '' },
+  },
+});
+const MODE = values.mode;
+if (MODE !== 'procs' && MODE !== 'inproc') throw new Error(`bad mode: ${String(MODE)}`);
+const MAX = Number(values.max);
+const BUDGET = Number(values['budget-mb']);
+/** Each voter's daemon stops once it is registered, as a phone goes offline: only the officer stays up. */
+const OFFLINE = values.offline;
+/** Voter counts at which the officer process writes a heap snapshot (`--mode procs`). */
+const SNAP_AT = new Set(values['snap-at'] ? values['snap-at'].split(',').map(Number) : []);
+const VT_DIR = fileURLToPath(new URL('../', import.meta.url));
+const PARTY = 'cosys-net-bench';
+const base = process.env.TMPDIR ?? '/tmp';
+const root = mkdtempSync(join(base, 'vt-net-'));
+const run = join(root, 'run', PARTY);
+mkdirSync(run, { recursive: true, mode: 0o700 });
+mkdirSync(join(root, 'secrets'), { mode: 0o700 });
+
+interface Proc {
+  readonly child: ChildProcess;
+  out: string;
+}
+const procs = new Map<string, Proc>();
+const daemons = new Map<string, Daemon>();
+
+const env = (): NodeJS.ProcessEnv => {
+  const e: NodeJS.ProcessEnv = { ...process.env, FORCE_COLOR: '0' };
+  delete e['NODE_OPTIONS'];
+  delete e['VT_PEER'];
+  return e;
+};
+
+function launch(label: string, args: readonly string[], node: readonly string[] = []): Proc {
+  const child = spawn(process.execPath, [...node, '--import', 'tsx', ...args], {
+    cwd: VT_DIR,
+    env: env(),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const p: Proc = { child, out: '' };
+  child.stdout?.setEncoding('utf8').on('data', (d: string) => (p.out += d));
+  child.stderr?.resume();
+  procs.set(label, p);
+  return p;
+}
+
+async function until(test: () => boolean, ms: number, what: string): Promise<void> {
+  const end = Date.now() + ms;
+  while (!test()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+/** Resident memory in MB of a process, from `/proc` (Linux). */
+function rssOf(pid: number | undefined): number {
+  if (pid === undefined) return 0;
+  try {
+    const m = /VmRSS:\s+(\d+) kB/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'));
+    return m ? Number(m[1]) / 1024 : 0;
+  } catch {
+    return 0;
+  }
+}
+const totalRss = (): number =>
+  rssOf(process.pid) + [...procs.values()].reduce((t, p) => t + rssOf(p.child.pid), 0);
+const officerRss = (): number =>
+  MODE === 'procs' ? rssOf(procs.get('officer')?.child.pid) : rssOf(process.pid);
+
+const relayEnv = join(root, 'relay.env');
+async function startRelay(): Promise<void> {
+  const relay = launch('relay', ['src/relay/main.ts', '--key-file', join(root, 'relay.key')]);
+  await until(() => relay.out.includes('RELAY_READY'), 60_000, 'the relay');
+  const line = relay.out.split('\n').find((l) => l.startsWith('RELAY_MULTIADDR='));
+  writeFileSync(relayEnv, `${String(line)}\n`, { mode: 0o600 });
+}
+
+const dirOf = (label: string): string => join(run, label);
+
+async function boot(role: Role, label: string): Promise<void> {
+  const dir = dirOf(label);
+  if (MODE === 'procs') {
+    const p = launch(
+      label,
+      [
+        'src/bin/vt.ts',
+        role,
+        'start',
+        '--state',
+        dir,
+        '--relay',
+        relayEnv,
+        '--party',
+        PARTY,
+        ...(role === 'officer' ? ['--accept-token-attestations'] : []),
+      ],
+      role === 'officer'
+        ? ['--heapsnapshot-signal=SIGUSR2', `--diagnostic-dir=${join(root, 'snaps')}`]
+        : [],
+    );
+    let code: number | null = null;
+    p.child.once('exit', (c) => (code = c ?? 1));
+    await until(
+      () =>
+        code !== null || (existsSync(join(dir, 'ctl.port')) && /^VT-DAEMON-READY /m.test(p.out)),
+      60_000,
+      `${label} to boot`,
+    );
+    if (code !== null) throw new Error(`${label} exited ${String(code)}`);
+    return;
+  }
+  const d = await runDaemon(
+    {
+      role,
+      label,
+      party: PARTY,
+      peerDir: dir,
+      relayEnv,
+      posture: 'test',
+      acceptTokenAttestations: true,
+      relayReadyMs: 10_000,
+    },
+    { out: () => {}, exit: () => {} },
+  );
+  if (!d) throw new Error(`${label} did not boot`);
+  daemons.set(dir, d);
+}
+
+const inproc: Caller = async (dir, role, verb, args) => {
+  const d = daemons.get(dir);
+  if (!d) throw new Error(`no daemon at ${dir}`);
+  return handle(d.peer, d.registry, role, verb, args);
+};
+
+type Answer = Record<string, unknown>;
+async function cli(role: Role, label: string, verb: string, ...flags: string[]): Promise<Answer> {
+  let out = '';
+  let err = '';
+  const exit = await runCli(
+    [role, verb, '--peer', dirOf(label), ...flags, '--json'],
+    { out: (t) => void (out += t), err: (t) => void (err += t) },
+    MODE === 'inproc' ? { call: inproc } : {},
+  );
+  if (exit !== 0)
+    throw new Error(`${role} ${verb}: exit ${String(exit)} ${err.trim()} ${out.trim()}`);
+  const line = out.trim().split('\n').pop() ?? '{}';
+  return ((JSON.parse(line) as { result?: Answer }).result ?? {}) as Answer;
+}
+
+const file = (name: string, text: string): string => {
+  const path = join(root, 'secrets', name);
+  writeFileSync(path, `${text}\n`, { mode: 0o600 });
+  return path;
+};
+
+/** Stops one voter's daemon and waits for it to exit. */
+async function stopVoter(label: string): Promise<void> {
+  const p = procs.get(label);
+  if (p) {
+    const gone = new Promise((r) => p.child.once('exit', r));
+    p.child.kill('SIGTERM');
+    await gone;
+    procs.delete(label);
+    return;
+  }
+  const d = daemons.get(dirOf(label));
+  if (d) {
+    await d.stop('bench');
+    daemons.delete(dirOf(label));
+  }
+}
+
+/** Has the officer process write a heap snapshot, and waits until the file stops growing. */
+async function snapshot(at: number): Promise<void> {
+  const dir = join(root, 'snaps');
+  const { readdirSync, statSync, renameSync } = await import('node:fs');
+  const before = new Set(readdirSync(dir));
+  procs.get('officer')?.child.kill('SIGUSR2');
+  let name: string | undefined;
+  let size = -1;
+  await until(
+    () => {
+      name ??= readdirSync(dir).find((f) => !before.has(f) && f.endsWith('.heapsnapshot'));
+      if (!name) return false;
+      const now = statSync(join(dir, name)).size;
+      const done = now > 0 && now === size;
+      size = now;
+      return done;
+    },
+    600_000,
+    'the snapshot',
+  );
+  await new Promise((r) => setTimeout(r, 2000));
+  const to = join(process.env.SNAP_DIR ?? dir, `officer-${String(at)}.heapsnapshot`);
+  renameSync(join(dir, String(name)), to);
+  console.log(`         officer heap snapshot at ${String(at)} voters: ${to}`);
+}
+
+async function stopAll(): Promise<void> {
+  for (const d of daemons.values()) await d.stop('bench').catch(() => {});
+  for (const p of procs.values()) p.child.kill('SIGTERM');
+  await new Promise((r) => setTimeout(r, 1000));
+  for (const p of procs.values()) if (p.child.exitCode === null) p.child.kill('SIGKILL');
+  if (!values.keep) rmSync(root, { recursive: true, force: true });
+}
+
+async function main(): Promise<void> {
+  mkdirSync(join(root, 'snaps'), { recursive: true });
+  await startRelay();
+  const token = file('officer.token', bytesToHex(new Uint8Array(32).fill(7)));
+  const t = ['--token-file', token];
+  await boot('officer', 'officer');
+  const net = String(
+    (await cli('officer', 'officer', 'found', '--name', 'River Town', ...t)).networkHash,
+  );
+  const authority = String(
+    (await cli('officer', 'officer', 'authority-id', '--network-hash', net)).authorityId8,
+  );
+  const n = ['--network', net];
+  const at = [...n, '--authority', authority];
+  const election = String(
+    (await cli('officer', 'officer', 'create-election', ...n, ...t, '--lead-ms', '86400000'))
+      .electionId,
+  );
+  await cli('officer', 'officer', 'enable-intake', ...at, ...t);
+  const code = join(root, 'secrets', 'code');
+  await cli(
+    'officer',
+    'officer',
+    'mint',
+    '--network-hash',
+    net,
+    '--code-file',
+    code,
+    '--fingerprint-file',
+    join(root, 'secrets', 'fp'),
+  );
+  const registrant = (i: number): string =>
+    file(
+      `registrant-${String(i)}.json`,
+      JSON.stringify({
+        firstName: 'Asha',
+        lastName: `Rai${String(i)}`,
+        dob: '1990-01-01',
+        email: `asha${String(i)}@example.org`,
+        phone: `98${String(i).padStart(8, '0')}`,
+        addressLine1: 'Ward 4',
+        addressLine2: '',
+        addressLine3: '',
+        party: '',
+      }),
+    );
+  console.log(
+    `mode ${MODE}${OFFLINE ? ', voters offline once registered' : ''}: relay and officer up, rss ${totalRss().toFixed(0)} MB; budget ${String(BUDGET)} MB`,
+  );
+  console.log(
+    ' voters   elapsed s   ms a voter (last window)   officer rss MB   total rss MB   MB a voter',
+  );
+  const began = performance.now();
+  let windowStart = began;
+  let windowFrom = 0;
+  let joined = 0;
+  let why = `reached --max ${String(MAX)}`;
+  try {
+    for (let i = 0; i < MAX; i++) {
+      const label = `v${String(i)}`;
+      await boot('voter', label);
+      const vt = [
+        '--token-file',
+        file(`${label}.token`, bytesToHex(new Uint8Array(32).fill((i % 200) + 20))),
+      ];
+      await cli('voter', label, 'join', '--code-file', code, ...vt);
+      await cli(
+        'voter',
+        label,
+        'register',
+        ...n,
+        '--registrant-file',
+        registrant(i),
+        '--election',
+        election,
+        ...vt,
+      );
+      await cli('voter', label, 'stage-association', ...n, ...vt);
+      await cli('officer', 'officer', 'peer-sync', ...at, ...t);
+      const rows = (await cli('officer', 'officer', 'registrations', ...at)).rows as Answer[];
+      const pending = rows.find((r) => r.status === 'pending') ?? rows.at(-1);
+      await cli(
+        'officer',
+        'officer',
+        'approve',
+        ...at,
+        '--request',
+        String(pending?.requestId),
+        '--checklist',
+        'id',
+        ...t,
+      );
+      await cli('officer', 'officer', 'peer-sync', ...at, ...t);
+      await cli('voter', label, 'answer-challenge', ...n, ...vt, '--wait-ms', '10000');
+      await cli('officer', 'officer', 'peer-sync', ...at, ...t);
+      await cli(
+        'voter',
+        label,
+        'read-decision',
+        ...n,
+        '--wait-for',
+        'registered',
+        '--wait-ms',
+        '10000',
+      );
+      joined = i + 1;
+      if (OFFLINE) await stopVoter(label);
+      if (SNAP_AT.has(joined)) await snapshot(joined);
+      const total = totalRss();
+      if ((joined & (joined - 1)) === 0 || joined === MAX || total > BUDGET) {
+        const now = performance.now();
+        console.log(
+          [
+            String(joined).padStart(7),
+            ((now - began) / 1000).toFixed(1).padStart(11),
+            ((now - windowStart) / (joined - windowFrom)).toFixed(0).padStart(26),
+            officerRss().toFixed(0).padStart(16),
+            total.toFixed(0).padStart(14),
+            (total / joined).toFixed(1).padStart(12),
+          ].join(' '),
+        );
+        windowStart = now;
+        windowFrom = joined;
+      }
+      if (total > BUDGET) {
+        why = `memory passed the ${String(BUDGET)} MB budget`;
+        break;
+      }
+    }
+  } catch (e) {
+    why = `step failed after ${String(joined)} voters: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
+  }
+  console.log(`stopped: ${why}; ${String(joined)} voters joined and registered`);
+  await stopAll();
+}
+
+void main().catch(async (e: unknown) => {
+  console.error(e);
+  await stopAll();
+  process.exit(1);
+});
