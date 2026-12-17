@@ -70,11 +70,9 @@ export const retractionEntity = (target: Rec): string => `${target.entity}/retra
 /** The current proposal of an election, if the log holds it. */
 export function proposalOf(log: PenLog, election: string): Rec<ElectionProposalBody> | undefined {
   return log
-    .records()
+    .ofConcept(key(ELECTION_PROPOSAL))
     .filter(
-      (r): r is Rec<ElectionProposalBody> =>
-        r.concept === key(ELECTION_PROPOSAL) &&
-        (r.body as ElectionProposalBody).election === election,
+      (r): r is Rec<ElectionProposalBody> => (r.body as ElectionProposalBody).election === election,
     )
     .sort((a, b) => b.stamp - a.stamp || (a.id < b.id ? 1 : -1))[0];
 }

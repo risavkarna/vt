@@ -105,11 +105,8 @@ export function intakePolicyOf(
   readonly record: Rec<IntakePolicyBody> | undefined;
 } {
   const head = log
-    .records()
-    .filter(
-      (r): r is Rec<IntakePolicyBody> =>
-        r.concept === key(INTAKE_POLICY) && (r.body as IntakePolicyBody).authority === authority,
-    )
+    .ofConcept(key(INTAKE_POLICY))
+    .filter((r): r is Rec<IntakePolicyBody> => (r.body as IntakePolicyBody).authority === authority)
     .sort(
       (a, b) => b.body.revision - a.body.revision || b.stamp - a.stamp || (a.id < b.id ? 1 : -1),
     )[0];
@@ -133,8 +130,8 @@ export function reviseIntakePolicy(
 ): Rec<IntakePolicyBody> {
   const current = intakePolicyOf(log, authority);
   const authorityRecord = log
-    .records()
-    .find((r) => r.concept === key(AUTHORITY) && (r.body as { id?: unknown }).id === authority);
+    .ofConcept(key(AUTHORITY))
+    .find((r) => (r.body as { id?: unknown }).id === authority);
   if (!authorityRecord) throw new Error(`authority ${authority} is not held`);
   return record({
     concept: key(INTAKE_POLICY),
@@ -160,11 +157,8 @@ export function currentEncryptionKey(
   user: string,
 ): Rec<EncryptionKeyBody> | undefined {
   const mine = log
-    .records()
-    .filter(
-      (r): r is Rec<EncryptionKeyBody> =>
-        r.concept === key(USER_ENCRYPTION_KEY) && (r.body as EncryptionKeyBody).user === user,
-    );
+    .ofConcept(key(USER_ENCRYPTION_KEY))
+    .filter((r): r is Rec<EncryptionKeyBody> => (r.body as EncryptionKeyBody).user === user);
   const superseded = new Set(mine.flatMap((r) => targets(r, 'supersedes')));
   return mine
     .filter((r) => !superseded.has(r.id))

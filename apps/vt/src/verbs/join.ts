@@ -90,10 +90,8 @@ async function mint(peer: Peer, args: Answer): Promise<Answer> {
       ? pub
       : String(
           (
-            log
-              .records()
-              .find((r) => r.concept === key(USER_KEY) && (r.body as Body).user === founder)
-              ?.body as Body | undefined
+            log.ofConcept(key(USER_KEY)).find((r) => (r.body as Body).user === founder)?.body as
+              Body | undefined
           )?.key ?? '',
         );
   if (founder === undefined || founderKey === '') throw networkVerbError('not-founding-officer');

@@ -12,7 +12,7 @@ import type { Rec } from './macer';
 const rec = (i: number, stamp = i % 97, body = 0): Rec =>
   ({
     id: `r${String(i).padStart(6, '0')}`,
-    concept: 'c',
+    concept: `c${String(i % 5)}`,
     author: 'a',
     stamp,
     entity: 'e',
@@ -30,6 +30,13 @@ function same(log: PenLog, model: Map<string, Rec>): void {
     expect(log.get(id)).toBe(r);
   }
   expect(log.has('absent')).toBe(false);
+  for (const c of ['c0', 'c1', 'c4', 'none'])
+    expect(log.ofConcept(c).map((r) => r.id)).toEqual(
+      log
+        .records()
+        .filter((r) => r.concept === c)
+        .map((r) => r.id),
+    );
 }
 
 describe('a log beside a base', () => {
@@ -83,5 +90,14 @@ describe('a log beside a base', () => {
         .records()
         .map((r) => r.id),
     ).toEqual(beside.records().map((r) => r.id));
+  });
+
+  it('keeps an editable log’s concepts in order as records arrive out of order', () => {
+    const ed = PenLog.editable(Array.from({ length: 50 }, (_, i) => rec(i)));
+    expect(ed.ofConcept('c2').length).toBe(10);
+    // Stamps earlier than most held ones, after the index was built.
+    ed.appendAll([rec(1000, 3), rec(1001, 96), rec(1002, 0)]);
+    const model = new Map(ed.records().map((r) => [r.id, r]));
+    same(ed, model);
   });
 });

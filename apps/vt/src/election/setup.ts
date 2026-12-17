@@ -243,10 +243,9 @@ export function electionsOf(
   readonly history: readonly ElectionSummary[];
 } {
   const proposals = log
-    .records()
+    .ofConcept(key(ELECTION_PROPOSAL))
     .filter(
       (r): r is Rec<ElectionProposalBody> =>
-        r.concept === key(ELECTION_PROPOSAL) &&
         (r.body as ElectionProposalBody).authority === authority,
     )
     .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
@@ -281,12 +280,9 @@ export function managersOf(
   scope: 'mel' | 'ceb' | 'vrg' = 'mel',
 ): { readonly threshold: number; readonly officers: readonly string[] } | null {
   const admins = log
-    .records()
+    .ofConcept(key(ADMIN))
     .filter(
-      (r) =>
-        r.concept === key(ADMIN) &&
-        (r.body as Body).authority === authority &&
-        Number((r.body as Body).effectiveAt) <= at,
+      (r) => (r.body as Body).authority === authority && Number((r.body as Body).effectiveAt) <= at,
     )
     .sort((a, b) => Number((b.body as Body).effectiveAt) - Number((a.body as Body).effectiveAt));
   const admin = admins[0];
@@ -295,11 +291,10 @@ export function managersOf(
   const policies = Array.isArray(b.thresholds) ? (b.thresholds as Body[]) : [];
   const mel = policies.find((p) => p.policy === scope);
   const officers = log
-    .records()
+    .ofConcept(key(OFFICER))
     .filter((r) => {
       const o = r.body as Body;
       return (
-        r.concept === key(OFFICER) &&
         o.authority === authority &&
         o.admin === b.effectiveAt &&
         Array.isArray(o.scopes) &&

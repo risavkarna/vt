@@ -208,8 +208,8 @@ export function deviceDirectoryOf(log: PenLog): Directory {
 /** The latest record of a network, by its hash. */
 export function networkByHash(log: PenLog, hash: string): Rec | undefined {
   return log
-    .records()
-    .filter((r) => r.concept === key(NETWORK) && h16(String(bodyOf(r).id)) === hash)
+    .ofConcept(key(NETWORK))
+    .filter((r) => h16(String(bodyOf(r).id)) === hash)
     .sort((a, b) => b.stamp - a.stamp)[0];
 }
 
@@ -219,8 +219,8 @@ export function networkLog(log: PenLog, net: Rec): PenLog {
   const authority = n.authority;
   const sessions = new Set(
     log
-      .records()
-      .filter((r) => r.concept === key(SIGNING_SESSION) && bodyOf(r).authority === authority)
+      .ofConcept(key(SIGNING_SESSION))
+      .filter((r) => bodyOf(r).authority === authority)
       .map((r) => r.id),
   );
   const kept = log.records().filter((r) => {
@@ -338,9 +338,7 @@ async function authorityId(peer: Peer, args: Answer): Promise<Answer> {
   if (!net) throw networkVerbError('network-not-open');
   peer.recents.opened(hash);
   const authority = String(bodyOf(net).authority);
-  const count = networkLog(log, net)
-    .records()
-    .filter((r) => r.concept === key(AUTHORITY)).length;
+  const count = networkLog(log, net).ofConcept(key(AUTHORITY)).length;
   return { networkHash8: hash.slice(0, 8), authorityId8: authority.slice(0, 8), count };
 }
 
@@ -447,10 +445,7 @@ async function admin(peer: Peer, args: Answer): Promise<Answer> {
   const current = currentAdmin(log.records(), authority, now);
   const mayCancel = current !== undefined && holdersOf(log.records(), current, RAD).includes(me);
   const names = new Map(
-    log
-      .records()
-      .filter((r) => r.concept === key(USER))
-      .map((r) => [String(bodyOf(r).id).slice(0, 8), bodyOf(r).name]),
+    log.ofConcept(key(USER)).map((r) => [String(bodyOf(r).id).slice(0, 8), bodyOf(r).name]),
   );
   return {
     me8: me.slice(0, 8),

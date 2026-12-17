@@ -149,9 +149,7 @@ async function exportFoundingBundle(peer: Peer, args: Answer): Promise<Answer> {
     // Upstream's D-38: a revised administration carries no founding transaction to replay, so
     // the export refuses once the primary authority has more than one administration.
     const authority = bodyOf(net).authority;
-    const admins = log
-      .records()
-      .filter((r) => r.concept === key(ADMIN) && bodyOf(r).authority === authority);
+    const admins = log.ofConcept(key(ADMIN)).filter((r) => bodyOf(r).authority === authority);
     if (admins.length > 1)
       throw new Refusal(
         'FoundingBundleExportError',

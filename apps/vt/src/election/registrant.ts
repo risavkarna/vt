@@ -166,7 +166,7 @@ export const lifecycle = (
 
 /** Every registrant chain's head in the log, by registrant id. */
 export function registrantsOf(log: PenLog): Map<string, Rec<RegistrantBody>> {
-  const all = log.records().filter((r) => r.concept === key(REGISTRANT)) as Rec<RegistrantBody>[];
+  const all = log.ofConcept(key(REGISTRANT)) as Rec<RegistrantBody>[];
   const superseded = new Set(all.flatMap((r) => targets(r, 'supersedes')));
   const heads = new Map<string, Rec<RegistrantBody>>();
   for (const r of all)
@@ -184,15 +184,14 @@ export function publicOf(
 ): Rec<RegistrantPublicBody> | undefined {
   const chain = new Set(
     log
-      .records()
-      .filter((r) => r.concept === key(REGISTRANT) && r.entity === registrant.entity)
+      .ofConcept(key(REGISTRANT))
+      .filter((r) => r.entity === registrant.entity)
       .map((r) => r.id),
   );
   return log
-    .records()
-    .find(
-      (r) => r.concept === key(REGISTRANT_PUBLIC) && targets(r, 'of').some((t) => chain.has(t)),
-    ) as Rec<RegistrantPublicBody> | undefined;
+    .ofConcept(key(REGISTRANT_PUBLIC))
+    .find((r) => targets(r, 'of').some((t) => chain.has(t))) as
+    Rec<RegistrantPublicBody> | undefined;
 }
 
 /**
@@ -249,9 +248,7 @@ export function liveAssociations(log: PenLog): Rec<AssociationBody>[] {
             : [],
       ),
   );
-  return log
-    .records()
-    .filter((r) => r.concept === key(ASSOCIATION) && !gone.has(r.id)) as Rec<AssociationBody>[];
+  return log.ofConcept(key(ASSOCIATION)).filter((r) => !gone.has(r.id)) as Rec<AssociationBody>[];
 }
 
 /**
@@ -260,18 +257,10 @@ export function liveAssociations(log: PenLog): Rec<AssociationBody>[] {
  */
 export function retired(log: PenLog, deviceKey: string): boolean {
   const superseded = new Set(
-    log
-      .records()
-      .filter((r) => r.concept === key(ASSOCIATION))
-      .flatMap((r) => targets(r, 'supersedes')),
+    log.ofConcept(key(ASSOCIATION)).flatMap((r) => targets(r, 'supersedes')),
   );
   const was = log
-    .records()
-    .some(
-      (r) =>
-        r.concept === key(ASSOCIATION) &&
-        superseded.has(r.id) &&
-        (r.body as AssociationBody).deviceKey === deviceKey,
-    );
+    .ofConcept(key(ASSOCIATION))
+    .some((r) => superseded.has(r.id) && (r.body as AssociationBody).deviceKey === deviceKey);
   return was && !liveAssociations(log).some((r) => r.body.deviceKey === deviceKey);
 }

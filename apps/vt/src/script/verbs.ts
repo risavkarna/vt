@@ -74,13 +74,8 @@ async function electionOf(
 
 async function requestOf(w: World, actor: string, electionId: string, voter: string): Promise<Rec> {
   const req = (await w.log(actor))
-    .records()
-    .find(
-      (r) =>
-        r.concept === key(REGISTRATION_REQUEST) &&
-        r.author === voter &&
-        (r.body as RequestBody).election === electionId,
-    );
+    .ofConcept(key(REGISTRATION_REQUEST))
+    .find((r) => r.author === voter && (r.body as RequestBody).election === electionId);
   if (!req) throw new Error(`no registration request from ${voter}`);
   return req;
 }
@@ -105,8 +100,7 @@ const officer: Readonly<Record<string, Verb>> = {
     const log = await w.log(actor);
     return {
       elections: log
-        .records()
-        .filter((r) => r.concept === key(ELECTION))
+        .ofConcept(key(ELECTION))
         .map((r) => ({ election: r.id, title: (r.body as ElectionBody).title })),
     };
   },
@@ -114,10 +108,8 @@ const officer: Readonly<Record<string, Verb>> = {
     const { id, e } = await electionOf(w, actor, a);
     const log = await w.log(actor);
     const pending = log
-      .records()
-      .filter(
-        (r) => r.concept === key(REGISTRATION_REQUEST) && (r.body as RequestBody).election === id,
-      )
+      .ofConcept(key(REGISTRATION_REQUEST))
+      .filter((r) => (r.body as RequestBody).election === id)
       .map((r) => r.author)
       .filter((v) => status(log, e, id, v) === 'p')
       .sort();
@@ -181,10 +173,9 @@ const officer: Readonly<Record<string, Verb>> = {
     const outcome = str(a, 'outcome') as Outcome;
     const statement = typeof a['statement'] === 'string' ? a['statement'] : '';
     const waiting = log
-      .records()
+      .ofConcept(key(CERTIFICATION_PROPOSAL))
       .find(
         (x): x is Rec<ProposalBody> =>
-          x.concept === key(CERTIFICATION_PROPOSAL) &&
           (x.body as ProposalBody).election === id &&
           (x.body as ProposalBody).root === r.root &&
           (x.body as ProposalBody).outcome === outcome &&
@@ -265,10 +256,9 @@ const voter: Readonly<Record<string, Verb>> = {
     const { id } = await electionOf(w, actor, a);
     const ballot = str(a, 'ballot');
     const block = (await w.log(actor))
-      .records()
+      .ofConcept(key(VOTE_BLOCK))
       .find(
         (r) =>
-          r.concept === key(VOTE_BLOCK) &&
           (r.body as BlockBody).election === id &&
           (r.body as BlockBody).ballot === ballot &&
           (r.body as BlockBody).voters.includes(actor),

@@ -87,10 +87,8 @@ const localRequest = (all: PenLog, id: string): Rec<CeremonyRequestBody> | undef
 /** When a request was decided, from its latest decision. */
 function decidedAt(all: PenLog, req: Rec): string | undefined {
   const stamps = all
-    .records()
-    .filter(
-      (r) => r.concept === key(REGISTRATION_DECISION) && targets(r, 'decides').includes(req.id),
-    )
+    .ofConcept(key(REGISTRATION_DECISION))
+    .filter((r) => targets(r, 'decides').includes(req.id))
     .map((r) => r.stamp);
   return stamps.length === 0 ? undefined : new Date(Math.max(...stamps)).toISOString();
 }

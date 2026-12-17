@@ -90,8 +90,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 /** The proposal's seats, by name, in the order it names them. */
 export function proposalOf(log: PenLog, election: string): ElectionProposalBody | null {
   const p = log
-    .records()
-    .filter((r) => r.concept === key(ELECTION_PROPOSAL))
+    .ofConcept(key(ELECTION_PROPOSAL))
     .filter((r) => bodyOf(r).election === election)
     .sort((a, b) => b.stamp - a.stamp)[0];
   return p ? (p.body as ElectionProposalBody) : null;
@@ -212,13 +211,8 @@ async function driving(peer: Peer, args: Answer, began: number, before: number):
   const seated = async (): Promise<boolean> =>
     me !== null &&
     (await held(peer))
-      .records()
-      .some(
-        (r) =>
-          r.concept === key(INVITATION_ANSWER) &&
-          bodyOf(r).accepted === true &&
-          bodyOf(r).user === me,
-      );
+      .ofConcept(key(INVITATION_ANSWER))
+      .some((r) => bodyOf(r).accepted === true && bodyOf(r).user === me);
   if (!(await seated())) throw keyholderRefusal('dkg', 'identity-not-found');
   await openKeyholderNetwork(peer, 'dkg', args.network as string);
   const first = await held(peer);

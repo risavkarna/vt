@@ -439,13 +439,8 @@ function generationOf(
   then: (g: Generation) => Verdict,
 ): Verdict {
   const admin = held
-    .records()
-    .find(
-      (a) =>
-        a.concept === key(ADMIN) &&
-        bodyOf(a).authority === authority &&
-        bodyOf(a).effectiveAt === effectiveAt,
-    );
+    .ofConcept(key(ADMIN))
+    .find((a) => bodyOf(a).authority === authority && bodyOf(a).effectiveAt === effectiveAt);
   return admin
     ? whole(held, admin, then)
     : { pending: `the administration of ${String(effectiveAt)} is not held yet` };
@@ -737,22 +732,14 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
         () =>
           ok(
             !held
-              .records()
-              .some(
-                (o) =>
-                  o.concept === key(PAIRING_REVOCATION) && o.entity === r.entity && o.id !== r.id,
-              ),
+              .ofConcept(key(PAIRING_REVOCATION))
+              .some((o) => o.entity === r.entity && o.id !== r.id),
             'a pairing is revoked once',
           ),
         () =>
           held
-            .records()
-            .some(
-              (k) =>
-                k.concept === key(USER_KEY) &&
-                bodyOf(k).user === b.user &&
-                bodyOf(k).network === b.network,
-            )
+            .ofConcept(key(USER_KEY))
+            .some((k) => bodyOf(k).user === b.user && bodyOf(k).network === b.network)
             ? 'valid'
             : { pending: `no key of ${String(b.user)} in the network is held yet` },
       );
@@ -911,12 +898,7 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
             ),
           ),
         () => {
-          const users = new Set(
-            held
-              .records()
-              .filter((u) => u.concept === key(USER))
-              .map((u) => bodyOf(u).id),
-          );
+          const users = new Set(held.ofConcept(key(USER)).map((u) => bodyOf(u).id));
           const missing = roster.find((e) => !users.has(e.user));
           return missing ? { pending: `user ${missing.user} is not held yet` } : 'valid';
         },
@@ -986,7 +968,7 @@ const GOVERNANCE: Readonly<Record<string, Validator>> = {
                 () =>
                   !accepted ||
                   b.user === undefined ||
-                  held.records().some((u) => u.concept === key(USER) && bodyOf(u).id === b.user)
+                  held.ofConcept(key(USER)).some((u) => bodyOf(u).id === b.user)
                     ? 'valid'
                     : { pending: `user ${String(b.user)} is not held yet` },
               ),
@@ -1308,12 +1290,8 @@ const ceremonyRequest = (r: Rec, held: PenLog): Verdict => {
           () => ok(r.stamp < e.timeline.registrationEnds, 'it is made before registration ends'),
           () => {
             const k = held
-              .records()
-              .find(
-                (t) =>
-                  t.concept === key(USER_ENCRYPTION_KEY) &&
-                  (t.body as EncryptionKeyBody).key === b.sealedTo,
-              );
+              .ofConcept(key(USER_ENCRYPTION_KEY))
+              .find((t) => (t.body as EncryptionKeyBody).key === b.sealedTo);
             if (!k) return { pending: `intake key ${b.sealedTo} is not held yet` };
             const m = managersOf(held, e.authority, r.stamp, 'vrg');
             const officer = (k.body as EncryptionKeyBody).user;
@@ -1347,10 +1325,9 @@ const associationArrow = (r: Rec, q: Rec, held: PenLog): Verdict => {
   const b = r.body as AssociationDecisionBody;
   if (b.status === 'c' || (b.status === 'r' && b.refusal === NOT_APPROVED)) return 'valid';
   const steps = held
-    .records()
+    .ofConcept(key(ASSOCIATION_DECISION))
     .filter(
       (s) =>
-        s.concept === key(ASSOCIATION_DECISION) &&
         targets(s, 'decides').includes(q.id) &&
         (s.body as AssociationDecisionBody).status === 'c' &&
         s.stamp <= r.stamp,
@@ -1360,20 +1337,13 @@ const associationArrow = (r: Rec, q: Rec, held: PenLog): Verdict => {
   const stepIds = new Set(steps.map((s) => s.id));
   const challenges = new Set(
     held
-      .records()
-      .filter(
-        (c) =>
-          c.concept === key(ATTESTATION_CHALLENGE) && targets(c, 'of').some((t) => stepIds.has(t)),
-      )
+      .ofConcept(key(ATTESTATION_CHALLENGE))
+      .filter((c) => targets(c, 'of').some((t) => stepIds.has(t)))
       .map((c) => c.id),
   );
   const answered = held
-    .records()
-    .some(
-      (a) =>
-        a.concept === key(ATTESTATION_ANSWER) &&
-        targets(a, 'answers').some((t) => challenges.has(t)),
-    );
+    .ofConcept(key(ATTESTATION_ANSWER))
+    .some((a) => targets(a, 'answers').some((t) => challenges.has(t)));
   return answered ? 'valid' : { pending: `the challenge on ${q.id} is not answered yet` };
 };
 
@@ -1904,10 +1874,9 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           () => {
             // Round 1 reveals what round 0 committed to.
             const commit = held
-              .records()
+              .ofConcept(key(DKG_COMMIT))
               .find(
                 (c) =>
-                  c.concept === key(DKG_COMMIT) &&
                   c.author === r.author &&
                   (c.body as CommitBody).election === b.election &&
                   (c.body as CommitBody).attempt === b.attempt,
@@ -2008,10 +1977,9 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         const b = r.body as KeyBody;
         // Published only when every keyholder of the attempt stated this key (F7).
         const stated = held
-          .records()
+          .ofConcept(key(ELECTION_KEY))
           .filter(
             (k) =>
-              k.concept === key(ELECTION_KEY) &&
               (k.body as KeyBody).election === b.election &&
               (k.body as KeyBody).attempt === b.attempt,
           );
@@ -2081,10 +2049,9 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
       return election(held, b.election, (e, id) => {
         // An election a daemon seats lists no ballots: its ballots are its ballot proposals.
         const proposed = held
-          .records()
+          .ofConcept(key(BALLOT_PROPOSAL))
           .some(
             (p) =>
-              p.concept === key(BALLOT_PROPOSAL) &&
               (p.body as BallotProposalBody).election === id &&
               (p.body as BallotProposalBody).ballot === b.ballot,
           );

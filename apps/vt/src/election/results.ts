@@ -76,10 +76,9 @@ const bodyOf = (r: Rec): Record<string, unknown> => r.body as Record<string, unk
 export function goodReleasers(log: PenLog, electionId: string): Set<string> {
   return new Set(
     log
-      .records()
+      .ofConcept(key(KEY_RELEASE))
       .filter(
         (r) =>
-          r.concept === key(KEY_RELEASE) &&
           bodyOf(r).election === electionId &&
           (bodyOf(r).share as { identifier?: unknown } | undefined)?.identifier ===
             identifierOf(r.author),
@@ -118,18 +117,14 @@ export function resultsOf(log: PenLog, electionId: string): Results {
   try {
     const consent = new Set(
       log
-        .records()
-        .filter((r) => r.concept === key(VOTE_BLOCK_VOTER) && bodyOf(r).election === electionId)
+        .ofConcept(key(VOTE_BLOCK_VOTER))
+        .filter((r) => bodyOf(r).election === electionId)
         .map((r) => `${String(bodyOf(r).block)}\u0000${String(bodyOf(r).voter)}`),
     );
     const blocks = log
-      .records()
+      .ofConcept(key(VOTE_BLOCK))
       .filter(
-        (r) =>
-          r.concept === key(VOTE_BLOCK) &&
-          bodyOf(r).election === electionId &&
-          r.stamp >= e.castingOpens &&
-          r.stamp < cutoff,
+        (r) => bodyOf(r).election === electionId && r.stamp >= e.castingOpens && r.stamp < cutoff,
       )
       .sort((a, b) => (a.id < b.id ? -1 : 1)) as Rec<BlockBody>[];
     const ballots = new Map<
@@ -213,8 +208,8 @@ export const countsMultiset = (r: Extract<Results, { status: 'tallied' }>): numb
 /** The officers' seals on this election's tally, oldest first. */
 export const sealsOf = (log: PenLog, electionId: string): Rec[] =>
   log
-    .records()
-    .filter((r) => r.concept === key(RESULT_SEAL) && bodyOf(r).election === electionId)
+    .ofConcept(key(RESULT_SEAL))
+    .filter((r) => bodyOf(r).election === electionId)
     .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
 
 /** Upstream's publication flags: a seal found, signed (every held record is), and on this root. */

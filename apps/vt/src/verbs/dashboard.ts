@@ -120,9 +120,7 @@ async function dashboardCode(peer: Peer, args: Answer): Promise<Answer> {
     const network = String(bodyOf(net).id);
     const authority = bodyOf(net).authority;
     // Upstream's anchor is the founding bundle's: none once the administration is revised.
-    const admins = log
-      .records()
-      .filter((r) => r.concept === key(ADMIN) && bodyOf(r).authority === authority);
+    const admins = log.ofConcept(key(ADMIN)).filter((r) => bodyOf(r).authority === authority);
     const founding = foundingOf(log.records(), network);
     if (admins.length !== 1 || founding.length === 0)
       throw networkVerbError('pairing-build-failed');

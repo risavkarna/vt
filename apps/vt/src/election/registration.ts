@@ -70,11 +70,8 @@ export function decide(
 
 const requestsOf = (log: PenLog, electionId: string): Rec<RequestBody>[] =>
   log
-    .records()
-    .filter(
-      (r) =>
-        r.concept === key(REGISTRATION_REQUEST) && (r.body as RequestBody).election === electionId,
-    ) as Rec<RequestBody>[];
+    .ofConcept(key(REGISTRATION_REQUEST))
+    .filter((r) => (r.body as RequestBody).election === electionId) as Rec<RequestBody>[];
 
 /**
  * A voter's status: a fold of the officers' decisions on their request, in any order. A decision

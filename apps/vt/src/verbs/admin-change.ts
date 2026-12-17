@@ -217,12 +217,7 @@ async function freeSecond(
 
 /** Each officer's name in this network, by user id. */
 const namesOf = (log: PenLog): Map<string, string> =>
-  new Map(
-    log
-      .records()
-      .filter((r) => r.concept === key(USER))
-      .map((r) => [String(bodyOf(r).id), String(bodyOf(r).name)]),
-  );
+  new Map(log.ofConcept(key(USER)).map((r) => [String(bodyOf(r).id), String(bodyOf(r).name)]));
 
 async function proposeAdmin(peer: Peer, args: Answer): Promise<Answer> {
   const began = performance.now();
@@ -398,13 +393,8 @@ async function cancel(
   if (!current || !holdersOf(log.records(), current, RAD).includes(me))
     throw verbRefusal('admin-cancel-not-authorized');
   const generation = log
-    .records()
-    .find(
-      (r) =>
-        r.concept === key(ADMIN) &&
-        bodyOf(r).authority === authorityId &&
-        bodyOf(r).effectiveAt === p.effectiveAt,
-    );
+    .ofConcept(key(ADMIN))
+    .find((r) => bodyOf(r).authority === authorityId && bodyOf(r).effectiveAt === p.effectiveAt);
   const target = generation ?? pending.proposal;
   await write(peer, [cancellationRecord(target, me, now)], signer);
   return {

@@ -103,10 +103,9 @@ function bounded(
 /** Whether a consent of this registrant on this ballot is already held: the vote went in a block. */
 function recorded(all: PenLog, electionId: string, ballot: string, registrant: string): boolean {
   return all
-    .records()
+    .ofConcept(key(VOTE_BLOCK_VOTER))
     .some(
       (r) =>
-        r.concept === key(VOTE_BLOCK_VOTER) &&
         (r.body as BlockVoterBody).election === electionId &&
         (r.body as BlockVoterBody).ballot === ballot &&
         (r.body as BlockVoterBody).voter === registrant,

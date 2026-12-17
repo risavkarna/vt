@@ -304,21 +304,11 @@ async function tellVoter(
 export function challengesOf(
   all: PenLog,
 ): { r: Rec<ChallengeBody>; request: string; registrantId: string }[] {
-  const retracted = new Set(
-    all
-      .records()
-      .filter((r) => r.concept === key(RETRACTION))
-      .flatMap((r) => targets(r, 'retracts')),
-  );
+  const retracted = new Set(all.ofConcept(key(RETRACTION)).flatMap((r) => targets(r, 'retracts')));
   // Upstream's associate consumes the challenge it answered.
-  const associated = new Set(
-    all
-      .records()
-      .filter((r) => r.concept === key(ASSOCIATION))
-      .flatMap((r) => targets(r, 'of')),
-  );
+  const associated = new Set(all.ofConcept(key(ASSOCIATION)).flatMap((r) => targets(r, 'of')));
   return (
-    (all.records().filter((r) => r.concept === key(ATTESTATION_CHALLENGE)) as Rec<ChallengeBody>[])
+    (all.ofConcept(key(ATTESTATION_CHALLENGE)) as Rec<ChallengeBody>[])
       .filter((c) => !retracted.has(c.id))
       .map((c) => {
         const step = all.get(targets(c, 'of')[0] ?? '');

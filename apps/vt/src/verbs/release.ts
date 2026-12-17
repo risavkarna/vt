@@ -55,12 +55,8 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 const releasers = (log: PenLog, election: string): Set<string> =>
   new Set(
     log
-      .records()
-      .filter(
-        (r) =>
-          r.concept === key(KEY_RELEASE) &&
-          (r.body as { election?: unknown }).election === election,
-      )
+      .ofConcept(key(KEY_RELEASE))
+      .filter((r) => (r.body as { election?: unknown }).election === election)
       .map((r) => r.author),
   );
 
@@ -88,10 +84,9 @@ async function releasing(peer: Peer, args: Answer, began: number, before: number
   const me = pub === null ? null : userIdOf(pub);
   // An empty store refuses before the network is opened: no seat of any election is this device's.
   const accepted = (await held(peer))
-    .records()
+    .ofConcept(key(INVITATION_ANSWER))
     .some(
       (r) =>
-        r.concept === key(INVITATION_ANSWER) &&
         (r.body as { accepted?: unknown }).accepted === true &&
         (r.body as { user?: unknown }).user === me,
     );

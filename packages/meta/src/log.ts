@@ -33,6 +33,8 @@ export class PenLog<B = unknown> {
    * into one map again, so a run of appends costs about √n each.
    */
   private base: PenLog<B> | null;
+  /** The records of each concept in canonical order, built on the first `ofConcept`. */
+  private concepts: Map<string, Rec<B>[]> | null = null;
 
   private constructor(
     byId: ReadonlyMap<string, Rec<B>>,
@@ -86,6 +88,16 @@ export class PenLog<B = unknown> {
         }
         map.set(r.id, r);
         changed = true;
+        if (this.concepts !== null) {
+          // Kept in step: most records arrive last in the order, so the place is found from the end.
+          const list = this.concepts.get(r.concept);
+          if (list === undefined) this.concepts.set(r.concept, [r]);
+          else {
+            let at = list.length;
+            while (at > 0 && canonical(list[at - 1]!, r) > 0) at--;
+            list.splice(at, 0, r);
+          }
+        }
       }
       if (changed) this.sorted = null;
       return this;
@@ -155,6 +167,43 @@ export class PenLog<B = unknown> {
     while (i < from.length) out[k++] = from[i++]!;
     while (j < own.length) out[k++] = own[j++]!;
     return (this.sorted = out);
+  }
+
+  /**
+   * The records of one concept, in canonical order: what `records().filter(r => r.concept === c)`
+   * gives, from an index built once per log (2026-12-18: a check of one record read every record
+   * of the log to find a few admin records). A log beside a base merges the base's with its own.
+   * The array is shared: a caller does not change it.
+   */
+  ofConcept(concept: string): readonly Rec<B>[] {
+    if (this.concepts === null) {
+      this.concepts = new Map();
+      if (this.base === null)
+        for (const r of this.records()) {
+          const list = this.concepts.get(r.concept);
+          if (list === undefined) this.concepts.set(r.concept, [r]);
+          else list.push(r);
+        }
+    }
+    if (this.base === null) return this.concepts.get(concept) ?? [];
+    let out = this.concepts.get(concept);
+    if (out === undefined) {
+      const from = this.base.ofConcept(concept);
+      const own = [...this.byId.values()].filter((r) => r.concept === concept);
+      if (own.length === 0) out = from as Rec<B>[];
+      else {
+        own.sort(canonical);
+        out = [];
+        let i = 0;
+        let j = 0;
+        while (i < from.length && j < own.length)
+          out.push(canonical(from[i]!, own[j]!) <= 0 ? from[i++]! : own[j++]!);
+        while (i < from.length) out.push(from[i++]!);
+        while (j < own.length) out.push(own[j++]!);
+      }
+      this.concepts.set(concept, out);
+    }
+    return out;
   }
 
   /** True when every record of this log is in `other`: log growth, `L ⊆ L′`. */

@@ -238,12 +238,10 @@ export function result(
   const signed = [
     ...new Set(
       log
-        .records()
+        .ofConcept(key(RESULT_SEAL))
         .filter(
           (r) =>
-            r.concept === key(RESULT_SEAL) &&
-            (r.body as ResultBody).election === electionId &&
-            (r.body as ResultBody).root === root,
+            (r.body as ResultBody).election === electionId && (r.body as ResultBody).root === root,
         )
         .map((r) => r.author),
     ),
@@ -269,10 +267,8 @@ export const finalSetHash = (log: PenLog, electionId: string): string =>
   sha256(
     canonicalJson(
       log
-        .records()
-        .filter(
-          (r) => r.concept === key(VOTE_BLOCK) && (r.body as BlockBody).election === electionId,
-        )
+        .ofConcept(key(VOTE_BLOCK))
+        .filter((r) => (r.body as BlockBody).election === electionId)
         .map((r) => r.id)
         .sort(),
     ),
@@ -298,6 +294,6 @@ export const anchor = (
 /** Whether every anchor in the log matches the final set the log holds (law T8). */
 export const anchorsMatch = (log: PenLog, electionId: string): boolean =>
   log
-    .records()
-    .filter((r) => r.concept === key(ANCHOR) && (r.body as AnchorBody).election === electionId)
+    .ofConcept(key(ANCHOR))
+    .filter((r) => (r.body as AnchorBody).election === electionId)
     .every((r) => (r.body as AnchorBody).setHash === finalSetHash(log, electionId));

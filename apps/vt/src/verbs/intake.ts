@@ -241,18 +241,14 @@ async function enableIntake(peer: Peer, args: Answer): Promise<Answer> {
     // The newest key held, or a first one; published unless it already is.
     const pub = keys.newest() ?? keys.mint();
     const published = all
-      .records()
+      .ofConcept(key(USER_ENCRYPTION_KEY))
       .some(
         (r) =>
-          r.concept === key(USER_ENCRYPTION_KEY) &&
-          (r.body as EncryptionKeyBody).user === me &&
-          (r.body as EncryptionKeyBody).key === pub,
+          (r.body as EncryptionKeyBody).user === me && (r.body as EncryptionKeyBody).key === pub,
       );
     let after = all;
     if (!published) {
-      const user = all
-        .records()
-        .find((r) => r.concept === key(USER) && (r.body as { id?: unknown }).id === me);
+      const user = all.ofConcept(key(USER)).find((r) => (r.body as { id?: unknown }).id === me);
       if (!user) throw intakeRefusal('identity-absent');
       const r = publishEncryptionKey(all, me, user, pub, now);
       await write(peer, all, me, secret, [r]);

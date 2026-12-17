@@ -138,30 +138,25 @@ type Body = Readonly<Record<string, unknown>>;
  */
 export function seatedElection(log: PenLog, electionId: string): ElectionBody | null {
   const proposal = log
-    .records()
+    .ofConcept(key(ELECTION_PROPOSAL))
     .filter(
       (r): r is Rec<ElectionProposalBody> =>
-        r.concept === key(ELECTION_PROPOSAL) &&
         (r.body as ElectionProposalBody).election === electionId,
     )
     .sort((a, b) => b.stamp - a.stamp || (a.id < b.id ? -1 : 1))[0];
   if (!proposal) return null;
   const p = proposal.body;
   const seats = log
-    .records()
+    .ofConcept(key(INVITATION))
     .filter(
-      (r) =>
-        r.concept === key(INVITATION) &&
-        (r.body as Body).type === KEYHOLDER_INVITE &&
-        (r.body as Body).election === electionId,
+      (r) => (r.body as Body).type === KEYHOLDER_INVITE && (r.body as Body).election === electionId,
     );
   const holder = (name: string): string | null => {
     for (const seat of seats.filter((s) => (s.body as Body).name === name)) {
       const answer = log
-        .records()
+        .ofConcept(key(INVITATION_ANSWER))
         .find(
           (a) =>
-            a.concept === key(INVITATION_ANSWER) &&
             a.refs.some((x) => x.role === 'answers' && x.target === seat.id) &&
             (a.body as Body).accepted === true,
         );

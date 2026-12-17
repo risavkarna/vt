@@ -243,10 +243,9 @@ function electionFor(
     named === undefined
       ? pickElection(o, now)
       : o.log
-          .records()
+          .ofConcept(key(ELECTION_PROPOSAL))
           .filter(
             (r): r is Rec<ElectionProposalBody> =>
-              r.concept === key(ELECTION_PROPOSAL) &&
               (r.body as ElectionProposalBody).authority === o.authority &&
               (r.body as ElectionProposalBody).election === named,
           )
@@ -462,11 +461,8 @@ async function answerChallenge(peer: Peer, args: Answer): Promise<Answer> {
       const c =
         step?.body.status === 'c'
           ? all
-              .records()
-              .find(
-                (r): r is Rec<ChallengeBody> =>
-                  r.concept === key(ATTESTATION_CHALLENGE) && targets(r, 'of')[0] === step.id,
-              )
+              .ofConcept(key(ATTESTATION_CHALLENGE))
+              .find((r): r is Rec<ChallengeBody> => targets(r, 'of')[0] === step.id)
           : undefined;
       if (c) {
         const r = signed(peer, all, ok, answer(ok.me, c, Date.now()));
@@ -599,10 +595,9 @@ export function registrationStatusOf(
   if (rows.length > 0) return dangling ? 'indeterminate' : 'notRegistered';
   const me = userIdOf(deviceKey);
   const accepted = all
-    .records()
+    .ofConcept(key(ASSOCIATION_DECISION))
     .some(
       (r) =>
-        r.concept === key(ASSOCIATION_DECISION) &&
         (r.body as AssociationDecisionBody).status === 'a' &&
         all.get(targets(r, 'decides')[0] ?? '')?.author === me,
     );

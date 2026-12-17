@@ -531,12 +531,13 @@ export class Cadre {
         [this.memberParty(networkHash, user) ?? to],
       );
     const log = await this.storage.log();
-    const all = log.filter((x) => shared.admits(x));
+    // Every shared record, read only where it is used: an auditor's set, or a cadre with no feed.
+    const all = (): Rec[] => log.filter((x) => shared.admits(x));
     const records = this.audits(networkHash, user)
-      ? all
+      ? all()
       : this.feed
         ? this.indexed(log, shared).owed(user)
-        : forMember(user, PenLog.of(log), all);
+        : forMember(user, PenLog.of(log), all());
     // A joiner that already holds the whole set asks for nothing; any other asks again and is sent
     // the set, which it merges by id. The summary is a count and digest, never a growing id list.
     const haveCount = typeof b.haveCount === 'number' ? b.haveCount : -1;

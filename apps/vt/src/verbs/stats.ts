@@ -33,10 +33,8 @@ async function networkStats(peer: Peer, args: Answer): Promise<Answer> {
 /** When a request was first decided, or null while it is pending. */
 function decidedAt(all: PenLog, req: Rec): number | null {
   const stamps = all
-    .records()
-    .filter(
-      (r) => r.concept === key(REGISTRATION_DECISION) && targets(r, 'decides').includes(req.id),
-    )
+    .ofConcept(key(REGISTRATION_DECISION))
+    .filter((r) => targets(r, 'decides').includes(req.id))
     .map((r) => r.stamp);
   return stamps.length === 0 ? null : Math.min(...stamps);
 }

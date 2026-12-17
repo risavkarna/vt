@@ -21,7 +21,13 @@ import type { PenLog, Rec } from '@cosys/meta';
 
 import { ELECTION_WITNESS, WITNESS_STAMP, key } from '../concepts';
 import { electionIn } from '../election/election';
-import { stamp, stampBlock, unstampedBlocks, type StampBody, type WitnessBody } from '../election/witness';
+import {
+  stamp,
+  stampBlock,
+  unstampedBlocks,
+  type StampBody,
+  type WitnessBody,
+} from '../election/witness';
 import { userIdOf } from '../governance/found';
 import { Signer } from '../signing';
 import { validate } from '../validation';
@@ -59,10 +65,9 @@ function due(log: PenLog, me: string, now: number): string[] {
     const e = electionIn(log, b.election);
     if (!e || now < e.castingCloses) continue;
     const stamped = log
-      .records()
+      .ofConcept(key(WITNESS_STAMP))
       .some(
         (s) =>
-          s.concept === key(WITNESS_STAMP) &&
           s.author === me &&
           (s.body as StampBody).event === 'polls_closed' &&
           s.entity === `${b.election}/polls_closed`,
@@ -103,7 +108,9 @@ export async function stampDue(peer: Peer, now = Date.now()): Promise<number> {
     const written: Rec[] = [];
     const write = (r: Rec): void => {
       const signed = signer.sign(r);
-      if (validate(signed, log, { concepts: peer.concepts, directory: directoryOf(log) }) !== 'valid')
+      if (
+        validate(signed, log, { concepts: peer.concepts, directory: directoryOf(log) }) !== 'valid'
+      )
         return;
       log = log.append(signed);
       written.push(signed);

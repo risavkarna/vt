@@ -84,8 +84,7 @@ async function registrationCodeVerb(peer: Peer, args: Answer): Promise<Answer> {
       if (registrant === undefined) return { kind: 'not-registered' };
       // The holder is the key the approved request carried.
       const own = all
-        .records()
-        .filter((r) => r.concept === key(REGISTRATION_REQUEST))
+        .ofConcept(key(REGISTRATION_REQUEST))
         .filter(isCeremonyRequest)
         .filter((r) => r.body.registrant === registrant);
       const holder = own[0]?.body.key;
@@ -169,11 +168,8 @@ function challengeOf(all: PenLog, q: Rec): Rec<ChallengeBody> | undefined {
   const state = associationStateOf(all, q);
   const step = state.status === 'c' ? state.step : undefined;
   return step
-    ? (all
-        .records()
-        .find(
-          (r) => r.concept === key(ATTESTATION_CHALLENGE) && targets(r, 'of')[0] === step.id,
-        ) as Rec<ChallengeBody> | undefined)
+    ? (all.ofConcept(key(ATTESTATION_CHALLENGE)).find((r) => targets(r, 'of')[0] === step.id) as
+        Rec<ChallengeBody> | undefined)
     : undefined;
 }
 
@@ -199,8 +195,8 @@ async function advance(
   const c = challengeOf(all, q);
   if (!c) return { kind: 'pending', answered };
   const held = all
-    .records()
-    .some((r) => r.concept === key(ATTESTATION_ANSWER) && targets(r, 'answers')[0] === c.id);
+    .ofConcept(key(ATTESTATION_ANSWER))
+    .some((r) => targets(r, 'answers')[0] === c.id);
   if (!held && !answered) {
     const r = signed(peer, all, ok, answer(ok.me, c, Date.now()));
     await deposit(peer, network, r);

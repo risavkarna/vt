@@ -118,10 +118,9 @@ export function certification(
 ): Certification {
   if (sealedRoot === null) return { status: 'none' };
   const proposals = log
-    .records()
+    .ofConcept(key(CERTIFICATION_PROPOSAL))
     .filter(
       (r): r is Rec<ProposalBody> =>
-        r.concept === key(CERTIFICATION_PROPOSAL) &&
         election.officers.includes(r.author) &&
         (r.body as ProposalBody).election === electionId &&
         (r.body as ProposalBody).root === sealedRoot &&
@@ -131,8 +130,8 @@ export function certification(
     );
   if (proposals.length === 0) return { status: 'none' };
   const cosigns = log
-    .records()
-    .filter((r) => r.concept === key(CERTIFICATION) && election.officers.includes(r.author));
+    .ofConcept(key(CERTIFICATION))
+    .filter((r) => election.officers.includes(r.author));
   const read = proposals.map((p) => {
     const first = new Map<string, number>([[p.author, p.stamp]]);
     for (const c of cosigns)

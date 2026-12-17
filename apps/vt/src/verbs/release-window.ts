@@ -40,9 +40,7 @@ function status(
   election: string,
 ): { phase: string; releasedCount: number; rejected: number } {
   const e = electionIn(log, election);
-  const releases = log
-    .records()
-    .filter((r) => r.concept === key(KEY_RELEASE) && bodyOf(r).election === election);
+  const releases = log.ofConcept(key(KEY_RELEASE)).filter((r) => bodyOf(r).election === election);
   const good = releases.filter(
     (r) =>
       (bodyOf(r).share as { identifier?: unknown } | undefined)?.identifier ===
@@ -104,9 +102,7 @@ async function releaseWindow(peer: Peer, args: Answer): Promise<Answer> {
   let statusReads = 1;
   let preRelease: Answer | null = null;
   if (s.phase !== 'reconstructable') {
-    const blocks = all
-      .records()
-      .filter((r) => r.concept === key(VOTE_BLOCK) && bodyOf(r).election === election);
+    const blocks = all.ofConcept(key(VOTE_BLOCK)).filter((r) => bodyOf(r).election === election);
     const e = electionIn(all, election);
     // A block opens only with the election secret, which k released shares give (F8).
     if (blocks.length > 0 && e && releasedSecret(all, e, election) !== null)

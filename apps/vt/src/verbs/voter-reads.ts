@@ -113,10 +113,9 @@ export function pickElection(o: Opened, now: number): Rec<ElectionProposalBody> 
   if (!best) return undefined;
   const id = best.id;
   return o.log
-    .records()
+    .ofConcept(key(ELECTION_PROPOSAL))
     .filter(
       (r): r is Rec<ElectionProposalBody> =>
-        r.concept === key(ELECTION_PROPOSAL) &&
         (r.body as ElectionProposalBody).authority === o.authority &&
         (r.body as ElectionProposalBody).election === id,
     )

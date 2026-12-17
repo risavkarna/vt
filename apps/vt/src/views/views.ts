@@ -154,8 +154,7 @@ export function releaseTables(
         ['election', 'text'],
       ],
       rows: log
-        .records()
-        .filter((r) => r.concept === key(KEY_RELEASE))
+        .ofConcept(key(KEY_RELEASE))
         .map((r) => [r.author, (r.body as { election: string }).election]),
     },
   };

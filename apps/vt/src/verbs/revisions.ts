@@ -263,10 +263,9 @@ async function withdrawBallot(peer: Peer, args: Answer): Promise<Answer> {
     throw verbRefusal('ballot-required');
   const { log, me, authority, election } = await openConfigElection(peer, a);
   const ballot = (await held(peer))
-    .records()
+    .ofConcept(key(BALLOT_PROPOSAL))
     .find(
       (r): r is Rec<BallotProposalBody> =>
-        r.concept === key(BALLOT_PROPOSAL) &&
         r.refs.some((x) => x.target === election.id) &&
         (r.body as BallotProposalBody).ballot === a.ballot,
     );

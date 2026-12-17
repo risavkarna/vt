@@ -207,10 +207,9 @@ async function registrationPolicy(peer: Peer, args: Answer): Promise<Answer> {
     })),
     attestationRequired: view.attestation ? view.attestation.body.attestationRequired : null,
     hasDistrictedBallot: opened.all
-      .records()
+      .ofConcept(key(BALLOT_PROPOSAL))
       .some(
         (r) =>
-          r.concept === key(BALLOT_PROPOSAL) &&
           (r.body as BallotProposalBody).election === opened.proposal.body.election &&
           (r.body as BallotProposalBody).districts.length > 0,
       ),

@@ -139,10 +139,8 @@ async function createElection(peer: Peer, args: Answer): Promise<Answer> {
   const { net, log } = await openOfficerNetwork(peer, { network: a.network });
   const authority = String((net.body as Readonly<Record<string, unknown>>).authority);
   const authorityRecord = log
-    .records()
-    .find(
-      (r) => r.concept === key(AUTHORITY) && (r.body as { id?: unknown }).id === authority,
-    ) as Rec;
+    .ofConcept(key(AUTHORITY))
+    .find((r) => (r.body as { id?: unknown }).id === authority) as Rec;
 
   if (peer.vault.publicKey() !== null) peer.authPrompts++;
   let secret: Uint8Array;
@@ -227,10 +225,9 @@ async function createElection(peer: Peer, args: Answer): Promise<Answer> {
 /** An authority's election proposals, oldest first. */
 function proposalsOf(log: PenLog, authority: string): Rec<ElectionProposalBody>[] {
   return log
-    .records()
+    .ofConcept(key(ELECTION_PROPOSAL))
     .filter(
       (r): r is Rec<ElectionProposalBody> =>
-        r.concept === key(ELECTION_PROPOSAL) &&
         (r.body as ElectionProposalBody).authority === authority,
     )
     .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
@@ -346,10 +343,9 @@ export function currentElection(
   if (!electionsOf(log, authority, managers?.threshold ?? 1, now).current.some((e) => e.id === id))
     throw verbRefusal('election-unknown');
   return log
-    .records()
+    .ofConcept(key(ELECTION_PROPOSAL))
     .find(
       (r) =>
-        r.concept === key(ELECTION_PROPOSAL) &&
         (r.body as ElectionProposalBody).authority === authority &&
         (r.body as ElectionProposalBody).election === id,
     ) as Rec<ElectionProposalBody>;

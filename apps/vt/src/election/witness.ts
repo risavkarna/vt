@@ -41,12 +41,9 @@ export const attestations = (
   event: WitnessedEvent,
 ): Attestation[] =>
   log
-    .records()
+    .ofConcept(key(WITNESS_STAMP))
     .filter(
-      (r) =>
-        r.concept === key(WITNESS_STAMP) &&
-        targets(r, 'seals').includes(electionId) &&
-        (r.body as StampBody).event === event,
+      (r) => targets(r, 'seals').includes(electionId) && (r.body as StampBody).event === event,
     )
     .map((r) => ({ by: r.author, at: (r.body as StampBody).at }));
 
@@ -88,12 +85,9 @@ export const stampBlock = (tsa: string, blockId: string, at: number): Rec<BlockS
 /** The timestamp tokens a log holds for one block, as attestations. */
 export const blockAttestations = (log: PenLog, blockId: string): Attestation[] =>
   log
-    .records()
+    .ofConcept(key(WITNESS_STAMP))
     .filter(
-      (r) =>
-        r.concept === key(WITNESS_STAMP) &&
-        targets(r, 'seals').includes(blockId) &&
-        (r.body as BlockStampBody).event === 'block',
+      (r) => targets(r, 'seals').includes(blockId) && (r.body as BlockStampBody).event === 'block',
     )
     .map((r) => ({ by: r.author, at: (r.body as BlockStampBody).at }));
 
@@ -139,23 +133,13 @@ export function blockTime(log: PenLog, election: ElectionBody, block: Rec): numb
 export function unstampedBlocks(log: PenLog, electionId: string, tsa: string): string[] {
   const mine = new Set(
     log
-      .records()
-      .filter(
-        (r) =>
-          r.concept === key(WITNESS_STAMP) &&
-          r.author === tsa &&
-          (r.body as BlockStampBody).event === 'block',
-      )
+      .ofConcept(key(WITNESS_STAMP))
+      .filter((r) => r.author === tsa && (r.body as BlockStampBody).event === 'block')
       .map((r) => (r.body as BlockStampBody).block),
   );
   return log
-    .records()
-    .filter(
-      (r) =>
-        r.concept === key(VOTE_BLOCK) &&
-        (r.body as { election?: string }).election === electionId &&
-        !mine.has(r.id),
-    )
+    .ofConcept(key(VOTE_BLOCK))
+    .filter((r) => (r.body as { election?: string }).election === electionId && !mine.has(r.id))
     .map((r) => r.id);
 }
 
