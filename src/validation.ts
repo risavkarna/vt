@@ -146,6 +146,7 @@ import {
   liveAssociations,
   publicEntity,
   registrantEntity,
+  tierDigest,
   type AssociationBody,
   type RegistrantBody,
   type RegistrantPublicBody,
@@ -1336,6 +1337,46 @@ const vrgOf = (r: Rec, authority: string, held: PenLog): Verdict => {
   return 'valid';
 };
 
+/**
+ * The association's arrows (ADR-0001 §2, law B4): `p→c`, then `c→a` or `c→r`, and re-association's
+ * direct `p→r` when an officer does not approve it. An `a` or an attestation refusal follows a `c`
+ * step on the same request whose challenge is held, and an `a` follows its answer too. Read from
+ * what is held, never from what is missing: a step whose predecessor has not arrived waits for it.
+ */
+const associationArrow = (r: Rec, q: Rec, held: PenLog): Verdict => {
+  const b = r.body as AssociationDecisionBody;
+  if (b.status === 'c' || (b.status === 'r' && b.refusal === NOT_APPROVED)) return 'valid';
+  const steps = held
+    .records()
+    .filter(
+      (s) =>
+        s.concept === key(ASSOCIATION_DECISION) &&
+        targets(s, 'decides').includes(q.id) &&
+        (s.body as AssociationDecisionBody).status === 'c' &&
+        s.stamp <= r.stamp,
+    );
+  if (steps.length === 0) return { pending: `no challenge step on ${q.id} is held yet` };
+  if (b.status !== 'a') return 'valid';
+  const stepIds = new Set(steps.map((s) => s.id));
+  const challenges = new Set(
+    held
+      .records()
+      .filter(
+        (c) =>
+          c.concept === key(ATTESTATION_CHALLENGE) && targets(c, 'of').some((t) => stepIds.has(t)),
+      )
+      .map((c) => c.id),
+  );
+  const answered = held
+    .records()
+    .some(
+      (a) =>
+        a.concept === key(ATTESTATION_ANSWER) &&
+        targets(a, 'answers').some((t) => challenges.has(t)),
+    );
+  return answered ? 'valid' : { pending: `the challenge on ${q.id} is not answered yet` };
+};
+
 /** The vrg check for an association request: its registration's authority, or a re-association's. */
 const byVrgFor = (r: Rec, q: Rec, held: PenLog): Verdict =>
   isReassociation(q)
@@ -1550,6 +1591,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
             () => ok(r.refs.length === 1, 'it names only its association request'),
             () => ok(r.entity === decisionEntity(q.entity), "a step's entity"),
             () => byVrgFor(r, q, held),
+            () => associationArrow(r, q, held),
           );
         },
       );
@@ -1605,11 +1647,19 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
 
   // A registrant an approval enacts, or a lifecycle action on one, by a vrg officer (track 3).
   [key(REGISTRANT)]: (r, held) =>
-    shaped(r, ['registrant', 'status', 'expiration'], () => {
+    shaped(r, ['registrant', 'status', 'expiration', 'tiers'], () => {
       const b = r.body as RegistrantBody;
       const prior = targets(r, 'supersedes');
       return all(
         () => ok(REGISTRANT_STATUSES.includes(b.status), 'its status is a, s or r'),
+        () =>
+          ok(
+            fields(b.tiers, ['public', 'selective', 'private']) &&
+              [b.tiers.public, b.tiers.selective, b.tiers.private].every(
+                (d) => typeof d === 'string' && /^[0-9a-f]{64}$/.test(d),
+              ),
+            'it binds the digests of its public, selective and private tiers',
+          ),
         () =>
           ok(
             typeof b.expiration === 'string' &&
@@ -1648,8 +1698,9 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
                 ok(
                   p.concept === key(REGISTRANT) &&
                     p.entity === r.entity &&
-                    json(targets(p, 'enacts')) === json(targets(r, 'enacts')),
-                  'it supersedes the same registrant',
+                    json(targets(p, 'enacts')) === json(targets(r, 'enacts')) &&
+                    json((p.body as RegistrantBody).tiers) === json(b.tiers),
+                  'it supersedes the same registrant, with the same tiers',
                 ),
               ),
       );
@@ -1746,6 +1797,11 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
               ),
             () => ok(g.author === r.author, 'by the officer who enacted it'),
             () => ok(r.entity === publicEntity(g.entity), "a public tier's entity"),
+            () =>
+              ok(
+                tierDigest(r.body) === (g.body as RegistrantBody).tiers?.public,
+                "it is the public tier its registrant's digest names",
+              ),
           ),
         ),
     );

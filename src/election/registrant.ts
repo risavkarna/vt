@@ -16,7 +16,7 @@
 import { targets, type PenLog, type Rec } from '@cosys/meta';
 
 import { ASSOCIATION, REGISTRANT, REGISTRANT_PUBLIC, RETRACTION, key } from '../concepts';
-import { record } from '../records';
+import { canonicalJson, record, sha256 } from '../records';
 import type {
   AssociationDecisionBody,
   AssociationRequestBody,
@@ -56,6 +56,18 @@ export interface RegistrantBody {
   readonly status: RegistrantStatus;
   /** An ISO-8601 instant, in UTC. */
   readonly expiration: string;
+  /**
+   * The digests of the three tiers (law A5, upstream's three CIDs): SHA-256 hex of the public
+   * tier's record body and of the selective and private details, as canonical JSON. The officer's
+   * signature on the registrant covers them, so a change to any tier breaks it.
+   */
+  readonly tiers: TierDigests;
+}
+
+export interface TierDigests {
+  readonly public: string;
+  readonly selective: string;
+  readonly private: string;
 }
 
 /** The public tier: upstream's `RegistrantPublic` less its cid. Absent fields are left out. */
@@ -67,6 +79,31 @@ export interface RegistrantPublicBody {
   readonly extraFields: Readonly<Record<string, unknown>>;
 }
 
+/** The public tier's record body for a registrant, as the voter's envelope gave the tier. */
+export function publicBodyOf(registrant: string, pub: Tiers['public']): RegistrantPublicBody {
+  const text = (k: string): Record<string, string> =>
+    typeof pub[k] === 'string' ? { [k]: pub[k] } : {};
+  const extra = pub.extraFields;
+  return {
+    registrant,
+    ...text('lastName'),
+    ...text('firstName'),
+    ...text('district'),
+    extraFields:
+      extra !== null && typeof extra === 'object' ? (extra as Record<string, unknown>) : {},
+  };
+}
+
+/** The digest of one tier: SHA-256 hex over its canonical JSON. */
+export const tierDigest = (tier: unknown): string => sha256(canonicalJson(tier));
+
+/** The digests a registrant binds for the tiers the voter's envelope carries. */
+export const tierDigests = (registrant: string, tiers: Tiers): TierDigests => ({
+  public: tierDigest(publicBodyOf(registrant, tiers.public)),
+  selective: tierDigest(tiers.selectiveDetails),
+  private: tierDigest(tiers.privateDetails),
+});
+
 export const registrantEntity = (requestEntity: string): string => `${requestEntity}/registrant`;
 export const publicEntity = (registrantEntity: string): string => `${registrantEntity}/public`;
 
@@ -76,6 +113,7 @@ export const enactRegistrant = (
   request: Rec<CeremonyRequestBody>,
   decision: Rec<CeremonyDecisionBody>,
   at: number,
+  tiers: Tiers,
 ): Rec<RegistrantBody> =>
   record({
     concept: key(REGISTRANT),
@@ -83,7 +121,12 @@ export const enactRegistrant = (
     stamp: at,
     entity: registrantEntity(request.entity),
     refs: [{ role: 'enacts', target: decision.id }],
-    body: { registrant: request.body.registrant, status: 'a', expiration: expirationFrom(at) },
+    body: {
+      registrant: request.body.registrant,
+      status: 'a',
+      expiration: expirationFrom(at),
+      tiers: tierDigests(request.body.registrant, tiers),
+    },
   });
 
 /** The public tier of an enacted registrant, as the voter's envelope gave it. */
@@ -92,26 +135,15 @@ export const registrantPublic = (
   registrant: Rec<RegistrantBody>,
   pub: Tiers['public'],
   at: number,
-): Rec<RegistrantPublicBody> => {
-  const text = (k: string): Record<string, string> =>
-    typeof pub[k] === 'string' ? { [k]: pub[k] } : {};
-  const extra = pub.extraFields;
-  return record({
+): Rec<RegistrantPublicBody> =>
+  record({
     concept: key(REGISTRANT_PUBLIC),
     author: officer,
     stamp: at,
     entity: publicEntity(registrant.entity),
     refs: [{ role: 'of', target: registrant.id }],
-    body: {
-      registrant: registrant.body.registrant,
-      ...text('lastName'),
-      ...text('firstName'),
-      ...text('district'),
-      extraFields:
-        extra !== null && typeof extra === 'object' ? (extra as Record<string, unknown>) : {},
-    },
+    body: publicBodyOf(registrant.body.registrant, pub),
   });
-};
 
 /** A lifecycle action: the registrant again, superseding `prior`, under the same decision. */
 export const lifecycle = (
@@ -129,7 +161,7 @@ export const lifecycle = (
       ...prior.refs.filter((x) => x.role === 'enacts'),
       { role: 'supersedes', target: prior.id },
     ],
-    body: { registrant: prior.body.registrant, ...change },
+    body: { registrant: prior.body.registrant, ...change, tiers: prior.body.tiers },
   });
 
 /** Every registrant chain's head in the log, by registrant id. */

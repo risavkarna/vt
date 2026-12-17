@@ -295,12 +295,14 @@ async function election(): Promise<Signed[]> {
   );
   await publish('o1', approval);
   // The approval enacts the registrant and its public tier; a lifecycle action supersedes it.
-  const registered = enactRegistrant('o1', ceremonyRequest, approval, 3);
+  const tiers = {
+    public: { firstName: 'Asha', lastName: 'Rai' },
+    privateDetails: [],
+    selectiveDetails: [],
+  };
+  const registered = enactRegistrant('o1', ceremonyRequest, approval, 3, tiers);
   await publish('o1', registered);
-  await publish(
-    'o1',
-    registrantPublic('o1', registered, { firstName: 'Asha', lastName: 'Rai' }, 3),
-  );
+  await publish('o1', registrantPublic('o1', registered, tiers.public, 3));
   await publish(
     'o1',
     lifecycle('o1', registered, { status: 's', expiration: registered.body.expiration }, 4),
@@ -768,9 +770,7 @@ test('a batch through Door.arriveMany leaves the same store and verdicts as one 
   const valid = await election();
   const w = world();
   const at = { concepts: sharedRegistry(), directory: w.directory };
-  const alteredCopies = CHANGES.map((change, i) =>
-    altered(w, valid[i] as Signed, change),
-  );
+  const alteredCopies = CHANGES.map((change, i) => altered(w, valid[i] as Signed, change));
   // The earliest records arrive last, so most of the valid set waits and then cascades; the
   // altered copies on either side of the cascade are refused or kept waiting exactly as before.
   const order: Rec[] = [...alteredCopies, ...[...valid].reverse()];
