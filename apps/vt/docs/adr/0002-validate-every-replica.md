@@ -53,3 +53,28 @@ checks that no view shows them.
    author's key in the directory, and H6 stays on the not-yet list.
 8. **Vote blocks.** A block is written by its first voter, in sorted order, as the pooling step
    writes it; another voter of the pool cannot write it again.
+
+## Amendment, 2026-12-17: the signature check runs on Node's OpenSSL
+
+*Context.* A door's cost per record is almost all one Ed25519 verification, and `@cosys/crypto`'s
+noble check takes about 990 µs on the laptop. Batch verification would roughly halve that. Node's
+own `crypto.verify` over OpenSSL takes 89 µs for the same check (113 µs including a first key
+import), so vt verifies through it (`src/ed25519.ts`): the door, TSA stamps, re-association
+bindings, founding bundles and compaction manifests all call `verifyEd25519`, and signing stays in
+`@cosys/crypto`.
+
+*Why it is no weaker.* OpenSSL checks RFC 8032 strictly: S below the group order, the cofactorless
+equation. noble checks ZIP 215: the cofactored equation, which every cofactorless solution also
+solves. So every signature OpenSSL accepts, noble accepts; the reverse fails only for crafted ones.
+`test/laws/verify.test.ts` checks both directions on honest and tampered signatures (a flipped bit
+in signature, message or key, another key, another message, S raised by the group order, a
+small-order key). Peers that all run vt agree with one another; a peer on noble could accept a
+crafted record a vt peer refuses, and that record is then quarantined here, never let in.
+
+*Scope.* vt is a Node command line and runs nowhere else. The health apps' rule that crypto stays
+in pure JavaScript behind `@cosys/crypto` exists for Hermes, and still binds them.
+
+*Rejected.* Batch verification on noble: no batch API, and at best about twice as fast. A native
+addon: a build step for what Node already ships. Verifying with both and requiring agreement: it
+keeps noble's cost.
+

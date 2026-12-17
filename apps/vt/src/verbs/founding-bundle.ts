@@ -15,13 +15,14 @@
  * @module
  */
 
-import { bytesToHex, hexToBytes, sign, verifySignature } from '@cosys/crypto';
+import { bytesToHex, hexToBytes, sign } from '@cosys/crypto';
 import { PenLog, type Rec } from '@cosys/meta';
 
 import { ADMIN, USER_KEY, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer } from '../daemon/peer';
 import { Door } from '../door';
+import { verifyEd25519 } from '../ed25519';
 import { digestOf, fingerprintOf, foundingOf } from '../governance/join-code';
 import { sha256 } from '../records';
 import { Directory } from '../signing';
@@ -119,7 +120,7 @@ function check(text: string, fingerprint?: string): Checked {
           bodyOf(r).user === e.userId &&
           bodyOf(r).key === e.signerKey,
       ) &&
-      verifySignature(
+      verifyEd25519(
         hexToBytes(e.signature),
         statement(b, e.userId, e.signerKey),
         hexToBytes(e.signerKey),

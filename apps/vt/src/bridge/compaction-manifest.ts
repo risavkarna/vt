@@ -14,8 +14,9 @@
  * @module
  */
 
-import { sign, verifySignature, bytesToHex, hexToBytes } from '@cosys/crypto';
+import { sign, bytesToHex, hexToBytes } from '@cosys/crypto';
 
+import { verifyEd25519 } from '../ed25519';
 import { sha256 } from '../records';
 import type { Directory } from '../signing';
 
@@ -85,7 +86,7 @@ export function manifestRefusal(dir: Directory, m: Manifest): string | null {
   if (holder.kind === 'agent') return `an agent key never signs a manifest`;
   let ok = false;
   try {
-    ok = verifySignature(hexToBytes(m.signature), manifestBytes(m), hexToBytes(holder.key));
+    ok = verifyEd25519(hexToBytes(m.signature), manifestBytes(m), hexToBytes(holder.key));
   } catch {
     return 'bad signature';
   }
