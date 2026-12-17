@@ -7,14 +7,17 @@ default (SQLite, DataFusion, CouchDB on k3s for mailboxes, iroh), with a bridge 
 Optimystic, Quereus and FRET, the two bisimilar; every step that depends on an absence waits for a named
 seal, and nothing stored is ever overwritten or deleted.
 
-For now vt lives in `cosys-work/tda` at `apps/vt/` (Risav, 2026-12-10), until it has a repository of its
-own; `git subtree split --prefix apps/vt` then gives that repository its history. It is the tda
-workspace `vt`, and depends on `@cosys/meta` and `@cosys/crypto` by name.
+vt lives in its own repository, `risavkarna/vt` (Risav, 2026-12-17). Until that day it was the
+workspace `apps/vt/` in `cosys-work/tda`; its 290 commits there are the branch `tda-history`, made with
+`git subtree split --prefix apps/vt`, and `main` starts from their import on 2026-12-15. The CoSys
+packages it runs on (`@cosys/meta`, `@cosys/crypto`, `@cosys/cbor`, and `@cosys/record` and
+`@cosys/macer` as meta's development chain) are copies in `packages/`, depended on by name.
 
 ## Running it
 
-- `npm run vt:test` from the repository root: typecheck and every test, including the laws, the
-  ratchet and the differential runner against upstream's recorded answers. It runs in `verify`.
+- `npm run typecheck && npm test` from the repository root: typecheck and every test, including the
+  laws, the ratchet and the differential runner against upstream's recorded answers, and
+  `npm run vt:lean` for the Lean proofs. Run all three before every push.
 - `npm run relay -w vt -- --key-file <path>` starts vt's loopback relay; put the
   `RELAY_MULTIADDR=` line it prints in a 0600 `relay.env`.
 - `npm run vt -w vt -- <role> start --state <run>/<party>/<label> --relay <relay.env> --party <party>`
