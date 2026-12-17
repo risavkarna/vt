@@ -101,6 +101,12 @@ const text = (v: string | undefined, re: RegExp, arg: string, fallback: string):
   return v;
 };
 
+/** Each daemon's held log, and the reader of what its store adds. */
+const heldLogs = new WeakMap<
+  Peer,
+  { first: Promise<PenLog>; log: PenLog | null; feed: () => readonly Rec[] }
+>();
+
 /** The log built from each array a store handed out, so reads between two writes build it once. */
 const logs = new WeakMap<readonly Rec[], PenLog>();
 
@@ -109,6 +115,25 @@ const logs = new WeakMap<readonly Rec[], PenLog>();
  * its log built once per write, not once per read; any other store's array is built each time.
  */
 export async function held(peer: Peer): Promise<PenLog> {
+  if (peer.tap) {
+    // A daemon's peer: one log, advanced by what the store added since the last read. The records
+    // go beside the log held before (`PenLog`'s base), so a read after a write does not copy the
+    // whole log (2026-12-18).
+    let kept = heldLogs.get(peer);
+    if (!kept) {
+      // The feed starts before the store is read: a record added between is in both, taken once.
+      const feed = peer.tap();
+      kept = { first: peer.storage.log().then((rs) => PenLog.of(rs)), log: null, feed };
+      heldLogs.set(peer, kept);
+    }
+    if (kept.log === null) {
+      const first = await kept.first;
+      kept.log ??= first;
+    }
+    // Nothing awaits from here on, so two reads never advance the same log twice.
+    kept.log = kept.log.appendAll(kept.feed());
+    return kept.log;
+  }
   const records = await peer.storage.log();
   let log = logs.get(records);
   if (!log) {

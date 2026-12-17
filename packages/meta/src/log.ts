@@ -25,10 +25,23 @@ export class PenLog<B = unknown> {
    * a thousand records does not copy the map a thousand times; it is never handed out.
    */
   private editable: boolean;
+  /**
+   * The log this one adds a few records to, when it does (2026-12-18): appending to a log of n
+   * records then copies the few, not the n. The base is an ordinary log that holds no base of its
+   * own, and no ordinary log changes, so this log is as fixed as one with the whole map. Once the
+   * records it adds outgrow a few times the square root of the base's size, an append folds them
+   * into one map again, so a run of appends costs about √n each.
+   */
+  private base: PenLog<B> | null;
 
-  private constructor(byId: ReadonlyMap<string, Rec<B>>, editable = false) {
+  private constructor(
+    byId: ReadonlyMap<string, Rec<B>>,
+    editable = false,
+    base: PenLog<B> | null = null,
+  ) {
     this.byId = byId;
     this.editable = editable;
+    this.base = base;
   }
 
   static empty<B = unknown>(): PenLog<B> {
@@ -67,7 +80,8 @@ export class PenLog<B = unknown> {
       for (const r of records) {
         const held = map.get(r.id);
         if (held) {
-          if (!sameRecord(held, r)) throw new PenError(`id ${r.id} already holds a different record`);
+          if (!sameRecord(held, r))
+            throw new PenError(`id ${r.id} already holds a different record`);
           continue;
         }
         map.set(r.id, r);
@@ -76,17 +90,25 @@ export class PenLog<B = unknown> {
       if (changed) this.sorted = null;
       return this;
     }
+    // The records added go beside the base, a log with no base of its own: this one, or its base.
+    const base = this.base ?? this;
     let next: Map<string, Rec<B>> | null = null;
     for (const r of records) {
-      const held = (next ?? this.byId).get(r.id);
+      const held = next?.get(r.id) ?? this.get(r.id);
       if (held) {
         if (!sameRecord(held, r)) throw new PenError(`id ${r.id} already holds a different record`);
         continue;
       }
-      next ??= new Map(this.byId);
+      next ??= this.base ? new Map(this.byId) : new Map();
       next.set(r.id, r);
     }
-    return next === null ? this : new PenLog(next);
+    if (next === null) return this;
+    if (base.byId.size === 0) return new PenLog(next);
+    if (next.size <= 64 || next.size * next.size <= 16 * base.byId.size)
+      return new PenLog(next, false, base);
+    const all = new Map(base.byId);
+    for (const [id, r] of next) all.set(id, r);
+    return new PenLog(all);
   }
 
   /**
@@ -106,27 +128,39 @@ export class PenLog<B = unknown> {
   }
 
   has(id: string): boolean {
-    return this.byId.has(id);
+    return this.byId.has(id) || (this.base?.has(id) ?? false);
   }
 
   get(id: string): Rec<B> | undefined {
-    return this.byId.get(id);
+    return this.byId.get(id) ?? this.base?.get(id);
   }
 
   get size(): number {
-    return this.byId.size;
+    return this.byId.size + (this.base?.size ?? 0);
   }
 
   /** Every record, in a canonical order (stamp, then id), so a fold over it is deterministic. */
   records(): Rec<B>[] {
-    this.sorted ??= [...this.byId.values()].sort(canonical);
-    return this.sorted;
+    if (this.sorted !== null) return this.sorted;
+    const own = [...this.byId.values()].sort(canonical);
+    if (this.base === null) return (this.sorted = own);
+    // The base's records are in order already: the two merge in one pass.
+    const from = this.base.records();
+    const out: Rec<B>[] = new Array<Rec<B>>(from.length + own.length);
+    let i = 0;
+    let j = 0;
+    let k = 0;
+    while (i < from.length && j < own.length)
+      out[k++] = canonical(from[i]!, own[j]!) <= 0 ? from[i++]! : own[j++]!;
+    while (i < from.length) out[k++] = from[i++]!;
+    while (j < own.length) out[k++] = own[j++]!;
+    return (this.sorted = out);
   }
 
   /** True when every record of this log is in `other`: log growth, `L ⊆ L′`. */
   within(other: PenLog<B>): boolean {
     for (const id of this.byId.keys()) if (!other.has(id)) return false;
-    return true;
+    return this.base === null || this.base.within(other);
   }
 
   /** The cut as of record time `t` (ADR-37 §14): the records stamped at or before `t`. */
