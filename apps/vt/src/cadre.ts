@@ -34,7 +34,7 @@ import type { CourierBox } from './boxes/courier';
 import type { StorageBox } from './boxes/storage';
 import { USER_KEY, key } from './concepts';
 import { Door } from './door';
-import { countSetOf, forMember, ownerOf, signedFor } from './interest';
+import { Interests, countSetOf, forMember, ownerOf, signedFor } from './interest';
 import { differing, parseRanges, rangesOf, widthFor } from './ranges';
 import {
   VOTER_INVITE_LIFETIME_MS,
@@ -177,6 +177,13 @@ export class Cadre {
   onUnstored: ((records: readonly Rec[]) => Promise<void>) | null = null;
   /** This peer's user id, sent with an admission so the member knows which officer admitted it. */
   me: (() => string | null) | null = null;
+  /**
+   * The records the store added since the last call (`boxes/watched.ts`). With it the cadre keeps an
+   * interest index that grows with the log, and answers a joiner from it; without it, a join reads
+   * the whole log into a new index (2026-12-18: that grew a join with the network).
+   */
+  feed: (() => readonly Rec[]) | null = null;
+  private interests: Interests | null = null;
   private readonly waiting = new Map<string, Waiting>();
   /** A member's fetches waiting on the officer's answer, by nonce. */
   private readonly fetching = new Map<string, (answer: Body) => void>();
@@ -258,6 +265,17 @@ export class Cadre {
     }
     this.book = book;
     return book;
+  }
+
+  /** The shared records' interest index, brought up to date from the feed. */
+  private indexed(log: readonly Rec[], shared: Concepts): Interests {
+    const fresh = this.feed?.() ?? [];
+    if (this.interests === null) {
+      // The first time, the whole log, then what was added since it was read.
+      this.interests = new Interests().add(log.filter((x) => shared.admits(x)));
+    }
+    this.interests.add(fresh.filter((x) => shared.admits(x)));
+    return this.interests;
   }
 
   /** The party a member of a network was admitted from, as this officer's peer wrote it. */
@@ -514,7 +532,11 @@ export class Cadre {
       );
     const log = await this.storage.log();
     const all = log.filter((x) => shared.admits(x));
-    const records = this.audits(networkHash, user) ? all : forMember(user, PenLog.of(log), all);
+    const records = this.audits(networkHash, user)
+      ? all
+      : this.feed
+        ? this.indexed(log, shared).owed(user)
+        : forMember(user, PenLog.of(log), all);
     // A joiner that already holds the whole set asks for nothing; any other asks again and is sent
     // the set, which it merges by id. The summary is a count and digest, never a growing id list.
     const haveCount = typeof b.haveCount === 'number' ? b.haveCount : -1;

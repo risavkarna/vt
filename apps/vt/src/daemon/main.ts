@@ -172,6 +172,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   const watching = watched(store.box);
   const storage = watching.box;
   const cadre = new Cadre(join(peerDir, 'cadre'), storage, sharedRegistry);
+  cadre.feed = watching.tap();
   const door: ArrivalDoor = arrivalDoor(
     storage,
     CONCEPTS_FOR[role](),
