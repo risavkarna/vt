@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 
 import { bytesToHex, sealTo, signingPublicKey } from '@cosys/crypto';
 import { PenLog, gen, mulberry32, type Gen, type Rec } from '@cosys/meta';
-import { expect } from 'vitest';
+import { expect, test } from 'vitest';
 
 import { memoryStorage, type StorageBox } from '../../src/boxes/storage';
 import {
@@ -29,6 +29,7 @@ import {
   sharedRegistry,
 } from '../../src/concepts';
 import { Door } from '../../src/door';
+import { CONCEPTS_FOR, arrivalDoor } from '../../src/daemon/arrival';
 import {
   answer,
   associationRequest,
@@ -761,4 +762,58 @@ keeps('C5', 'records that arrive at once are each validated, as if one at a time
     },
     { seed: 9, runs: 400 },
   );
+});
+
+test('a batch through Door.arriveMany leaves the same store and verdicts as one at a time', async () => {
+  const valid = await election();
+  const w = world();
+  const at = { concepts: sharedRegistry(), directory: w.directory };
+  const alteredCopies = CHANGES.map((change, i) =>
+    altered(w, valid[i] as Signed, change),
+  );
+  // The earliest records arrive last, so most of the valid set waits and then cascades; the
+  // altered copies on either side of the cascade are refused or kept waiting exactly as before.
+  const order: Rec[] = [...alteredCopies, ...[...valid].reverse()];
+  const run = async (batched: boolean) => {
+    const box = memoryStorage(() => 0);
+    const door = new Door(box, at);
+    const verdicts: unknown[] = [];
+    if (batched) verdicts.push(...(await door.arriveMany(order)));
+    else for (const r of order) verdicts.push(await door.arrive(r));
+    return {
+      verdicts,
+      log: await box.log(),
+      aside: await box.quarantined(),
+      pending: door.pending(),
+    };
+  };
+  expect(await run(true)).toEqual(await run(false));
+});
+
+test('a batch through arrivalDoor leaves the same store as one record at a time', async () => {
+  const valid = await election();
+  // A daemon holds the founding six already (they entered by its own verbs or a join transfer).
+  // The officer's own later records, in written order, show which of them its daemon accepts
+  // from the seeded founding; the rest wait on parties not in this subset.
+  const held = valid.slice(0, 6);
+  const feed = async (order: readonly Rec[], batched: boolean) => {
+    const box = memoryStorage(() => 0);
+    for (const r of held) await box.append(r);
+    const door = arrivalDoor(box, CONCEPTS_FOR.officer());
+    if (batched) await door.arriveMany(order);
+    else for (const r of order) await door(r);
+    return { log: await box.log(), aside: await box.quarantined() };
+  };
+  const rest = valid.filter((r) => r.author === 'o1').slice(6);
+  const baseline = await feed(rest, false);
+  const acceptedIds = new Set(baseline.log.map((r) => r.id));
+  const accepted = rest.filter((r) => acceptedIds.has(r.id));
+  // Put the last accepted record first: its dependencies arrive later in order, so the door
+  // waits on it and resolves it as the rest of the set enters the held log.
+  const order = [accepted.at(-1)!, ...accepted.slice(0, -1)];
+  const oneByOne = await feed(order, false);
+  const batch = await feed(order, true);
+  expect(batch).toEqual(oneByOne);
+  expect(batch.log).toHaveLength(held.length + accepted.length);
+  expect(batch.log.some((r) => r.id === accepted.at(-1)!.id)).toBe(true);
 });

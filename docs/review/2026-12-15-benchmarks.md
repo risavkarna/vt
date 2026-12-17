@@ -1,10 +1,13 @@
 # Benchmarks: complete election runs, upstream vt and risav.dev vt CLI
 
-*15 December 2026. Upstream numbers are reported traces from VoteTorrent's own status deck of
-14 December (`votetorrent-status-2026-12-14-2.pdf`) and the 10 December baseline in
-`docs/baseline.md`; they are labelled reported, not re-measured here. risav.dev vt CLI numbers were
-measured today on the development laptop (Node 24, `tsx`), with the commands given in each row.
-The two harnesses are not the same shape, and the tables say so where it matters.*
+*Started 15 December 2026, updated 17 December 2026. Upstream numbers are reported traces from
+VoteTorrent's own status deck of 14 December (`votetorrent-status-2026-12-14-2.pdf`) and the
+10 December baseline in `docs/baseline.md`; they are labelled reported, not re-measured here.
+risav.dev vt CLI numbers were measured on the development laptop (Node 24, `tsx`), with the
+commands given in each row. On 16 December a reviewer ran both command lines at 3, 6 and 12
+voters and widened our in-process runner to 256 voters; "The 16 December review" below gives the
+findings, the fixes and a fresh run from 17 December. The two harnesses are not the same shape,
+and the tables say so where it matters.*
 
 ## What this is
 
@@ -42,8 +45,8 @@ with its row.
 | CLI | Run measured | Time taken | Result |
 | --- | --- | --- | --- |
 | gotchoices `vt` (upstream VoteTorrent) | `vt run election` rehearsal on its loopback relay: 1 officer, 2 keyholders, 3 voters, default timings (10 December baseline, reported) | 1,432 s wall | `SUMMARY PASS`, 157 checks. A separately profiled run on the inspiringlab relay spent 585 s of step time (see below). |
-| risav.dev vt CLI, default stack | The `pooled` election script through process daemons on the loopback relay: 1 officer, 2 keyholders, 3 voters as separate processes, real signing and transport (measured today) | 671.8 s wall, 99 steps | Completes. The only failed steps are the refusals the script probes for on purpose (steps 16 to 20, 62 to 65, 82 to 84). Most of the wall is the scripted election timeline, which carries 975 s of scheduled pauses counted from step 4. |
-| risav.dev vt CLI, bridge (Sereus) stack | The same `pooled` daemon script with `--stack bridge` (Quereus storage, libp2p courier between processes) (measured today, after two fixes described below) | 673.8 s wall, 99 steps | Completes, with exactly the default stack's failed steps (the scripted probes at 16 to 20, 62 to 65, 82 to 84). Getting it there took two fixes today: a founding now lists the bridge node's own listen address (a bridge daemon supplied no relays, so `found` refused it), and bridge mailboxes are now file-backed in the shared stack directory (in-memory per-process mailboxes stranded every deposited registration request in the voter's own process, so the officer quarantined them `unknown author` and `peer-sync` imported 0; see the registration retrospect). |
+| risav.dev vt CLI, default stack | The `pooled` election script through process daemons on the loopback relay: 1 officer, 2 keyholders, 3 voters as separate processes, real signing and transport (measured 15 December) | 671.8 s wall, 99 steps | Completes. The only failed steps are the refusals the script probes for on purpose (steps 16 to 20, 62 to 65, 82 to 84). Most of the wall is the scripted election timeline, which carries 975 s of scheduled pauses counted from step 4. |
+| risav.dev vt CLI, bridge (Sereus) stack | The same `pooled` daemon script with `--stack bridge` (Quereus storage, libp2p courier between processes) (measured 15 December, after two fixes described below) | 673.8 s wall, 99 steps | Completes, with exactly the default stack's failed steps (the scripted probes at 16 to 20, 62 to 65, 82 to 84). Getting it there took two fixes that day: a founding now lists the bridge node's own listen address (a bridge daemon supplied no relays, so `found` refused it), and bridge mailboxes are now file-backed in the shared stack directory (in-memory per-process mailboxes stranded every deposited registration request in the voter's own process, so the officer quarantined them `unknown author` and `peer-sync` imported 0; see the registration retrospect). |
 
 For the bridge stack, the per-step timings are in-process, where the same 66-step election
 script runs with no processes and no transport waits: 1.38 s median `run()` time on the bridge
@@ -63,8 +66,8 @@ per-step cost in the in-process numbers.
 | Upstream profiled host run I, inspiringlab relay (14 Dec deck, reported) | Same rehearsal profiled (`vt run --profile`), 585 s of step time | 585 s of steps; profiling adds 1.7% on this relay, 1.4% on the Mac relay | Where the time went is below. |
 | Upstream Saturday phone run J (12 Dec, reported) | 3 phones and 5 Mac peers, humans approving | 20:10 to 22:44 wall, certified 22:43, 4 of 5 votes counted | Human prompt time dominates; per-step times in the deck. |
 | risav.dev vt CLI, in-process script runner (`scenarios/full-election.json`) | One process, in-process world, virtual stamps, no network waits | 2.46 s median of 3 runs (66 steps, 3 expected refusals; about 0.5 s is `tsx` startup) | Same election logic and cryptography, no processes, consensus, or timeline waits. |
-| risav.dev vt CLI, daemon election (`pooled` script through process daemons and the loopback relay) | 1 officer, 2 keyholders, 3 voters as separate processes, real signing and transport | 671.8 s wall measured today (99 steps; the scripted refusals at steps 16 to 20, 62 to 65 and 82 to 84 are the probes the script makes on purpose) | The script carries 975 s of scheduled timeline pauses by design, so wall time is mostly waiting for the election clock, as upstream's rehearsal waits too. |
-| risav.dev vt CLI, daemon election on the bridge stack (same `pooled` script, `--stack bridge`) | Same processes, Quereus storage and libp2p courier between them (measured today, after the founding-relay and file-backed mailbox fixes) | 673.8 s wall (99 steps; failed steps are the script's own probes, the same set as the default stack) | Completes once deposits cross processes (see "Three CLIs, time taken" above and the registration retrospect). |
+| risav.dev vt CLI, daemon election (`pooled` script through process daemons and the loopback relay) | 1 officer, 2 keyholders, 3 voters as separate processes, real signing and transport | 671.8 s wall measured 15 December (99 steps; the scripted refusals at steps 16 to 20, 62 to 65 and 82 to 84 are the probes the script makes on purpose) | The script carries 975 s of scheduled timeline pauses by design, so wall time is mostly waiting for the election clock, as upstream's rehearsal waits too. |
+| risav.dev vt CLI, daemon election on the bridge stack (same `pooled` script, `--stack bridge`) | Same processes, Quereus storage and libp2p courier between them (measured 15 December, after the founding-relay and file-backed mailbox fixes) | 673.8 s wall (99 steps; failed steps are the script's own probes, the same set as the default stack) | Completes once deposits cross processes (see "Three CLIs, time taken" above and the registration retrospect). |
 
 Where upstream's profiled run spent its step time (run I, inspiringlab relay): cluster
 consensus including waiting on peers 30%, reads from peers 23%, cadre (strand, control, join)
@@ -75,7 +78,76 @@ step, the Mac relay against inspiringlab: voter join 12.5 s against 28 to 49 s, 
 Our daemon run uses separate processes, a real relay, and a signature on every record. It has
 no consensus step: records are immutable, so validation is per record.
 
-### Same election script on three stacks (measured today)
+## The 16 December review: slower as it grows and lost voters
+
+On 16 December a reviewer ran the same election script against both command lines at 3, 6 and 12
+voters, on one Mac over a loopback relay, and widened our in-process runner from 3 to 256 voters.
+Three findings mattered.
+
+- **Wall time is the clock, not either engine.** The six daemon runs finished within 1 to 3% of
+  the scripted floor: 732 s against 754 s at 3 voters, 1,001 s against 1,029 s at 6, and 1,542 s
+  against 1,576 s at 12 (risav.dev vt CLI first, VoteTorrent second). The "160x" headline is one
+  courier hop (0.69 ms over libp2p against 0.0043 ms on the in-process hub), not a whole election.
+- **Our joins lost voters.** The reviewer saw one of six voters refused at 6 voters and three of
+  twelve refused at 12, each with `join-anchor-mismatch`. A voter refused at join cannot
+  register, cast or send for the rest of the run.
+- **Our runner grew faster than the voter count.** The widened in-process election took 0.97 s,
+  3.26 s, 8.56 s, 26.24 s, 98.45 s and 445.00 s at 3, 16, 32, 64, 128 and 256 voters (60, 138,
+  234, 426, 810 and 1,578 steps). From 16 voters on, each doubling multiplied the time by 2.6 to
+  4.5. Per-voter ceremony time rose from 0.67 s to 2.19 s inside the 12-voter run, and officer
+  approve from 74 ms to 201 ms.
+
+The cause was the same in both places. When an officer admitted a voter, it sent the voter the
+whole shared log, so every join cost more than the last. The voter resolved its join on the
+officer's first answer and checked the founding records before all of them had arrived. The
+receiver also read its whole store for each record and checked waiting records one at a time.
+
+We fixed the join and the batch path together:
+
+- a join transfer is split into bundles of at most 256 records, and the officer's answer carries
+  the nonce, count and digest of the whole shared set;
+- the joiner verifies the digest, appends the verified set in one door call, asks again for
+  missing records up to four rounds, and refuses as `join-incomplete` rather than
+  `join-anchor-mismatch` when no bundle arrives;
+- `Door.arriveMany` validates a batch incrementally against one held log, with the same verdicts
+  and quarantine as one-at-a-time arrivals; the daemon's `arrivalDoor` carries its directory
+  forward between records; `PenLog` caches sorted order and can append a batch in place; the
+  world and replicator cache held logs and mark records handed over only after a batch arrives;
+  signature verification is cached by key, signature and record id.
+
+### After the fixes (17 December)
+
+The same widened script and step counts, one process, in-memory storage, in-process hub, run with
+`npm run growth-bench -w vt -- 3 16 32 64 128 256`. The before column is the reviewer's 16
+December report.
+
+| Voters | Steps | Before | After | Speed-up |
+| --- | --- | --- | --- | --- |
+| 3 | 60 | 0.97 s | 0.36 s | 2.7x |
+| 16 | 138 | 3.26 s | 0.70 s | 4.7x |
+| 32 | 234 | 8.56 s | 1.24 s | 6.9x |
+| 64 | 426 | 26.24 s | 2.39 s | 11.0x |
+| 128 | 810 | 98.45 s | 5.01 s | 19.6x |
+| 256 | 1,578 | 445.00 s | 12.34 s | 36.1x |
+
+Each doubling now costs about 1.8 to 2.5 times, against 2.6 to 4.5 times before. The join
+transfer still carries the shared log to each new voter, now in bundles with a count and digest
+so the joiner can check it received everything and ask again for what was missing. The cost drop
+comes from taking each bundle through the door as one batch, caching the held log and
+signatures, and marking records handed off during admission so the replicator does not send them
+a second time. Total traffic grows with the shared log, so the upper sizes keep a quadratic
+term; the measured run at 256 voters is 12.34 s against 445.00 s. The tests cover a join whose
+first bundle is dropped, a join that receives no bundle (refused as incomplete with an empty
+voter store), twelve voters joining through one code and each holding the same founding set,
+batched `Door.arriveMany` against sequential arrivals, and batched `arrivalDoor` against one
+record at a time.
+
+Two costs from the review stand as separate work. Our CLI process start through `tsx` measured
+1.7 s against 1.0 s for risav.dev vt CLI's `tsx` start, and the pool send inside the daemon
+measured 2 to 3 times slower than VoteTorrent's (4.3 s, 6.0 s and 7.1 s against 2.1 s, 2.1 s and
+2.7 s). Neither is a join cost, and neither changed in this batch.
+
+### Same election script on three stacks (measured 15 December)
 
 The 66-step in-process election above, timed per step inside the runner (median of 3 runs,
 fresh store per run; process startup excluded):
@@ -91,17 +163,17 @@ both. The bridge stack pays roughly 1.7 times per step for the same script, all 
 calls into Quereus. Through the CLI, end to end, the same runs measure 2.2 s (memory) to
 3.0 s (bridge), including about half a second of `tsx` startup.
 
-Transport, as it runs today. A default-stack daemon dials vt's own loopback relay (TCP, one
+Transport, as it runs on 15 December. A default-stack daemon dials vt's own loopback relay (TCP, one
 JSON object per line; the relay forwards addressed sends and holds mailboxes in memory),
 unless a caller injects another courier. On the bridge stack each daemon joins a libp2p node,
 finds peers through a file directory in the party's stack directory, opens one stream per
 send, and keeps waiting mail as files in that same directory. In-process worlds and tests use
 the memory hub. The iroh direct courier with CouchDB mailboxes is implemented and passes the
-courier conformance suite, but no daemon path selects it yet; ADR-0010 names it the product
-default and the wiring is still open. Records move only when addressed to a party, and no
-step waits on consensus.
+courier conformance suite, and no daemon path selects it; ADR-0010 names it the product
+default and the daemon wiring is separate work. Records move only when addressed to a party, and
+no step waits on consensus.
 
-## Micro-benchmarks (measured today unless dated)
+## Micro-benchmarks (measured 15 December unless dated)
 
 | Operation | Before | Now |
 | --- | --- | --- |
@@ -144,7 +216,7 @@ Reproduce ours: `npm run read-cost -w vt` for the storage rows, and
 - Stacks: K1 the two storage boxes agree, K2 delivery equivalence of the couriers, K3 no
   write overwrites or deletes a fact record.
 
-## Laws still to add in the coming days
+## Laws to add next
 
 19 laws remain on the ratchet. In the order the plan takes them:
 
@@ -169,9 +241,9 @@ Reproduce ours: `npm run read-cost -w vt` for the storage rows, and
 | Layer | VoteTorrent today (14 Dec deck) | risav.dev vt CLI, default stack | risav.dev vt CLI, bridge stack |
 | --- | --- | --- | --- |
 | Storage | Quereus 6.2 over LevelDB (one open LevelDB per table on a join), inside Optimystic blocks; 224 lines of local Quereus patches | SQLite append-only tables behind `penGuard`, triggers refuse UPDATE and DELETE in the database (better-sqlite3) | Quereus 6.1.1 (pinned) tables, SQLite-backed per peer; same box interface |
-| Replication and ordering | Sereus cadre strands and control groups, Optimystic cohort commits with optimistic concurrency; read-only members patched out of write groups (1,364-line cadre-core patch) | No consensus: immutable records converge by set union (`PenLog` join) after per-record validation at the door; an officer peer hands records onward | Same convergence rule over the libp2p courier; Optimystic underneath is plan 7.3, not yet landed |
-| Transport and discovery | libp2p everywhere: relay reservations (fan-out costed in the deck: connections per relay about clients times strand nodes, and a 16-connection cap stopped the 14 Dec run), FRET, websockets with local patches | Daemon default is vt's own loopback relay (TCP, JSON lines, hub-and-spoke through the relay process, mailboxes in relay memory); iroh direct with CouchDB mailboxes is implemented and conformance-tested but not yet wired into the daemon | libp2p courier on Optimystic's node (one stream per send), file peer directory between processes, mailboxes as files in the stack directory |
-| Query and views | Quereus SQL in the engine (5% of profiled run time), patched for nullable context and datetime CHECKs | Folds in TypeScript per view, plus DataFusion SQL views through vt's own addon over projected tables (SQL text in, record batches out). Substrait produce and consume landed today in `@cosys/datafusion` and the Flight core in cosys-work/cosys; vt's vendored crates do not carry it yet | Quereus SQL through the same box interface (G2/K1 agreement tests); the daemon election on this stack completes the `pooled` script in 673.8 s wall against the default stack's 671.8 s (see above) |
+| Replication and ordering | Sereus cadre strands and control groups, Optimystic cohort commits with optimistic concurrency; read-only members patched out of write groups (1,364-line cadre-core patch) | No consensus: immutable records converge by set union (`PenLog` join) after per-record validation at the door; an officer peer hands records onward | Same convergence rule over the libp2p courier; Optimystic underneath is a later layer |
+| Transport and discovery | libp2p everywhere: relay reservations (fan-out costed in the deck: connections per relay about clients times strand nodes, and a 16-connection cap stopped the 14 Dec run), FRET, websockets with local patches | Daemon default is vt's own loopback relay (TCP, JSON lines, hub-and-spoke through the relay process, mailboxes in relay memory); iroh direct with CouchDB mailboxes is implemented and conformance-tested, and the daemon does not select it | libp2p courier on Optimystic's node (one stream per send), file peer directory between processes, mailboxes as files in the stack directory |
+| Query and views | Quereus SQL in the engine (5% of profiled run time), patched for nullable context and datetime CHECKs | Folds in TypeScript per view, plus DataFusion SQL views through vt's own addon over projected tables (SQL text in, record batches out). Substrait produce and consume landed in December in `@cosys/datafusion` and the Flight core in cosys-work/cosys; vt's vendored crates do not carry it | Quereus SQL through the same box interface (G2/K1 agreement tests); the daemon election on this stack completes the `pooled` script in 673.8 s wall against the default stack's 671.8 s (see above) |
 | Time and seals | CHECKs trust `context.now` in places (the schema says so); seals are signed rows | Witnessed time only from need-th earliest declared TSA stamps (H5); seals are records needing quorum or witness | Same rules; the stack under them changes nothing a view can see |
 | Versions and patches | serfab 2.4.0, Optimystic 1.33.0, Quereus 6.2.0, libp2p 3.5.4 pinned; 5 yarn patches remade per bump | No patches; pins are exact and few (better-sqlite3, noble crypto behind `@cosys/crypto`) | Quereus 6.1.1 and Optimystic 1.32.0 pinned in `src/bridge/` only, unpatched; drift against upstream's 6.2/1.33 is a recorded gap, fenced by `test/bridge/fence.test.ts` |
 
