@@ -10,8 +10,10 @@
  * @module
  */
 
-import { hexToBytes, verifySignature } from '@cosys/crypto';
+import { hexToBytes } from '@cosys/crypto';
 import type { Attestation } from '@cosys/meta';
+
+import { verifyEd25519 } from '../ed25519';
 
 export interface Stamp {
   /** The TSA's name, as the election record declares it. */
@@ -37,7 +39,7 @@ export const stampMessage = (tsa: string, digest: string, at: number): Uint8Arra
 
 export function stampValid(s: Stamp, key: string): boolean {
   try {
-    return verifySignature(hexToBytes(s.sig), stampMessage(s.tsa, s.digest, s.at), hexToBytes(key));
+    return verifyEd25519(hexToBytes(s.sig), stampMessage(s.tsa, s.digest, s.at), hexToBytes(key));
   } catch {
     return false;
   }

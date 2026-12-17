@@ -22,14 +22,7 @@
  */
 
 import { CBOR, type CborObject } from '@cosys/cbor';
-import {
-  bytesToHex,
-  generateSigningKey,
-  hexToBytes,
-  sign,
-  signingPublicKey,
-  verifySignature,
-} from '@cosys/crypto';
+import { bytesToHex, generateSigningKey, hexToBytes, sign, signingPublicKey } from '@cosys/crypto';
 import type { Rec } from '@cosys/meta';
 
 import {
@@ -48,6 +41,7 @@ import {
   SIGNING_SESSION,
   key,
 } from './concepts';
+import { verifyEd25519 } from './ed25519';
 import { idOf } from './records';
 
 export const DOMAIN = 'cosys-vt/record/1';
@@ -205,7 +199,7 @@ export function signatureRefusal(
   let ok = verified.get(key);
   if (ok === undefined) {
     try {
-      ok = verifySignature(hexToBytes(sig), signedBytes(r), hexToBytes(holder.key));
+      ok = verifyEd25519(hexToBytes(sig), signedBytes(r), hexToBytes(holder.key));
     } catch (err) {
       return `not signable: ${err instanceof Error ? err.message : String(err)}`;
     }

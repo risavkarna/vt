@@ -18,10 +18,11 @@
  * @module
  */
 
-import { bytesToHex, hexToBytes, sha256Bytes, sign, verifySignature } from '@cosys/crypto';
+import { bytesToHex, hexToBytes, sha256Bytes, sign } from '@cosys/crypto';
 import type { Rec } from '@cosys/meta';
 
 import { ASSOCIATION_DECISION, ASSOCIATION_REQUEST, key } from '../concepts';
+import { verifyEd25519 } from '../ed25519';
 import { record } from '../records';
 import type { Envelope } from './ceremony';
 
@@ -131,7 +132,7 @@ export const bindCode = (requestId: string, code: string, secret: Uint8Array): s
 /** Whether a binding verifies against the key the approved request carried. Never throws. */
 export function bindingHolds(requestId: string, code: string, sig: string, key: string): boolean {
   try {
-    return verifySignature(hexToBytes(sig), bindingDigest(requestId, code), hexToBytes(key));
+    return verifyEd25519(hexToBytes(sig), bindingDigest(requestId, code), hexToBytes(key));
   } catch {
     return false;
   }
