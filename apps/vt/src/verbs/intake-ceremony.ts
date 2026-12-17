@@ -406,11 +406,13 @@ async function peerSync(peer: Peer, args: Answer): Promise<Answer> {
         }
     }
     const door = new Door(peer.storage, { concepts: peer.concepts, directory });
-    let errors = 0;
-    for (const r of arrived) {
-      const v: Verdict = await door.arrive(r);
-      if (typeof v === 'object' && 'refused' in v) errors++;
-    }
+    // One log for every arrival, not the whole store read again for each (2026-12-18).
+    const verdicts: Verdict[] = await door.arriveMany(
+      arrived,
+      undefined,
+      PenLog.editable(await peer.storage.log()),
+    );
+    const errors = verdicts.filter((v) => typeof v === 'object' && 'refused' in v).length;
     // Imported: what this sync newly holds, including a record that waited and then went in.
     const pending = door.pending();
     const imported = await held(peer);

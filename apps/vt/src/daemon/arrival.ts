@@ -198,6 +198,46 @@ function rebuild(st: HeldState, held: PenLog): void {
   if (st.member !== null) rebuildMember(st, held);
 }
 
+/** Takes one record that follows every held one in canonical order into the state. */
+function take(st: HeldState, held: PenLog, added: Rec): void {
+  addRecord(st, held, added);
+  st.last = added;
+  if (st.member === null) return;
+  if (st.memberDirty) {
+    rebuildMember(st, held);
+    return;
+  }
+  const dir = st.member;
+  // The newly added record's device or self-key entries are appended in canonical order.
+  if (added.concept === key(ASSOCIATION) && targets(added, 'supersedes').length === 0) {
+    const deviceKey = String(bodyOf(added).deviceKey);
+    addKey(dir, userIdOf(deviceKey), deviceKey);
+  }
+  const lastSelf = st.selfKeys[st.selfKeys.length - 1];
+  if (lastSelf && !st.memberDirty) addKey(dir, lastSelf.name, lastSelf.key);
+}
+
+/**
+ * Records the store took from elsewhere (a verb's writes) since the state last saw `held`, which
+ * already holds them: taken in one by one when they all follow the held ones in canonical order, as
+ * a rebuild would take them; otherwise the state is rebuilt.
+ */
+function advance(st: HeldState, held: PenLog, added: readonly Rec[]): void {
+  if (st.ref !== held || added.length === 0) return;
+  const sorted = [...added].sort(canonical);
+  const first = sorted[0];
+  if (
+    first === undefined ||
+    st.size + sorted.length !== held.size ||
+    (st.last !== null && canonical(st.last, first) > 0)
+  ) {
+    rebuild(st, held);
+    return;
+  }
+  for (const r of sorted) take(st, held, r);
+  st.size = held.size;
+}
+
 function stateOf(st: HeldState, held: PenLog, added: Rec | null): HeldState {
   if (st.ref !== held) {
     rebuild(st, held);
@@ -209,22 +249,8 @@ function stateOf(st: HeldState, held: PenLog, added: Rec | null): HeldState {
       rebuild(st, held);
       return st;
     }
-    addRecord(st, held, added);
-    st.last = added;
+    take(st, held, added);
     st.size = held.size;
-    if (st.member !== null) {
-      if (st.memberDirty) rebuildMember(st, held);
-      else {
-        const dir = st.member;
-        // The newly added record's device or self-key entries are appended in canonical order.
-        if (added.concept === key(ASSOCIATION) && targets(added, 'supersedes').length === 0) {
-          const deviceKey = String(bodyOf(added).deviceKey);
-          addKey(dir, userIdOf(deviceKey), deviceKey);
-        }
-        const lastSelf = st.selfKeys[st.selfKeys.length - 1];
-        if (lastSelf && !st.memberDirty) addKey(dir, lastSelf.name, lastSelf.key);
-      }
-    }
     return st;
   }
   if (st.size !== held.size) rebuild(st, held);
@@ -253,6 +279,12 @@ export function arrivalDoor(
    * a change proposed with a short delay is refused here though its proposer took it (2026-12-18).
    */
   adminDelayMs?: number,
+  /**
+   * The records the store added since the last call (`boxes/watched.ts`). With it the door keeps one
+   * log across arrivals, brought up to date from the feed, rather than reading the whole store into
+   * a new log, and rebuilding its directory, for every arrival (2026-12-18).
+   */
+  feed?: () => readonly Rec[],
 ): ArrivalDoor {
   const at: { concepts: Concepts; directory: Directory | null; adminDelayMs?: number } = {
     concepts,
@@ -333,11 +365,36 @@ export function arrivalDoor(
     selfKeyedRecords(dir, offered);
     at.directory = dir;
   };
+  // The log the door checks against, kept across arrivals when a feed says what the store added.
+  let kept: PenLog | null = null;
+  const current = async (): Promise<PenLog | undefined> => {
+    if (!feed) return undefined;
+    const fresh = feed();
+    if (kept === null) {
+      kept = PenLog.editable(await storage.log());
+      kept.appendAll(fresh);
+      return kept;
+    }
+    const before = kept.size;
+    const taken = fresh.filter((r) => !kept!.has(r.id));
+    kept.appendAll(taken);
+    if (kept.size === before + taken.length) advance(st, kept, taken);
+    return kept;
+  };
+  let turn: Promise<unknown> = Promise.resolve();
+  const run = (records: readonly Rec[]): Promise<void> => {
+    const next = turn.then(async () => {
+      const from = await current();
+      await door.arriveMany(records, prepare, from);
+    });
+    turn = next.catch(() => undefined);
+    return next;
+  };
   const arrive = (async (record: Rec) => {
-    await door.arrive(record, prepare);
+    await run([record]);
   }) as ArrivalDoor;
   arrive.arriveMany = async (records) => {
-    await door.arriveMany(records, prepare);
+    await run(records);
   };
   return arrive;
 }

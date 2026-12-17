@@ -24,7 +24,7 @@
  */
 
 import Database from 'better-sqlite3';
-import { PenError, PenLog, penGuard, type Rec } from '@cosys/meta';
+import { PenError, PenLog, canonical, penGuard, type Rec } from '@cosys/meta';
 
 import type { Quarantined, StorageBox } from './storage';
 
@@ -135,8 +135,11 @@ export function openSqliteStorage<B = unknown>(
   const kept = PenLog.editable(
     (all.all() as { rec: string }[]).map((row) => deepFrozen(JSON.parse(row.rec) as Rec<B>)),
   );
+  // The records in canonical order, kept in order as each arrives (most arrive last), so a read after
+  // a write copies the array rather than sorting the whole log again (2026-12-18).
+  const order: Rec<B>[] = [...kept.records()];
   let frozen: readonly Rec<B>[] | null = null;
-  const current = (): readonly Rec<B>[] => (frozen ??= Object.freeze([...kept.records()]));
+  const current = (): readonly Rec<B>[] => (frozen ??= Object.freeze(order.slice()));
   const setAside = guarded(db, 'insert into quarantine (rec, reason, at) values (?, ?, ?)');
   const aside = guarded(db, 'select rec, reason, at from quarantine order by seq');
 
@@ -159,7 +162,19 @@ export function openSqliteStorage<B = unknown>(
       const json = JSON.stringify(record);
       insert.run(record.id, record.stamp, json);
       // A copy, as the table would read it back: the caller's object stays the caller's.
-      kept.append(deepFrozen(JSON.parse(json) as Rec<B>));
+      const copy = deepFrozen(JSON.parse(json) as Rec<B>);
+      kept.append(copy);
+      // Where it goes: at the end for most, else found by halving.
+      let lo = 0;
+      let hi = order.length;
+      if (hi > 0 && canonical(order[hi - 1]!, copy) > 0)
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (canonical(order[mid]!, copy) <= 0) lo = mid + 1;
+          else hi = mid;
+        }
+      else lo = hi;
+      order.splice(lo, 0, copy);
       frozen = null;
       return 'added';
     },

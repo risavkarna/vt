@@ -93,7 +93,15 @@ export async function resolve(peer: Peer, hash: string, id8: string): Promise<Op
   const authority = String((net.body as { authority?: unknown }).authority);
   if (authority.slice(0, 8) !== id8) throw networkVerbError('authority-mismatch');
   peer.recents.opened(hash);
-  return { all, log: networkLog(all, net), authority };
+  // The network's own records are read only by a caller that asks: none of the ceremony's does, and
+  // the pass costs the whole log on every call (2026-12-18).
+  return {
+    all,
+    get log(): PenLog {
+      return networkLog(all, net);
+    },
+    authority,
+  };
 }
 
 /** Whether a user is an officer of the authority's administration in force, in any scope. */
