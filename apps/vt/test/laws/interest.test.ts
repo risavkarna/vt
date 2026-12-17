@@ -183,12 +183,13 @@ keeps('C6', 'a member is sent another registrant’s chain only when a device si
 
 keeps(
   'C6',
-  'handing what is new, and what a grown entitlement newly reaches, hands each party its interest',
+  'handing what is new to the parties it touches hands each party exactly its interest',
   async () => {
-    // A sender that has handed a party everything it was owed hands it next only the records new
-    // since and those its grown names and ancestry newly reach (`Interests.owedSince`, the
-    // replicator's pass). Taken in any split of the officer's log into batches, what each party is
-    // handed adds up to exactly its interest in the whole log, and never anything outside it.
+    // A sender that has handed a party everything it was owed visits it next only when a new
+    // record touches it (`Interests.touchedBy`), and hands it the records new since and those its
+    // grown names and ancestry newly reach (`Interests.owedSince`): the replicator's pass. Taken in
+    // any split of the officer's log into batches, what each party is handed adds up to exactly its
+    // interest in the whole log, and never anything outside it.
     const w = await election(8);
     const log = (await w.log('o1')).records();
     const whole = membersOf(PenLog.of(log));
@@ -205,9 +206,17 @@ keeps(
           const batch = log.slice(at, at + (cuts[c % cuts.length] ?? 1));
           at += batch.length;
           ix.add(batch);
+          // A push visits the users a batch touches and those always checked; no other user is
+          // owed anything from it.
+          const touched = ix.touchedBy(batch);
+          const always = new Set(ix.wide());
           for (const u of w.names()) {
             const e = ix.entitlement(u);
-            for (const r of ix.owedSince(e, was.get(u) ?? null, batch)) {
+            const prior = was.get(u) ?? null;
+            const visited = touched === 'all' || touched.has(u) || always.has(u) || prior === null;
+            if (!visited && ix.owedSince(e, prior, batch).length > 0) return false;
+            if (!visited) continue;
+            for (const r of ix.owedSince(e, prior, batch)) {
               if (!target.get(u)?.has(r.id)) return false;
               handed.get(u)?.add(r.id);
             }

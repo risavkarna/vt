@@ -97,6 +97,47 @@ interface Waiting {
 /** The party a member address names: its last `/p2p/` segment. */
 export const partyOf = (address: string): string => address.split('/p2p/').pop() ?? '';
 
+/** The cadre's files: members by network (user to party), auditors by network, joins by network. */
+interface Book {
+  readonly members: Map<string, Map<string, string | null>>;
+  readonly auditors: Map<string, Set<string>>;
+  readonly joined: Map<string, string[]>;
+  /** Each party's memberships, network and user, in the book's order. */
+  readonly byParty: Map<string, [string, string][]>;
+}
+
+/** A member's file, entered in the book. */
+function enter(book: Book, net: string, user: string, party: string | null): void {
+  const held = book.members.get(net) ?? new Map<string, string | null>();
+  held.set(user, party);
+  book.members.set(net, held);
+  if (party === null) return;
+  const of = book.byParty.get(party) ?? [];
+  of.push([net, user]);
+  book.byParty.set(party, of);
+}
+
+const partyIn = (x: unknown): string | null => {
+  const party = (x as { party?: unknown } | null)?.party;
+  return typeof party === 'string' ? party : null;
+};
+
+const partiesIn = (x: unknown): string[] => {
+  const parties = (x as { parties?: unknown } | null)?.parties;
+  return Array.isArray(parties) ? parties.filter((p): p is string => typeof p === 'string') : [];
+};
+
+/** Who a push hands records to (`Cadre.made`). */
+interface Roster {
+  /** Every party, in the order first seen. */
+  readonly order: string[];
+  readonly users: Map<string, string>;
+  readonly partiesOf: Map<string, Set<string>>;
+  readonly wide: Set<string>;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
 export class Cadre {
   courier: CourierBox | null = null;
   /**
@@ -114,6 +155,14 @@ export class Cadre {
   private readonly waiting = new Map<string, Waiting>();
   /** A member's fetches waiting on the officer's answer, by nonce. */
   private readonly fetching = new Map<string, (answer: Body) => void>();
+  /**
+   * What the cadre's files say, read from disk once and kept in step with each write: every file
+   * here is written once and never changed, and this peer is the only writer. Reading the
+   * directory on every push made a push cost grow with the members (2026-12-17, the network bench).
+   */
+  private book: Book | null = null;
+  /** Who a push hands records to, made from the book once and kept in step with each write. */
+  private roster: Roster | null = null;
 
   constructor(
     private readonly dir: string,
@@ -122,6 +171,12 @@ export class Cadre {
     private readonly shared: () => Concepts,
     private readonly now: () => number = Date.now,
   ) {}
+
+  /** A file this peer just wrote, entered in the book and the roster. */
+  private noted(change: (book: Book) => void, parties: readonly string[]): void {
+    if (this.book) change(this.book);
+    if (this.roster) for (const p of parties) this.place(this.roster, p);
+  }
 
   private write(path: string, x: unknown): boolean {
     mkdirSync(join(path, '..'), { recursive: true, mode: 0o700 });
@@ -134,45 +189,65 @@ export class Cadre {
     }
   }
 
+  /** The cadre's files as they are on disk, read once. */
+  private read(): Book {
+    if (this.book) return this.book;
+    const list = (path: string): string[] => {
+      try {
+        return readdirSync(path);
+      } catch {
+        return [];
+      }
+    };
+    const json = (path: string): unknown => {
+      try {
+        return JSON.parse(readFileSync(path, 'utf8')) as unknown;
+      } catch {
+        return null;
+      }
+    };
+    const book: Book = {
+      members: new Map(),
+      auditors: new Map(),
+      joined: new Map(),
+      byParty: new Map(),
+    };
+    for (const net of list(join(this.dir, 'members'))) {
+      book.members.set(net, new Map());
+      for (const f of list(join(this.dir, 'members', net)))
+        enter(
+          book,
+          net,
+          f.replace(/\.json$/, ''),
+          partyIn(json(join(this.dir, 'members', net, f))),
+        );
+    }
+    for (const net of list(join(this.dir, 'auditors')))
+      book.auditors.set(
+        net,
+        new Set(list(join(this.dir, 'auditors', net)).map((f) => f.replace(/\.json$/, ''))),
+      );
+    for (const f of list(join(this.dir, 'joined')))
+      book.joined.set(f.replace(/\.json$/, ''), partiesIn(json(join(this.dir, 'joined', f))));
+    this.book = book;
+    return book;
+  }
+
   /** The party a member of a network was admitted from, as this officer's peer wrote it. */
   memberParty(networkHash: string, user: string): string | null {
     if (!/^[0-9a-f]{32}$/.test(user)) return null;
-    try {
-      const x: unknown = JSON.parse(
-        readFileSync(join(this.dir, 'members', networkHash, `${user}.json`), 'utf8'),
-      );
-      const party = (x as { party?: unknown }).party;
-      return typeof party === 'string' ? party : null;
-    } catch {
-      return null;
-    }
+    return this.read().members.get(networkHash)?.get(user) ?? null;
   }
 
   /** Whether this peer admitted `user` to any of its networks. */
   admitted(user: string): boolean {
     if (!/^[0-9a-f]{32}$/.test(user)) return false;
-    try {
-      return readdirSync(join(this.dir, 'members')).some(
-        (net) => this.memberParty(net, user) !== null,
-      );
-    } catch {
-      return false;
-    }
+    return [...this.read().members.values()].some((m) => (m.get(user) ?? null) !== null);
   }
 
   /** The officer parties a voter was admitted to a network through, first join first. */
   joinedThrough(networkHash: string): string[] {
-    try {
-      const x: unknown = JSON.parse(
-        readFileSync(join(this.dir, 'joined', `${networkHash}.json`), 'utf8'),
-      );
-      const parties = (x as { parties?: unknown }).parties;
-      return Array.isArray(parties)
-        ? parties.filter((p): p is string => typeof p === 'string')
-        : [];
-    } catch {
-      return [];
-    }
+    return [...(this.read().joined.get(networkHash) ?? [])];
   }
 
   /**
@@ -180,65 +255,88 @@ export class Cadre {
    * officer's peer, and the parties it was admitted through, on a member's.
    */
   parties(): string[] {
-    const out = new Set<string>();
-    const list = (path: string): string[] => {
-      try {
-        return readdirSync(path);
-      } catch {
-        return [];
-      }
-    };
-    for (const net of list(join(this.dir, 'members')))
-      for (const f of list(join(this.dir, 'members', net))) {
-        const party = this.memberParty(net, f.replace(/\.json$/, ''));
-        if (party) out.add(party);
-      }
-    for (const f of list(join(this.dir, 'joined')))
-      for (const party of this.joinedThrough(f.replace(/\.json$/, ''))) out.add(party);
-    return [...out].sort();
+    return [...this.made().order].sort();
+  }
+
+  /** How many parties this peer replicates with, and the `i`th in the order first seen. */
+  partyCount(): number {
+    return this.made().order.length;
+  }
+
+  partyAt(i: number): string | undefined {
+    return this.made().order[i];
+  }
+
+  /** The parties first seen after the first `n`, in the order they were first seen. */
+  partiesSince(n: number): readonly string[] {
+    return this.made().order.slice(n);
   }
 
   /**
    * The members this peer admitted that receive their interest, by the party each was admitted
    * from: party to user id. A member that audits a network is left out, as it receives everything.
    */
-  memberUsers(): Map<string, string> {
-    const out = new Map<string, string>();
-    const list = (path: string): string[] => {
-      try {
-        return readdirSync(path);
-      } catch {
-        return [];
-      }
+  memberUsers(): ReadonlyMap<string, string> {
+    return this.made().users;
+  }
+
+  /** The parties a member receives its interest at: the inverse of `memberUsers`. */
+  partiesOf(user: string): ReadonlySet<string> {
+    return this.made().partiesOf.get(user) ?? NONE;
+  }
+
+  /** The parties that receive every shared record: those with no entry in `memberUsers`. */
+  wide(): ReadonlySet<string> {
+    return this.made().wide;
+  }
+
+  private made(): Roster {
+    if (this.roster) return this.roster;
+    const roster: Roster = {
+      order: [],
+      users: new Map(),
+      partiesOf: new Map(),
+      wide: new Set(),
     };
-    for (const net of list(join(this.dir, 'members')))
-      for (const f of list(join(this.dir, 'members', net))) {
-        const user = f.replace(/\.json$/, '');
-        const party = this.memberParty(net, user);
-        if (party && !this.audits(net, user)) out.set(party, user);
-      }
-    return out;
+    const book = this.read();
+    for (const held of book.members.values())
+      for (const party of held.values()) if (party !== null) this.place(roster, party);
+    for (const through of book.joined.values())
+      for (const party of through) this.place(roster, party);
+    this.roster = roster;
+    return roster;
+  }
+
+  /**
+   * Enters a party in the roster, or enters it again after a write: its user is the member of the
+   * last network, in the book's order, admitted from it and not auditing, as `memberUsers` read
+   * the directory before the roster kept it.
+   */
+  private place(roster: Roster, party: string): void {
+    if (!roster.wide.has(party) && !roster.users.has(party)) roster.order.push(party);
+    let user: string | undefined;
+    for (const [net, u] of this.read().byParty.get(party) ?? []) if (!this.audits(net, u)) user = u;
+    const was = roster.users.get(party);
+    if (was !== undefined && was !== user) roster.partiesOf.get(was)?.delete(party);
+    if (user === undefined) {
+      roster.users.delete(party);
+      roster.wide.add(party);
+      return;
+    }
+    roster.wide.delete(party);
+    roster.users.set(party, user);
+    const of = roster.partiesOf.get(user) ?? new Set<string>();
+    roster.partiesOf.set(user, of.add(party));
   }
 
   /** Whether a member asked to audit a network: it receives every shared record. */
   audits(networkHash: string, user: string): boolean {
-    try {
-      readFileSync(join(this.dir, 'auditors', networkHash, `${user}.json`), 'utf8');
-      return true;
-    } catch {
-      return false;
-    }
+    return this.read().auditors.get(networkHash)?.has(user) ?? false;
   }
 
   /** Whether this peer admitted members of its own: an officer's peer, the hub the others reach. */
   hosts(): boolean {
-    try {
-      return readdirSync(join(this.dir, 'members')).some(
-        (net) => readdirSync(join(this.dir, 'members', net)).length > 0,
-      );
-    } catch {
-      return false;
-    }
+    return [...this.read().members.values()].some((m) => m.size > 0);
   }
 
   /** A new pass for a network, held by this peer: a voter's by default, or one of `uses` uses. */
@@ -280,12 +378,8 @@ export class Cadre {
     }
   }
 
-  private members(networkHash: string): string[] {
-    try {
-      return readdirSync(join(this.dir, 'members', networkHash));
-    } catch {
-      return [];
-    }
+  private members(networkHash: string): ReadonlyMap<string, string | null> {
+    return this.read().members.get(networkHash) ?? new Map();
   }
 
   /** Takes a join message, if `r` is one; a record of a network is not taken. */
@@ -352,14 +446,17 @@ export class Cadre {
     if (!/^[0-9a-f]{32}$/.test(user)) return answer({ refused: 'invitation-invalid' });
     const held = this.members(networkHash);
     let via: 'redeemed' | 'already-member' = 'already-member';
-    if (!held.includes(`${user}.json`)) {
-      if (held.length >= pass.uses) return answer({ refused: 'invitation-used' });
-      this.write(join(this.dir, 'members', networkHash, `${user}.json`), {
-        user,
-        pass: passKey,
-        party: to,
-        at: this.now(),
-      });
+    if (!held.has(user)) {
+      if (held.size >= pass.uses) return answer({ refused: 'invitation-used' });
+      if (
+        this.write(join(this.dir, 'members', networkHash, `${user}.json`), {
+          user,
+          pass: passKey,
+          party: to,
+          at: this.now(),
+        })
+      )
+        this.noted((b) => enter(b, networkHash, user, to), [to]);
       via = 'redeemed';
     }
     const shared = this.shared();
@@ -367,8 +464,18 @@ export class Cadre {
     // registrants' paperwork, unless a device signed a block or consent for them. The count and
     // digest are of that set, so a complete join is one that holds all the joiner is owed.
     // A member that asked to audit receives every shared record from then on.
-    if (b.audit === true)
-      this.write(join(this.dir, 'auditors', networkHash, `${user}.json`), { user, at: this.now() });
+    if (
+      b.audit === true &&
+      this.write(join(this.dir, 'auditors', networkHash, `${user}.json`), { user, at: this.now() })
+    )
+      this.noted(
+        (bk) => {
+          const a = bk.auditors.get(networkHash) ?? new Set<string>();
+          a.add(user);
+          bk.auditors.set(networkHash, a);
+        },
+        [this.memberParty(networkHash, user) ?? to],
+      );
     const log = await this.storage.log();
     const all = log.filter((x) => shared.admits(x));
     const records = this.audits(networkHash, user) ? all : forMember(user, PenLog.of(log), all);
@@ -652,9 +759,9 @@ export class Cadre {
       if (unstored.length > 0) await this.onUnstored?.(unstored);
       timing({ ...measured, joinMs: performance.now() - began });
       // Where the voter's later requests go: the parties it was admitted through.
-      this.write(join(this.dir, 'joined', `${code.networkHash}.json`), {
-        parties: code.members.map(partyOf),
-      });
+      const through = code.members.map(partyOf);
+      if (this.write(join(this.dir, 'joined', `${code.networkHash}.json`), { parties: through }))
+        this.noted((bk) => bk.joined.set(code.networkHash, through), through);
       return {
         ok: true,
         outcome: 'joined',

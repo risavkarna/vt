@@ -43,6 +43,7 @@ const { values } = parseArgs({
     'snap-at': { type: 'string', default: '' },
     every: { type: 'string', default: '0' },
     'profile-at': { type: 'string', default: '' },
+    inside: { type: 'boolean', default: false },
   },
 });
 const MODE = values.mode;
@@ -54,6 +55,8 @@ const OFFLINE = values.offline;
 /** Voter counts at which the officer process writes a heap snapshot (`--mode procs`). */
 const SNAP_AT = new Set(values['snap-at'] ? values['snap-at'].split(',').map(Number) : []);
 /** Voter numbers whose whole join is CPU-profiled in this process (`--mode inproc`). */
+/** Also charge the time a verb reports as its own, beside the whole call's. */
+const INSIDE = values.inside === true;
 const PROFILE_AT = new Set(values['profile-at'] ? values['profile-at'].split(',').map(Number) : []);
 /** Also print a line every this many voters (0: powers of two only). */
 const EVERY = Number(values.every);
@@ -189,7 +192,11 @@ const charge = (what: string, t0: number): void =>
 async function cli(role: Role, label: string, verb: string, ...flags: string[]): Promise<Answer> {
   const t0 = performance.now();
   try {
-    return await cliOnce(role, label, verb, ...flags);
+    const out = await cliOnce(role, label, verb, ...flags);
+    // A verb that reports its own time: the rest of the call is the CLI and the control path.
+    if (typeof out.ms === 'number' && INSIDE)
+      charge(`${role} ${verb} (in verb)`, performance.now() - out.ms);
+    return out;
   } finally {
     charge(`${role} ${verb}`, t0);
   }

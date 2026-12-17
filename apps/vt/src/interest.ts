@@ -254,6 +254,10 @@ export class Interests {
   private readonly unowned: Rec[] = [];
   private readonly counted: Rec[] = [];
   private readonly all: Rec[] = [];
+  /** The users that go by a name beside their own: a registrant to the users it is an alias of. */
+  private readonly usersOfName = new Map<string, Set<string>>();
+  /** A registrant a device signed for, to the voters whose blocks it signed. */
+  private readonly signedIn = new Map<string, Set<string>>();
 
   /** Takes records into the indexes; one already held is skipped. */
   add(records: Iterable<Rec>): this {
@@ -276,6 +280,8 @@ export class Interests {
         if (typeof registrant === 'string') {
           const a = this.aliases.get(r.author) ?? new Set<string>();
           this.aliases.set(r.author, a.add(registrant));
+          const u = this.usersOfName.get(registrant) ?? new Set<string>();
+          this.usersOfName.set(registrant, u.add(r.author));
         }
       }
       for (const x of signedFor(r))
@@ -288,7 +294,12 @@ export class Interests {
         this.counted.push(r);
         for (const v of voters) {
           push(this.byVoter, v, r);
-          if (r.concept === key(VOTE_BLOCK)) push(this.blocksOf, v, r);
+          if (r.concept !== key(VOTE_BLOCK)) continue;
+          push(this.blocksOf, v, r);
+          for (const x of signedFor(r)) {
+            const by = this.signedIn.get(x) ?? new Set<string>();
+            this.signedIn.set(x, by.add(v));
+          }
         }
         continue;
       }
@@ -319,6 +330,41 @@ export class Interests {
     if (counted !== null) return e.kind === 'worker' || counted.some((v) => e.names.has(v));
     const o = ownerOf(r, this.log);
     return o === null || o.some((x) => e.names.has(x) || e.ancestry.has(x));
+  }
+
+  /** The users that are officers or workers: every push checks them. */
+  wide(): Iterable<string> {
+    return [...this.officers, ...this.workers];
+  }
+
+  /**
+   * The users other than officers and workers that `owedSince` can owe something from these
+   * records, taken in with `add`: those a record names, by their own name or an alias, those whose
+   * blocks a device signed for a registrant a record belongs to, and the author of an alias. `all`
+   * when a record belongs to no one, as every member is owed it. A push visits these and no other
+   * caught-up member, so its cost follows what is new and not the size of the network.
+   */
+  touchedBy(records: Iterable<Rec>): Set<string> | 'all' {
+    const out = new Set<string>();
+    const name = (n: string): void => {
+      out.add(n);
+      for (const u of this.usersOfName.get(n) ?? []) out.add(u);
+    };
+    for (const r of records) {
+      if (r.concept === key(REGISTRATION_REQUEST) || isReassociation(r)) name(r.author);
+      const counted = countedFor(r, this.log);
+      if (counted !== null) {
+        for (const v of counted) name(v);
+        continue;
+      }
+      const owners = ownerOf(r, this.log);
+      if (owners === null) return 'all';
+      for (const o of owners) {
+        name(o);
+        for (const v of this.signedIn.get(o) ?? []) name(v);
+      }
+    }
+    return out;
   }
 
   /** Everything a user is owed, in log order. */

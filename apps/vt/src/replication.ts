@@ -27,8 +27,8 @@ import type { Cadre } from './cadre';
 import { INVITATION_ANSWER, USER_KEY, key } from './concepts';
 import { Interests, type Entitlement } from './interest';
 
-/** How often a caught-up party is checked against the whole log anyway. */
-const FULL_PASS_MS = 60_000;
+/** How many caught-up parties each push checks in full, in turn: a safety net. */
+const SWEEP = 4;
 /** The first wait before a party a send did not reach is tried again, and the longest. */
 const RETRY_FIRST_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
@@ -45,12 +45,20 @@ export class Replicator {
   /** Ids handed to each party this boot. */
   private readonly handed = new Map<string, Set<string>>();
   /**
-   * Each party that holds everything it is owed, with the entitlement signature it was checked at
-   * and when it was last checked in full. While the signature holds, a pass checks it against the
-   * records new since the last pass only (2026-12-17: every pass filtered the whole log once per
-   * member, so a join cost grew with the square of the network).
+   * Each party that holds everything it is owed, with the entitlement it held it at. A pass checks
+   * it against the records new since the last pass and what its grown entitlement newly reaches
+   * (2026-12-17: every pass filtered the whole log once per member, so a join cost grew with the
+   * square of the network).
    */
-  private readonly caughtUp = new Map<string, { readonly e: Entitlement; readonly at: number }>();
+  private readonly caughtUp = new Map<string, Entitlement>();
+  /** How many of the cadre's parties this replicator has seen, in the order first seen. */
+  private seen = 0;
+  /** The parties the next push checks in full: new, or whose wait to be tried again is over. */
+  private readonly ready = new Set<string>();
+  /** The waits of parties a send did not reach, soonest first. */
+  private readonly waits: Wait[] = [];
+  /** Where the sweep of caught-up parties is. */
+  private sweep = 0;
   /** The records every caught-up party has been checked against. */
   private readonly routed = new Set<string>();
   /** Every shared record this peer holds, indexed by whose interest it is in. */
@@ -86,8 +94,10 @@ export class Replicator {
   private async once(): Promise<void> {
     const courier = this.courier();
     if (!courier) return;
-    const parties = this.cadre.parties().filter((p) => p !== courier.party);
-    if (parties.length === 0) return;
+    // A party first seen since the last push is checked in full at this one.
+    for (const p of this.cadre.partiesSince(this.seen)) this.ready.add(p);
+    this.seen = this.cadre.partyCount();
+    if (this.seen === 0) return;
     const shared = this.shared();
     // Acceptances first, then user keys: a receiver takes a user's first key once an acceptance
     // vouches for the user, and the user's records once it holds the key.
@@ -105,27 +115,53 @@ export class Replicator {
     fresh = fresh.filter((r) => shared.admits(r));
     this.interests.add(fresh);
     for (const r of fresh) this.routed.add(r.id);
-    // A member this peer admitted receives its interest; a party this peer joined through, an
-    // officer's, receives everything (ADR-0010, interest sets).
-    const users = this.cadre.memberUsers();
     const now = Date.now();
-    for (const party of parties) {
+    // A party a send did not reach is checked in full once its wait is over.
+    while (this.waits.length > 0 && (this.waits[0]?.at ?? Infinity) <= now) {
+      const w = popWait(this.waits);
+      if (w && this.retry.get(w.party)?.at === w.at) this.ready.add(w.party);
+    }
+    // Who this push visits: the parties a fresh record can owe something to, those that receive
+    // every record or check the count, those to be checked in full, and a few caught-up parties in
+    // turn, checked in full as a safety net. No other caught-up party can be owed anything, so the
+    // cost of a push follows what is new and not the size of the network (2026-12-17).
+    const visit = new Set<string>();
+    const whole = new Set<string>(this.ready);
+    this.ready.clear();
+    const touched = this.interests.touchedBy(fresh);
+    if (touched === 'all')
+      for (let i = 0; i < this.seen; i++) {
+        const p = this.cadre.partyAt(i);
+        if (p !== undefined) visit.add(p);
+      }
+    else {
+      for (const u of touched) for (const p of this.cadre.partiesOf(u)) visit.add(p);
+      for (const u of this.interests.wide()) for (const p of this.cadre.partiesOf(u)) visit.add(p);
+      for (const p of this.cadre.wide()) visit.add(p);
+    }
+    for (let k = 0; k < Math.min(SWEEP, this.seen); k++) {
+      const p = this.cadre.partyAt(this.sweep++ % this.seen);
+      if (p !== undefined) whole.add(p);
+    }
+    for (const p of whole) visit.add(p);
+    const users = this.cadre.memberUsers();
+    for (const party of visit) {
+      if (party === courier.party) continue;
       const back = this.retry.get(party);
       if (back && now < back.at) continue;
       let handed = this.handed.get(party);
       if (!handed) this.handed.set(party, (handed = new Set()));
       const user = users.get(party);
       const e = user === undefined ? EVERYTHING : this.interests.entitlement(user);
-      const was = this.caughtUp.get(party);
-      // Checked in full when it was not caught up, and once a minute; otherwise only what is new
-      // and what its grown entitlement newly reaches.
-      const whole = was === undefined || now - was.at > FULL_PASS_MS;
+      const was = whole.has(party) ? undefined : this.caughtUp.get(party);
+      // Checked in full when it was not caught up; otherwise only what is new and what its grown
+      // entitlement newly reaches.
       const owed =
         user === undefined
-          ? whole
+          ? was === undefined
             ? this.interests.owedSince(EVERYTHING, null, [])
             : [...fresh]
-          : this.interests.owedSince(e, whole ? null : was.e, fresh);
+          : this.interests.owedSince(e, was ?? null, fresh);
       const pending = owed
         .filter((r) => !handed.has(r.id))
         .map((r, i) => ({ r, i }))
@@ -148,13 +184,49 @@ export class Replicator {
         for (const r of batch.records) handed.add(r.id);
       }
       if (reached) {
-        this.caughtUp.set(party, { e, at: whole ? now : was.at });
+        this.caughtUp.set(party, e);
         this.retry.delete(party);
       } else {
         this.caughtUp.delete(party);
         const wait = Math.min(RETRY_MAX_MS, (back?.wait ?? RETRY_FIRST_MS / 2) * 2);
         this.retry.set(party, { at: now + wait, wait });
+        pushWait(this.waits, { at: now + wait, party });
       }
     }
   }
+}
+
+interface Wait {
+  readonly at: number;
+  readonly party: string;
+}
+
+/** A min-heap of waits by time. */
+function pushWait(h: Wait[], w: Wait): void {
+  h.push(w);
+  for (let i = h.length - 1; i > 0;) {
+    const up = (i - 1) >> 1;
+    if ((h[up]?.at ?? 0) <= w.at) break;
+    h[i] = h[up]!;
+    h[up] = w;
+    i = up;
+  }
+}
+
+function popWait(h: Wait[]): Wait | undefined {
+  const top = h[0];
+  const last = h.pop();
+  if (h.length === 0 || last === undefined) return top;
+  h[0] = last;
+  for (let i = 0; ;) {
+    const l = 2 * i + 1;
+    const r = l + 1;
+    let m = i;
+    if ((h[l]?.at ?? Infinity) < (h[m]?.at ?? Infinity)) m = l;
+    if ((h[r]?.at ?? Infinity) < (h[m]?.at ?? Infinity)) m = r;
+    if (m === i) break;
+    [h[i], h[m]] = [h[m]!, h[i]!];
+    i = m;
+  }
+  return top;
 }
