@@ -55,6 +55,17 @@ def lin_ticks(top):
     return [step * i for i in range(5)]
 
 
+def nice_scale(v, most=5):
+    """A top and round ticks (steps of 1, 2 or 5 times a power of ten) covering v."""
+    e = 10 ** math.floor(math.log10(v / most))
+    for m in (1, 2, 5, 10, 20):
+        step = m * e
+        if math.ceil(v / step) <= most:
+            n = math.ceil(v / step)
+            return n * step, [round(step * i, 10) for i in range(n + 1)]
+    return v, [0, v]
+
+
 def text(x, y, s, t, size=13, color=None, anchor='start', weight=400):
     return (f'<text x="{x:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{size}" font-weight="{weight}" '
             f'fill="{color or t["text"]}" text-anchor="{anchor}">{esc(s)}</text>')
@@ -133,6 +144,60 @@ def bar_panel(t, x0, y0, w, h, title, unit, rows, ref=None, label_size=12, title
     return '\n'.join(out)
 
 
+def vbar_panel(t, x0, y0, w, h, title, unit, groups, bars, ref_index=None, label_groups=None, label_size=12,
+               title_size=15, ref_value=None):
+    """Grouped vertical bars on a linear scale from zero.
+
+    groups: group labels; bars: list of (values per group, color, hollow). A short dashed line at the
+    bar `ref_index` height spans each group. label_groups: indexes of groups whose bars get values.
+    """
+    out = [text(x0, y0 + 16, title, t, size=title_size, weight=600),
+           text(x0, y0 + 36, unit, t, size=label_size, color=t['text2'])]
+    left, right, top, bottom = x0 + 44, x0 + w - 8, y0 + 64, y0 + h - 28
+    hi, ticks = nice_scale(max(v for vals, _, _ in bars for v in vals))
+    ymap = lambda v: bottom - v / hi * (bottom - top)
+    for tv in ticks:
+        y = ymap(tv)
+        out.append(f'<line x1="{left}" x2="{right}" y1="{y:.1f}" y2="{y:.1f}" stroke="{t["grid"]}" stroke-width="1"/>')
+        out.append(text(left - 8, y + 4, f'{tv:,.10g}' if tv else '0', t, size=label_size - 1, color=t['text2'],
+                        anchor='end'))
+    n = len(groups)
+    slot = (right - left) / n
+    gap = 3
+    bw = min(34, (slot * 0.72 - gap * (len(bars) - 1)) / len(bars))
+    gw = bw * len(bars) + gap * (len(bars) - 1)
+    labels = set(range(n)) if label_groups is None else set(label_groups)
+    for g, name in enumerate(groups):
+        gx = left + slot * g + (slot - gw) / 2
+        out.append(text(left + slot * g + slot / 2, bottom + 18, name, t, size=label_size - 1, color=t['text2'],
+                        anchor='middle'))
+        for i, (vals, color, hollow) in enumerate(bars):
+            v = vals[g]
+            x = gx + i * (bw + gap)
+            hpx = max(bottom - ymap(v), 3)
+            y = bottom - hpx
+            r = min(4, hpx / 2, bw / 2)
+            d = (f'M{x:.1f},{bottom:.1f} V{y + r:.1f} a{r:.1f},{r:.1f} 0 0 1 {r:.1f},{-r:.1f} '
+                 f'H{x + bw - r:.1f} a{r:.1f},{r:.1f} 0 0 1 {r:.1f},{r:.1f} V{bottom:.1f} Z')
+            col = color[g] if isinstance(color, list) else color
+            if hollow:
+                out.append(f'<path d="{d}" fill="{t["panel"]}" stroke="{col}" stroke-width="2"/>')
+            else:
+                out.append(f'<path d="{d}" fill="{col}"/>')
+            if g in labels:
+                out.append(text(x + bw / 2, y - 6, fmt(v), t, size=label_size - 1, anchor='middle'))
+        if ref_index is not None:
+            yr = ymap(bars[ref_index][0][g])
+            out.append(f'<line x1="{gx - 6:.1f}" x2="{gx + gw + 6:.1f}" y1="{yr:.1f}" y2="{yr:.1f}" '
+                       f'stroke="{t["target"]}" stroke-width="1.5" stroke-dasharray="4 3"/>')
+    if ref_value is not None:
+        yr = ymap(ref_value)
+        out.append(f'<line x1="{left}" x2="{right}" y1="{yr:.1f}" y2="{yr:.1f}" stroke="{t["target"]}" '
+                   f'stroke-width="1.5" stroke-dasharray="4 3"/>')
+    out.append(f'<line x1="{left}" x2="{right}" y1="{bottom}" y2="{bottom}" stroke="{t["axis"]}" stroke-width="1"/>')
+    return '\n'.join(out)
+
+
 def canon_series(t, d):
     return [(d['before'], t['canon'], True, True), (d['after'], t['canon'], False, False),
             (d['target'], t['target'], False, False)]
@@ -169,35 +234,45 @@ def cover():
     b.append(text(64, 70, 'The line to reach', t, size=40, weight=700))
     b.append(text(64, 104, 'The canonical vt CLI before and after its changes, and the Sereus bridge stack, '
                   'against risav.dev vt CLI (default). Lower is faster.', t, size=19, color=t['text2']))
-    leg = [('canonical vt CLI, before', t['canon'], True, True), ('canonical vt CLI, after', t['canon'], False, False),
-           ('risav.dev vt CLI, default', t['target'], False, False)]
-    b.append(legend(t, 64, 142, leg, size=16))
-    b.append(f'<rect x="{64 + 900}" y="135" width="14" height="14" rx="3" fill="{t["bridge"]}"/>')
-    b.append(text(64 + 922, 146.5, 'risav.dev vt CLI, Sereus bridge', t, size=16))
+    cx, ly = 64, 142
+    items = [('canonical vt CLI, before', t['canon'], True), ('canonical vt CLI, after', t['canon'], False),
+             ('risav.dev vt CLI, default', t['target'], False), ('risav.dev vt CLI, Sereus bridge', t['bridge'], False)]
+    for label, color, hollow in items:
+        if hollow:
+            b.append(f'<rect x="{cx + 1}" y="{ly - 7}" width="14" height="14" rx="3" fill="{t["surface"]}" '
+                     f'stroke="{color}" stroke-width="2"/>')
+        else:
+            b.append(f'<rect x="{cx}" y="{ly - 8}" width="16" height="16" rx="3" fill="{color}"/>')
+        b.append(text(cx + 24, ly + 5.5, label, t, size=16))
+        cx += 24 + len(label) * 8.6 + 34
+    b.append(f'<line x1="{cx}" x2="{cx + 26}" y1="{ly}" y2="{ly}" stroke="{t["target"]}" stroke-width="2" '
+             f'stroke-dasharray="4 3"/>')
+    b.append(text(cx + 34, ly + 5.5, 'the line to reach', t, size=16))
     pw, ph, gx, gy, x0, y0 = 470, 290, 47, 26, 64, 184
+    V = ['3 voters', '6 voters', '12 voters']
     panels = [
-        ('Summed call time', 'seconds per election, at 3, 6 and 12 voters', SUMMED, False),
-        ('Pool phase', 'seconds, first cast to last send, by voters', POOL, False),
-        ('Mean voter ceremony', 'seconds, join to decision read, by voters', CEREMONY, False),
-        ('Median call', 'seconds, log scale, by voters', MEDIAN, True),
-        ('Pool send inside the daemon', 'seconds, median, by voters', SEND, False),
+        ('Summed call time', 'seconds per election', SUMMED),
+        ('Pool phase', 'seconds, first cast to last send', POOL),
+        ('Mean voter ceremony', 'seconds, join to decision read', CEREMONY),
+        ('Median call', 'seconds', MEDIAN),
+        ('Pool send inside the daemon', 'seconds, median', SEND),
     ]
-    for i, (title, unit, d, log) in enumerate(panels):
+    for i, (title, unit, d) in enumerate(panels):
         r, c = divmod(i, 3)
         x, y = x0 + c * (pw + gx), y0 + r * (ph + gy)
         b.append(f'<rect x="{x - 16}" y="{y - 12}" width="{pw + 16}" height="{ph + 10}" rx="10" fill="{t["panel"]}"/>')
-        b.append(line_panel(t, x, y, pw - 10, ph - 10, title, unit, VOTERS, canon_series(t, d), log=log,
+        bars = [(d['before'], t['canon'], True), (d['after'], t['canon'], False), (d['target'], t['target'], False)]
+        b.append(vbar_panel(t, x, y, pw - 10, ph - 10, title, unit, V, bars, ref_index=2, label_groups=[2],
                             label_size=14, title_size=19))
     x, y = x0 + 2 * (pw + gx), y0 + (ph + gy)
     b.append(f'<rect x="{x - 16}" y="{y - 12}" width="{pw + 16}" height="{ph + 10}" rx="10" fill="{t["panel"]}"/>')
-    b.append(bar_panel(t, x, y, pw - 10, 150, 'Stacks: one election in process', 'seconds, 66 steps, median of 3',
-                       [('default, memory', 0.83, t['target']), ('default, SQLite', 0.82, t['target']),
-                        ('Sereus bridge', 1.38, t['bridge'])], ref=0.83, label_size=14, title_size=19, name_w=150))
-    b.append(bar_panel(t, x, y + 150, pw - 10, 130, 'Stacks: daemon election', 'seconds wall, pooled script, 99 steps',
-                       [('default', 671.8, t['target']), ('Sereus bridge', 673.8, t['bridge'])], ref=671.8,
-                       label_size=14, title_size=19, name_w=150))
-    b.append(text(W - 64, H - 16, 'Lines: one Mac, loopback relay, one daemon per party, one run per cell, 16 December 2026; risav.dev vt CLI admitted 5 of 6 and 9 of 12 voters there. Bars: one laptop, 15 December.',
-                  t, size=13, color=t['text2'], anchor='end'))
+    b.append(vbar_panel(t, x, y, pw - 10, ph - 10, 'Stacks: one election in process', 'seconds, 66 steps, median of 3',
+                        ['default, memory', 'default, SQLite', 'Sereus bridge'],
+                        [([0.83, 0.82, 1.38], [t['target'], t['target'], t['bridge']], False)], ref_value=0.83,
+                        label_size=14, title_size=19))
+    b.append(text(W - 64, H - 16, 'Voter panels: one Mac, loopback relay, one daemon per party, one run per cell, '
+                  '16 December 2026, values at 12 voters; risav.dev vt CLI admitted 5 of 6 and 9 of 12 voters there. '
+                  'Stacks: one laptop, 15 December.', t, size=13, color=t['text2'], anchor='end'))
     render('vt-cover', W, H, t, '\n'.join(b))
 
 
