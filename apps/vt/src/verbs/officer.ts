@@ -118,6 +118,28 @@ export async function held(peer: Peer): Promise<PenLog> {
   return log;
 }
 
+/** Each daemon's door log: one editable log fed by what its store adds. */
+const doorLogs = new WeakMap<Peer, { log: Promise<PenLog>; feed: () => readonly Rec[] }>();
+
+/**
+ * An editable log of what the store holds, for a door a verb runs (`peer-sync`'s): the door
+ * appends to it only what the store took, as the arrival door does with its own. On a daemon whose
+ * store says what it adds (`Peer.tap`) it is one log kept across calls; otherwise the store is read
+ * into a new one (2026-12-18: the copy was a whole-log pass on every sync).
+ */
+export async function doorLog(peer: Peer): Promise<PenLog> {
+  if (!peer.tap) return PenLog.editable(await peer.storage.log());
+  let kept = doorLogs.get(peer);
+  if (!kept) {
+    // The feed starts before the store is read: a record added between is in both, taken once.
+    const feed = peer.tap();
+    kept = { log: peer.storage.log().then((rs) => PenLog.editable(rs)), feed };
+    doorLogs.set(peer, kept);
+  }
+  const log = await kept.log;
+  return log.appendAll(kept.feed());
+}
+
 /** Who may sign on this peer's networks: every user key it holds, and its own officer's. */
 export function directoryOf(log: PenLog, officer?: { id: string; key: string }): Directory {
   const dir = new Directory();

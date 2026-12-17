@@ -25,8 +25,6 @@ import { PenLog, targets, type Rec } from '@cosys/meta';
 import {
   ASSOCIATION_DECISION,
   ASSOCIATION_REQUEST,
-  ATTESTATION_ANSWER,
-  ATTESTATION_CHALLENGE,
   REGISTRATION_DECISION,
   ELECTION_PROPOSAL,
   key,
@@ -79,7 +77,8 @@ import {
   resolve,
   write,
 } from './intake';
-import { directoryOf, held } from './officer';
+import { indexOf } from './ceremony-index';
+import { doorLog, held } from './officer';
 import { Refusal, verbRefusal } from './refusals';
 
 type Body = Readonly<Record<string, unknown>>;
@@ -123,18 +122,6 @@ export function requestsOf(all: PenLog, authority: string): Rec<CeremonyRequestB
     .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
 }
 
-/** The association requests of those registrations, oldest first. */
-function associationRequestsOf(all: PenLog, authority: string): Rec<AssociationRequestBody>[] {
-  const requests = new Set(requestsOf(all, authority).map((r) => r.id));
-  return all
-    .records()
-    .filter(
-      (r): r is Rec<AssociationRequestBody> =>
-        r.concept === key(ASSOCIATION_REQUEST) && targets(r, 'of').some((t) => requests.has(t)),
-    )
-    .sort((a, b) => a.stamp - b.stamp || (a.id < b.id ? -1 : 1));
-}
-
 const latest = <R extends Rec>(rs: readonly R[]): R | undefined =>
   [...rs].sort((a, b) => b.stamp - a.stamp || (a.id < b.id ? 1 : -1))[0];
 
@@ -162,14 +149,6 @@ export function associationStateOf(
     step,
   };
 }
-
-const countOf = (all: PenLog, concept: string, where: (r: Rec) => boolean = () => true): number =>
-  all.records().filter((r) => r.concept === concept && where(r)).length;
-
-/** Upstream's `Association` and `AssociationDecision` status `c` counts. */
-const associations = (all: PenLog): number => liveAssociations(all).length;
-const challenges = (all: PenLog): number =>
-  countOf(all, key(ASSOCIATION_DECISION), (r) => bodyOf(r).status === 'c');
 
 /** Upstream's `readAttestationRows`: the authority's elections with an attestation policy. */
 function attestationRows(all: PenLog, authority: string): { elections: number; skipping: number } {
@@ -199,82 +178,6 @@ export async function notify(
   for (const r of rs) await peer.courier.deposit(party, r);
 }
 
-/** Whether the challenge of a `c` step has its answer. */
-function answeredStep(all: PenLog, step: Rec): boolean {
-  const c = all
-    .records()
-    .find((r) => r.concept === key(ATTESTATION_CHALLENGE) && targets(r, 'of')[0] === step.id);
-  return (
-    c !== undefined &&
-    all
-      .records()
-      .some((r) => r.concept === key(ATTESTATION_ANSWER) && targets(r, 'answers')[0] === c.id)
-  );
-}
-
-/** The later of two decisions, as `latest` orders them: the later stamp, then the greater id. */
-const later = <R extends Rec>(a: R | undefined, b: R): R =>
-  a === undefined || b.stamp > a.stamp || (b.stamp === a.stamp && b.id > a.id) ? b : a;
-
-/**
- * What a sync's steps read, from one pass over the log: each request's latest registration
- * decision, each association request's latest step, each step's first challenge, and the challenges
- * answered. The same answers as `statusOf`, `associationStateOf` and `answeredStep`, which scan the
- * log on every call; a sync asked them once per association request ever made, so its cost grew
- * with the square of the network (2026-12-17, the network bench).
- */
-interface SyncIndex {
-  readonly decided: Map<string, Rec<CeremonyDecisionBody>>;
-  readonly stepOf: Map<string, Rec<AssociationDecisionBody>>;
-  readonly challengeOf: Map<string, string>;
-  readonly answered: Set<string>;
-}
-
-function syncIndex(all: PenLog): SyncIndex {
-  const ix: SyncIndex = {
-    decided: new Map(),
-    stepOf: new Map(),
-    challengeOf: new Map(),
-    answered: new Set(),
-  };
-  const decision = key(REGISTRATION_DECISION);
-  const association = key(ASSOCIATION_DECISION);
-  const challenged = key(ATTESTATION_CHALLENGE);
-  const answer = key(ATTESTATION_ANSWER);
-  for (const r of all.records()) {
-    if (r.concept === decision)
-      for (const t of targets(r, 'decides'))
-        ix.decided.set(t, later(ix.decided.get(t), r as Rec<CeremonyDecisionBody>));
-    else if (r.concept === association)
-      for (const t of targets(r, 'decides'))
-        ix.stepOf.set(t, later(ix.stepOf.get(t), r as Rec<AssociationDecisionBody>));
-    else if (r.concept === challenged) {
-      const of = targets(r, 'of')[0];
-      if (of !== undefined && !ix.challengeOf.has(of)) ix.challengeOf.set(of, r.id);
-    } else if (r.concept === answer) {
-      const c = targets(r, 'answers')[0];
-      if (c !== undefined) ix.answered.add(c);
-    }
-  }
-  return ix;
-}
-
-const statusIn = (ix: SyncIndex, req: Rec): 'p' | 'a' | 'r' =>
-  ix.decided.get(req.id)?.body.outcome ?? 'p';
-
-function stateIn(
-  ix: SyncIndex,
-  q: Rec,
-): { readonly status: 'p' | 'c' | 'a' | 'r'; step?: Rec<AssociationDecisionBody> } {
-  const step = ix.stepOf.get(q.id);
-  return step ? { status: step.body.status, step } : { status: 'p' };
-}
-
-const answeredIn = (ix: SyncIndex, step: Rec): boolean => {
-  const c = ix.challengeOf.get(step.id);
-  return c !== undefined && ix.answered.has(c);
-};
-
 interface Signing {
   readonly me: string;
   readonly secret: Uint8Array | null;
@@ -295,13 +198,10 @@ async function steps(
   let tokenRefused = 0;
   let tokenAccepted = 0;
   const now = Date.now();
-  const all = await held(peer);
-  const ix = syncIndex(all);
-  const requests = new Map(requestsOf(all, authority).map((r) => [r.id, r]));
-  for (const q of associationRequestsOf(all, authority)) {
-    const req = requests.get(targets(q, 'of')[0] ?? '');
-    if (!req) continue;
-    const state = stateIn(ix, q);
+  const ix = await indexOf(peer, await held(peer));
+  // Only the requests still open: a decided one takes no further step (`ceremony-index.ts`).
+  for (const { q, req } of ix.openAssociations(authority)) {
+    const state = ix.stateOf(q);
     // A decided association takes no further step: skip it before reading anything else.
     if (state.status === 'a' || state.status === 'r') continue;
     // The officer that decided the registration takes its association's steps, so officers that
@@ -310,11 +210,11 @@ async function steps(
     let out: Rec[] = [];
     let refusal = false;
     let accepting = false;
-    if (state.status === 'p' && statusIn(ix, req) === 'a') {
+    if (state.status === 'p' && ix.statusOf(req) === 'a') {
       const step = decideAssociation(sign.me, q, { status: 'c', refusal: '' }, now);
       out = [step, challenge(sign.me, step, bytesToHex(randomBytes(32)), now)];
     } else if (state.status === 'c' && state.step) {
-      const answered = answeredIn(ix, state.step);
+      const answered = ix.answeredStep(state.step);
       // A token attestation is refused in production posture, as upstream's verifier refuses it,
       // and accepted by a daemon started to accept them (test posture): the `a` step enacts the
       // association.
@@ -336,17 +236,17 @@ async function steps(
     }
     // The steps of one sync are independent of each other (each reads only its own request's
     // records), so the index made before them still answers for the rest.
-    const signed = await write(peer, await held(peer), sign.me, sign.secret, out);
+    const signed = await write(peer, await held(peer), sign.me, sign.secret, out, ix.directory());
     if (refusal) tokenRefused++;
     if (accepting) tokenAccepted++;
     await notify(peer, network, q.author, signed);
   }
   // A re-association an officer approved: the answered challenge is checked as any device's is,
   // and the association it enacts supersedes the registrant's earlier ones.
-  for (const q of reassociationsOf(await held(peer), authority)) {
+  for (const q of ix.openReassociations(authority)) {
     const all2 = await held(peer);
-    const state = associationStateOf(all2, q);
-    if (state.status !== 'c' || !state.step || !answeredStep(all2, state.step)) continue;
+    const state = ix.stateOf(q);
+    if (state.status !== 'c' || !state.step || !ix.answeredStep(state.step)) continue;
     // The officer that took the challenge step decides it.
     if (state.step.author !== sign.me) continue;
     const registrant = String(bodyOf(state.step).registrant);
@@ -369,7 +269,7 @@ async function steps(
       sign.refused++;
       continue;
     }
-    const signed = await write(peer, all2, sign.me, sign.secret, out);
+    const signed = await write(peer, all2, sign.me, sign.secret, out, ix.directory());
     if (peer.info.acceptTokenAttestations) tokenAccepted++;
     else tokenRefused++;
     await notify(peer, network, q.author, signed);
@@ -388,11 +288,13 @@ async function peerSync(peer: Peer, args: Answer): Promise<Answer> {
   try {
     const network = String(a.network);
     const { all, authority } = await resolve(peer, network, String(a.authority));
-    const before = associations(all);
+    const ix = await indexOf(peer, all);
+    const before = ix.associations;
     const arrived = [...(waiting.get(peer) ?? []), ...(await peer.courier.collect())];
-    const directory = directoryOf(all);
-    // A voter is known by the key its registration request carries, held or arriving now.
-    for (const r of [...all.records(), ...arrived]) {
+    // A voter is known by the key its registration request carries: the held ones are in the
+    // index's sync directory, and the arriving ones join them here.
+    const directory = ix.syncDirectory();
+    for (const r of arrived) {
       const b = bodyOf(r);
       if (
         (isCeremonyRequest(r) || isReassociation(r)) &&
@@ -410,7 +312,7 @@ async function peerSync(peer: Peer, args: Answer): Promise<Answer> {
     const verdicts: Verdict[] = await door.arriveMany(
       arrived,
       undefined,
-      PenLog.editable(await peer.storage.log()),
+      await doorLog(peer),
     );
     const errors = verdicts.filter((v) => typeof v === 'object' && 'refused' in v).length;
     // Imported: what this sync newly holds, including a record that waited and then went in.
@@ -424,13 +326,13 @@ async function peerSync(peer: Peer, args: Answer): Promise<Answer> {
     waiting.set(peer, pending);
     const sign: Signing = { me: userIdOf(peer.vault.publicKey() ?? ''), secret, refused: 0 };
     const { tokenRefused, tokenAccepted } = await steps(peer, network, authority, sign);
-    const after = await held(peer);
+    const after = await indexOf(peer, await held(peer));
     return {
       imported: count,
       pending: pending.length,
       errors,
-      associations: { before, after: associations(after) },
-      challenges: challenges(after),
+      associations: { before, after: after.associations },
+      challenges: after.challenges,
       attestation: {
         posture: attestationPosture(peer),
         token: { accepted: tokenAccepted, refused: tokenRefused },
@@ -512,17 +414,15 @@ async function registrations(peer: Peer, args: Answer): Promise<Answer> {
   const detail = detailOf(a.detail);
   const { all, authority } = await resolve(peer, String(a.network), String(a.authority));
   const keys = new IntakeKeys(peer.vault.dir);
-  const mine = requestsOf(all, authority);
-  // Each request's status, and each voter's refused requests, from one pass (see `syncIndex`).
-  const ix = syncIndex(all);
+  const ix = await indexOf(peer, all);
+  const mine = ix.requestsOf(authority);
   const refusedBy = new Map<string, string[]>();
   for (const x of mine)
-    if (statusIn(ix, x) === 'r')
-      refusedBy.set(x.author, [...(refusedBy.get(x.author) ?? []), x.id]);
-  const listed = mine.filter((r) => a.status === undefined || statusIn(ix, r) === a.status);
+    if (ix.statusOf(x) === 'r') refusedBy.set(x.author, [...(refusedBy.get(x.author) ?? []), x.id]);
+  const listed = mine.filter((r) => a.status === undefined || ix.statusOf(r) === a.status);
   const rows: Record<string, unknown>[] = listed.slice(0, max).map((r) => ({
     requestId: r.body.registrant,
-    status: statusIn(ix, r),
+    status: ix.statusOf(r),
     issuerType: 'registrant',
     receivedAt: new Date(r.stamp).toISOString(),
     // Upstream's flag: another request of the same voter was refused.
@@ -546,8 +446,8 @@ async function registrations(peer: Peer, args: Answer): Promise<Answer> {
     else if (row.status === 'r') counts.rejected++;
     else counts.other++;
   }
-  counts.challenges = challenges(all);
-  counts.associations = associations(all);
+  counts.challenges = ix.challenges;
+  counts.associations = ix.associations;
   const me = userIdOf(peer.vault.publicKey() ?? '');
   return {
     posture: attestationPosture(peer),
@@ -572,9 +472,10 @@ async function associationRequests(peer: Peer, args: Answer): Promise<Answer> {
     throw verbRefusal('status-invalid');
   const { all, authority } = await resolve(peer, String(a.network), String(a.authority));
   // Upstream lists the newest first, re-associations among them.
-  const requests = [...associationRequestsOf(all, authority), ...reassociationsOf(all, authority)]
+  const ix = await indexOf(peer, all);
+  const requests = [...ix.associationRequestsOf(authority), ...ix.reassociationsOf(authority)]
     .sort((x, y) => y.stamp - x.stamp || (x.body.request < y.body.request ? 1 : -1))
-    .map((r) => ({ r, state: associationStateOf(all, r) }))
+    .map((r) => ({ r, state: ix.stateOf(r) }))
     .filter(({ state }) => a.status === undefined || state.status === a.status)
     .slice(0, 100);
   return {
@@ -659,10 +560,11 @@ async function decideVerb(peer: Peer, args: Answer, outcome: 'a' | 'r'): Promise
     const r0 = performance.now();
     const network = String(a.network);
     const { all, authority } = await resolve(peer, network, String(a.authority));
-    const req = requestsOf(all, authority).find((r) => r.body.registrant === requestId);
+    const ix = await indexOf(peer, all);
+    const req = ix.requestOf(authority, requestId);
     if (!req) throw intakeRefusal('request-not-found');
     const readMs = ms(r0);
-    const pending = statusOf(all, req) === 'p';
+    const pending = ix.statusOf(req) === 'p';
     const opened = accessOf(new IntakeKeys(peer.vault.dir), req) === 'opened';
     // Upstream's blockers: a decided request has no task left to approve it with.
     const blockers =
@@ -693,10 +595,17 @@ async function decideVerb(peer: Peer, args: Answer, outcome: 'a' | 'r'): Promise
     const tiers = outcome === 'a' ? tiersOf(new IntakeKeys(peer.vault.dir), req) : null;
     const enacted =
       outcome === 'a' && tiers !== null ? enactRegistrant(me, req, decision, at, tiers) : null;
-    const signed = await write(peer, all, me, secret, [
-      decision,
-      ...(enacted && tiers ? [enacted, registrantPublic(me, enacted, tiers.public, at)] : []),
-    ]);
+    const signed = await write(
+      peer,
+      all,
+      me,
+      secret,
+      [
+        decision,
+        ...(enacted && tiers ? [enacted, registrantPublic(me, enacted, tiers.public, at)] : []),
+      ],
+      ix.directory(),
+    );
     const decideMs = ms(d0);
     const p0 = performance.now();
     await notify(peer, network, req.author, signed);

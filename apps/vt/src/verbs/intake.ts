@@ -33,7 +33,7 @@ import {
 import { managersOf } from '../election/setup';
 import { userIdOf } from '../governance/found';
 import { IntakeKeys } from '../intake-keys';
-import { Signer } from '../signing';
+import { Signer, type Directory } from '../signing';
 import { validate } from '../validation';
 import { TokenRefused } from '../vault';
 import { directoryOf, held, networkByHash, networkLog } from './officer';
@@ -131,11 +131,13 @@ export async function write(
   me: string,
   secret: Uint8Array,
   records: readonly Rec[],
+  /** `directoryOf(all)`, when the caller keeps it (`ceremony-index.ts`). */
+  directory?: Directory,
 ): Promise<readonly Rec[]> {
   const signer = new Signer(me, 'person', secret);
   const signed = records.map((r) => signer.sign(r));
   let log = all;
-  const at = { concepts: peer.concepts, directory: directoryOf(all) };
+  const at = { concepts: peer.concepts, directory: directory ?? directoryOf(all) };
   for (const r of signed) {
     if (validate(r, log, at) !== 'valid') throw verbRefusal('intake-invalid');
     log = log.append(r);

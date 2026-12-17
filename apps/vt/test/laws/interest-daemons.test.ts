@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { bytesToHex } from '@cosys/crypto';
-import type { Rec } from '@cosys/meta';
+import { PenLog, type Rec } from '@cosys/meta';
 import { expect } from 'vitest';
 
 import { MemoryHub } from '../../src/boxes/courier';
@@ -23,6 +23,8 @@ import { REGISTRATION_REQUEST, key, sharedRegistry } from '../../src/concepts';
 import type { Role } from '../../src/ctl/protocol';
 import { handle } from '../../src/daemon/peer';
 import { runDaemon, type Daemon } from '../../src/daemon/main';
+import { networkByHash } from '../../src/verbs/officer';
+import { indexAnswersAsLog } from '../support/ceremony-index';
 import { keeps } from '../support/law';
 
 const RELAY = '/ip4/127.0.0.1/tcp/1/p2p/relaytest';
@@ -170,6 +172,11 @@ keeps(
       await cli('officer', officer, 'peer-sync', ...at, ...t);
       await cli('voter', v1, 'answer-challenge', ...n, ...t1, '--wait-ms', '5000');
       await cli('officer', officer, 'peer-sync', ...at, ...t);
+      // The officer's ceremony index answers as its whole log does, in any order it takes it in.
+      const officerLog = (await daemons.get(officer)?.peer.storage.log()) ?? [];
+      const network = networkByHash(PenLog.of(officerLog), net);
+      const authorityId = String((network?.body as { authority?: unknown }).authority);
+      for (const seed of [1, 2, 3, 4, 5]) indexAnswersAsLog(officerLog, authorityId, seed);
       const officerSet = await shared(officer);
       const paperwork = officerSet.filter((r) => r.concept === key(REGISTRATION_REQUEST));
       expect(paperwork.length).toBeGreaterThan(0);

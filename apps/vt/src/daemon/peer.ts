@@ -9,7 +9,7 @@
  * @module
  */
 
-import type { Registry as Concepts } from '@cosys/meta';
+import type { Registry as Concepts, Rec } from '@cosys/meta';
 
 import type { Attempts } from '../attempts';
 import type { Cadre } from '../cadre';
@@ -76,6 +76,12 @@ export interface Peer {
   /** The officer keys that own this peer's networks (an authority peer only). */
   /** The control database's owner keys: this device's own key once an authority join wires it. */
   readonly owners: Owners;
+  /**
+   * A reader of what the store adds: each call to the function it returns gives the records added
+   * since that function's last call (`boxes/watched.ts`). A daemon's peer has it, so a verb can keep
+   * an index across calls rather than reading the whole log on each.
+   */
+  readonly tap?: () => () => readonly Rec[];
   /** Hands what this peer holds of its networks to the peers it knows there (law C6). */
   readonly replicate?: () => Promise<void>;
   /** The vote pool's traffic: the rendezvous on an officer's peer, the asker on a voter's. */

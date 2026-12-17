@@ -342,6 +342,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       return recents.list();
     },
     owners: new Owners(peerDir),
+    tap: () => watching.tap(),
     replicate: () => replicator.push(),
     pool,
     // The reply is written before the daemon goes.
