@@ -121,72 +121,61 @@ Applying the method of [Specs as Laws](https://risav.dev/specs-as-laws) to the e
 | Time & seals | CHECKs trust `context.now` in places; seals are signed rows | Witnessed time from need-th earliest declared TSA stamps (H5); seals require quorum or witness | Same rules; underlying stack changes nothing a view can see |
 | Versions & patches | `serfab` 2.4.0, Optimystic 1.33.0, Quereus 6.2.0, libp2p 3.5.4; 5 yarn patches | No patches; exact pins (`better-sqlite3`, `@cosys/crypto`) | Quereus 6.1.1 & Optimystic 1.32.0 pinned in `src/bridge/` only, unpatched |
 
-## After the 16 December failures: the join fix
+## What lost the voters
 
-The lost joins and the widening cost per join in the 16 December CoSys sweep traced to one
-path. When an officer admitted a voter, it sent the voter the whole shared log, so every join
-cost more than the last. The voter resolved its join on the officer's first answer and checked
-the founding records before all of them had arrived. On the receiving side, each record read
-the whole store, and waiting records were checked one at a time.
+The join path had the gap described above. A voter joins by sending a signed request to the officers its join code names. Each officer sent back every shared record as its own courier message, then a word that it was done. The voter took the first such word from any officer and checked its founding records against the code's digest using whatever had arrived by then. The longer the shared log, the more records were in flight at that moment, so the voters refused were the later ones in the larger elections: `v6` at 6 voters, and `v6`, `v8` and `v12` at 12.
 
-The join transfer now moves the shared set in bundles of at most 256 records. The officer's
-answer carries the nonce, count, and digest of the whole shared set. The joiner verifies the
-digest, appends the verified set in one door call, asks again for missing records for up to
-four rounds, and refuses as `join-incomplete` when no bundle arrives in place of reporting
-`join-anchor-mismatch`. A join retried after a dropped bundle reports `admittedVia: 'redeemed'`.
+The join transfer works like this after the fix:
 
-The door and the daemon keep pace with the batch:
+- The officer sends the shared records in bundles of up to 256 per courier message, then an answer carrying the count and digest of the whole shared set.
+- Each round of a join carries a fresh nonce, and the voter ignores any answer from an earlier round.
+- The voter compares what it holds with that count and digest. When it is short, it asks again with its own count and digest, for up to four rounds inside the admission window.
+- A voter that receives no records refuses with `join-incomplete`, which names the cause, and its store stays empty.
 
-* `Door.arriveMany` validates a batch incrementally against one held log, with the same
-  verdicts and quarantine as one-at-a-time arrivals. Only what the door admits is persisted.
-* `PenLog` caches sorted order and appends a batch in place.
-* The world and replicator cache held logs and mark records as handed over only after a batch
-  arrives, so the replicator does not send them a second time. `World.log()` returns cached
-  read-only snapshots, invalidated when a record is published or arrives.
-* `arrivalDoor` carries its directory forward between records instead of rebuilding it for
-  each one.
-* Signature verification is cached by key, signature, and record id.
+Validation is unchanged. Every record in a bundle goes through the door: `Door.arriveMany` checks a batch one record at a time against a single held log, gives the same verdicts and quarantine as single arrivals, and passes to storage only what it admits.
 
-Regression tests cover a join whose first bundle is dropped, a join that receives no bundle
-(refused as `join-incomplete` with an empty voter store), twelve voters joining through one
-code and each holding the same founding set, batched `Door.arriveMany` against sequential
-arrivals, and batched `arrivalDoor` against one record at a time.
+Three regression tests run real voter daemons over an in-process courier. In the first, a join loses its first bundle, asks again and stores the whole network. In the second, a join receives no bundle and is refused with `join-incomplete`. In the third, twelve voters join through one code and each ends up holding the same founding set. Two more tests compare batched arrivals with one-at-a-time arrivals, for the door and for the daemon's arrival path, and require the same result.
+
+## Why each voter cost more than the last
+
+The in-process run in section 3 has no join step. Its parties exist from the start, and records move over the in-process hub. Its quadratic curve came from the receiving side: each arriving record read the whole stored log, the daemon rebuilt its directory of known keys from that log, and records were checked alone. The work for one record grew with the log, and the log grows with the voters.
+
+We changed the receiving side in five places:
+
+- A batch of arrivals takes one store read, and `Door.arriveMany` validates it record by record against one held log.
+- `PenLog` keeps its sorted order and appends a batch in place.
+- The world caches each party's log and hands out read-only snapshots, refreshed when a record is published or arrives.
+- The daemon's arrival path carries its key directory forward from one record to the next.
+- A signature verified once in a process is remembered by key, signature and record id.
+
+The replicator also marks records as handed over only once a batch has arrived, so it does not send the same records twice.
 
 ## Scaling after the fix (17 December 2026)
 
-The same widened in-process script and step counts as the 16 December table, with one
-process, in-memory storage, and the in-process hub, run again on 17 December:
+We ran the widened script from section 3 twice on one laptop on 17 December: once on the code the reviewer ran, and once with the changes above. Both runs used one Node 24 process, in-memory storage and the in-process hub, with one run per size.
 
-| Voters | Steps | 16 Dec (s) | 17 Dec (s) | Speed-up |
+| Voters | Steps | Before (s) | After (s) | Speed-up |
 | ---: | ---: | ---: | ---: | ---: |
-| 3 | 60 | 0.97 | 0.36 | 2.7× |
-| 16 | 138 | 3.26 | 0.70 | 4.7× |
-| 32 | 234 | 8.56 | 1.24 | 6.9× |
-| 64 | 426 | 26.24 | 2.39 | 11.0× |
-| 128 | 810 | 98.45 | 5.01 | 19.6× |
-| 256 | 1,578 | 445.00 | 12.34 | 36.1× |
+| 3 | 60 | 0.85 | 0.35 | 2.4× |
+| 16 | 138 | 2.89 | 0.68 | 4.3× |
+| 32 | 234 | 7.25 | 1.21 | 6.0× |
+| 64 | 426 | 22.75 | 2.34 | 9.7× |
+| 128 | 810 | 90.21 | 4.98 | 18.1× |
+| 256 | 1,578 | 420.20 | 12.28 | 34.2× |
 
-Each doubling now costs about 1.8 to 2.5 times, against 2.6 to 4.5 times in the 16 December
-run. The join transfer carries the shared log to each new voter in verified bundles, and each
-bundle enters the door as one validated batch. Total traffic grows with the shared log, so the
-upper sizes keep a quadratic term: 12.34 s at 256 voters against 445.00 s before. The run has
-one expected refusal per size, the script's own probe.
+The before column runs 6 to 15% faster on this laptop than the reviewer's Mac did in section 3, so the two machines agree on the shape. From 16 voters on, each doubling of voters costs 1.8 to 2.5 times after the change, against 2.5 to 4.7 times before. The curve keeps a quadratic term, because every voter's records reach every party. Each size has one refused step, the script's own probe of a keyholder releasing before polls close.
 
-Two separate costs from the 16 December review are not join costs: the CLI process start
-through `tsx` measured 1.7 s against 1.0 s for `risav.dev vt CLI`, and pool send inside the
-daemon measured 2 to 3 times slower than VoteTorrent's (`4.3 s`, `6.0 s`, and `7.1 s` against
-`2.1 s`, `2.1 s`, and `2.7 s`). Neither changed in this follow-up.
+## A note on the pool send figures
+
+Voters refused at join never reached the pool. In the 16 December sweep, risav.dev vt CLI's pool send therefore came from 3, 5 and 9 senders at 3, 6 and 12 voters, against VoteTorrent's 3, 6 and 12. At 3 voters, where both sides had every sender, the medians inside the daemon were 2.09 s for risav.dev vt CLI and 4.27 s for VoteTorrent.
 
 ## One SQLite seam behind the bridge stack
 
-The bridge stack's local SQLite mirror now opens through `openSqliteMirror` in
-`boxes/sqlite.ts`, beside the SQLite storage box. That function prepares each statement through
-`penGuard`, so the bridge mirror and the default stack's SQLite box share the same guard.
-`bridge/quereus-storage.ts` no longer imports `better-sqlite3` directly.
+The bridge stack keeps a local SQLite mirror under Quereus. It opens through `openSqliteMirror` in `boxes/sqlite.ts`, beside the default stack's SQLite box, and prepares its statements through the same `penGuard`. `bridge/quereus-storage.ts` does not import `better-sqlite3` itself, so every SQLite file in risav.dev vt CLI is opened in that one module.
 
 ## Conclusion
 
-Dropping cluster-wide consensus on ordinary log appends cuts out the heaviest coordination overhead in the election flow: active call time on the 16 December sweep dropped from `240.3–864.7 s` (and `125.5–444.3 s` after upstream's fixes) down to `17.4–50.1 s` on CoSys, pool send inside the daemon fell from `4.9–5.9 s` to `2.1–2.7 s` (median), `PenLog.of` over 8,000 records fell from `2,270 ms` to about `1 ms`, and `PenLog.asOf` dropped from `470 ms` to `0.7 ms`. *Collaboration Is Composition* gives the composable Mealy-machine and bisimulation model that lets peers exchange signed records over mailboxes and swap implementations or storage boxes without breaking behavior, while *What Absence Costs*—grounded in CALMness—separates monotone existence facts (which converge locally by set union without agreement rounds) from non-monotone absence and quorum facts (closing windows, enforcing one vote per registrant, and releasing threshold keys), which earn explicit seals and scoped coordination instead of paying a global consensus tax on every write. The 17 December follow-up carries the shared log to a joiner in verified bundles, validates each bundle as one door batch, and brings the widened 256-voter run from 445.00 s to 12.34 s, with each doubling of voters costing 1.8 to 2.5 times instead of 2.6 to 4.5. The bridge stack's SQLite mirror also opens through the guarded SQLite box seam.
+Dropping cluster-wide consensus on ordinary log appends cuts out the heaviest coordination overhead in the election flow: active call time on the 16 December sweep dropped from `240.3–864.7 s` (and `125.5–444.3 s` after upstream's fixes) down to `17.4–50.1 s` on CoSys, pool send inside the daemon fell from `4.9–5.9 s` to `2.1–2.7 s` (median), `PenLog.of` over 8,000 records fell from `2,270 ms` to about `1 ms`, and `PenLog.asOf` dropped from `470 ms` to `0.7 ms`. *Collaboration Is Composition* gives the composable Mealy-machine and bisimulation model that lets peers exchange signed records over mailboxes and swap implementations or storage boxes without breaking behavior, while *What Absence Costs*—grounded in CALMness—separates monotone existence facts (which converge locally by set union without agreement rounds) from non-monotone absence and quorum facts (closing windows, enforcing one vote per registrant, and releasing threshold keys), which earn explicit seals and scoped coordination instead of paying a global consensus tax on every write. The lost voters came from a join that checked its anchor before the transfer had finished. After the fix, a join arrives in bundles checked against a count and digest, arrivals pass the door as batches with the same per-record checks, and on one laptop the widened 256-voter election went from `420.20 s` to `12.28 s`, with each doubling of voters costing 1.8 to 2.5 times instead of 2.5 to 4.7.
 
 ## References
 
