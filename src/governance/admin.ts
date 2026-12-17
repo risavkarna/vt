@@ -2,7 +2,7 @@
  * Administration changes (plan 2.1, second slice): the records of the `propose-admin` and
  * `cancel-admin-change` verbs, and the reads the `admin` verb and the validators share. They follow
  * upstream's engine (`AuthorityEngine.proposeAdmin`, `cancelAdminChange`, `getAdminDetails`), in
- * the shapes T gives upstream's rows.
+ * the shapes the conversion gives upstream's rows.
  *
  * A change is a proposal of the next administration: its whole roster, its thresholds and the time
  * it takes effect, which is the second `delay` after it is made (300 s unless a test run shortens
@@ -31,7 +31,7 @@ import {
   key,
 } from '../concepts';
 import { record } from '../records';
-import { canonicalOf } from '../translation/network';
+import { canonicalOf } from '../conversion/network';
 import { ALL_SCOPES } from './found';
 
 /** How long a change waits before it takes effect: upstream's `ADMIN_CHANGE_DELAY_MS`. */

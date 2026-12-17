@@ -47,7 +47,7 @@ so the meeting plans from results. The order after that follows the election's o
       *(2026-12-15: a `keeps` test that checks nothing now fails. `test/support/law.ts` counts
       assertions and `forAll`/`forAllAsync` runs, and refuses a `[<id>]` test that has neither
       after it passes; `test/support/law.test.ts` covers the rule. H5, F4 and G2 came off the
-      not-yet list the same day; G3 stays on it because the translation does not yet cover every
+      not-yet list the same day; G3 stays on it because the conversion does not yet cover every
       table a read verb shows, and G1 and G4 rest on model proofs with no code test yet.)*
 - [x] **0.5 Personas and TSAs.** Voters A to C, officers 1 to 3 at 2 of 3, keyholders 1 to 3, one
       agent, two TSA doubles (one late, one silent). *(2026-12-10: `test/support/personas.ts`. The
@@ -74,7 +74,7 @@ so the meeting plans from results. The order after that follows the election's o
       stays at `a8b3835` until this task runs; the branch is not in upstream `main` yet, so the
       recording names the branch commit it was taken at. The move takes with it: the separated
       `registration.qsql` refreshed from the new whole, `VoteDispute` and the per-ballot
-      disputed counts in translation and tally (replacing the flat per-voter list the pin
+      disputed counts in the conversion and tally (replacing the flat per-voter list the pin
       records today, ADR-0010), and a fresh ruling on each deviation at the new pin, X8
       included.)*
 
@@ -114,9 +114,9 @@ so the meeting plans from results. The order after that follows the election's o
       directory, so they refuse every declared record until plan 2.1 puts them on a network. The
       device chain comes with pairing in plan 2.1 (H6 stays on the list). ADR-0002's amendment of
       2026-12-11 records the rules; H4 is off the not-yet list.)*
-- [ ] **1.4 Translation.** T from upstream rows to vt records for every concept the read verbs show,
+- [ ] **1.4 Conversion** (called translation until 2026-12-17). The conversion from upstream rows to vt records for every concept the read verbs show,
       with naturality laws. *A2, G1, G3.*
-      *(2026-12-11, first slice: `src/translation/` reads upstream's rows as records of their tables
+      *(2026-12-11, first slice: `src/translation/` (now `src/conversion/`) reads upstream's rows as records of their tables
       and translates `Authority`, `Network`, `Admin`, `Officer`, `AdminCancellation`,
       `ProposedNetwork` and `RevisionCancellation` to vt's records, with a back-map. Seeded tests hold A2, G1 and G3 for these tables, G3 for the
       `network` and `admin` reads in `src/views/governance.ts` against upstream's reads written from
@@ -532,4 +532,4 @@ signature tasks, elections and election.
       the first signature, never moved by later steps), the ballot seal (casting never widens the
       sealed ballot set), and the polls-closed witness seal (need-th earliest declared stamp,
       unique, unwitnessed by undeclared stamps alone). The other state machines are still open.)*
-- [ ] **P.3** Once-per-ballot as a linear resource; handler independence; translation functoriality.
+- [ ] **P.3** Once-per-ballot as a linear resource; handler independence; conversion functoriality.

@@ -1,8 +1,8 @@
 /**
  * vt's reads of the network and its administration, over its own records: what the `network` and
  * `admin` verbs answer (plan tasks 1.4 and 2.1). They give upstream's answers for every state, read
- * through T (law G3): `test/translation/network.test.ts` checks that against upstream's reads in
- * `src/translation/upstream.ts`.
+ * through the conversion (law G3): `test/conversion/network.test.ts` checks that against upstream's reads in
+ * `src/conversion/upstream.ts`.
  *
  * - **The network** is its live record: the `network` record no later one supersedes, read once the
  *   authority it is `of` is held. Its open proposal is the `network_proposal` no close names: one
@@ -25,7 +25,7 @@ import {
   thresholdsOf,
   type AdminAnswer,
   type NetworkAnswer,
-} from '../translation/upstream';
+} from '../conversion/upstream';
 
 type Body = Readonly<Record<string, unknown>>;
 
@@ -72,7 +72,11 @@ export const networkView: View<NetworkAnswer | null, unknown> = {
     );
     const open = of(records, key(NETWORK_PROPOSAL))
       .filter((p) => !closed.has(p.id))
-      .map((p) => ({ name: p.body.name, revision: p.body.revision, body: p.body }));
+      .map((p) => ({
+        name: p.body.name,
+        revision: p.body.revision,
+        body: p.body,
+      }));
     const p = pickProposal(open, n.name);
     return {
       name: n.name ?? null,

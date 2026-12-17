@@ -25,7 +25,7 @@ import { Door } from '../door';
 import { digestOf, fingerprintOf, foundingOf } from '../governance/join-code';
 import { sha256 } from '../records';
 import { Directory } from '../signing';
-import { h16 } from '../translation/network';
+import { h16 } from '../conversion/network';
 import { APPROVAL_ARGS, approvalOf, officerKey } from './admin-change';
 import { assertTestParty, openNetwork, pickArgs } from './officer';
 import { Refusal, verbRefusal } from './refusals';

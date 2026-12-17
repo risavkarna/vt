@@ -1,14 +1,14 @@
 /**
- * T for the network and its governance (plan task 1.4, first slice; ADR-0007 as amended
+ * The conversion for the network and its governance (plan task 1.4, first slice; ADR-0007 as amended
  * 2026-12-11): upstream's `Authority`, `Network`, `Admin`, `Officer`, `AdminCancellation`,
  * `ProposedNetwork` and `RevisionCancellation` rows to vt's `authority`, `network`, `admin`,
  * `officer`, `admin_cancellation`, `network_proposal` and `network_proposal_close` records, and back.
  *
  * Each table names its columns and the body field each becomes. A column that is `null` leaves its
  * field out; a JSON column becomes the value it holds; a canonical datetime (`2026-12-11T09:30:00`,
- * UTC, to the second) becomes milliseconds since the epoch. A translated record keeps the row
+ * UTC, to the second) becomes milliseconds since the epoch. A converted record keeps the row
  * record's id, entity and refs, so relations land where they did (law G1). `Network.Hash` is
- * `H16(Id)`, which vt computes, so T leaves it out and the back-map computes it.
+ * `H16(Id)`, which vt computes, so the conversion leaves it out and the back-map computes it.
  *
  * The back-map gives the row again (law A2) for every row upstream's engines write: JSON columns as
  * `JSON.stringify` writes them, datetimes to the second, and `Hash` equal to `H16(Id)`.
@@ -16,7 +16,8 @@
  * @module
  */
 
-import type { Translation } from '@cosys/meta';
+// `@cosys/meta` names the shape `Translation`; vt calls it a conversion (2026-12-17).
+import type { Translation as Conversion } from '@cosys/meta';
 
 import {
   ADMIN,
@@ -40,7 +41,7 @@ interface Column {
   readonly kind: Kind;
 }
 
-/** A column T leaves out because the back-map computes it from the body. */
+/** A column the conversion leaves out because the back-map computes it from the body. */
 interface Derived {
   readonly col: string;
   readonly from: (body: Readonly<Record<string, unknown>>) => SqlValue;
@@ -52,7 +53,11 @@ interface TableMap {
   readonly derived?: readonly Derived[];
 }
 
-const c = (col: string, field: string, kind: Kind = 'text'): Column => ({ col, field, kind });
+const c = (col: string, field: string, kind: Kind = 'text'): Column => ({
+  col,
+  field,
+  kind,
+});
 
 /** vote-engine's `H16`: the first 16 bytes of SHA-256 of the text, as hex. */
 export const h16 = (text: string): string => sha256(text).slice(0, 32);
@@ -68,7 +73,7 @@ export function msOf(canonical: string): number {
 /** Milliseconds since the epoch as a canonical datetime, to the second. */
 export const canonicalOf = (ms: number): string => new Date(ms).toISOString().slice(0, 19);
 
-/** Each translated table, by its name upstream. */
+/** Each converted table, by its name upstream. */
 export const NETWORK_TABLES: Readonly<Record<string, TableMap>> = {
   Authority: {
     concept: key(AUTHORITY),
@@ -91,7 +96,12 @@ export const NETWORK_TABLES: Readonly<Record<string, TableMap>> = {
       c('NumberRequiredTSAs', 'tsaNeed', 'int'),
       c('ElectionType', 'electionType'),
     ],
-    derived: [{ col: 'Hash', from: (b) => (typeof b.id === 'string' ? h16(b.id) : null) }],
+    derived: [
+      {
+        col: 'Hash',
+        from: (b) => (typeof b.id === 'string' ? h16(b.id) : null),
+      },
+    ],
   },
   Admin: {
     concept: key(ADMIN),
@@ -172,7 +182,7 @@ const byConcept = new Map(
 
 const toBody = (table: string, row: Row): Record<string, unknown> => {
   const m = NETWORK_TABLES[table];
-  if (!m) throw new Error(`T does not translate upstream table ${table}`);
+  if (!m) throw new Error(`no conversion for upstream table ${table}`);
   const out: Record<string, unknown> = {};
   for (const { col, field, kind } of m.columns) {
     const v = row[col];
@@ -183,7 +193,7 @@ const toBody = (table: string, row: Row): Record<string, unknown> => {
 
 const toRow = (concept: string, body: Readonly<Record<string, unknown>>): Row => {
   const m = byConcept.get(concept);
-  if (!m) throw new Error(`T has no back-map for ${concept}`);
+  if (!m) throw new Error(`the conversion has no back-map for ${concept}`);
   const out: Record<string, SqlValue> = {};
   for (const { col, field, kind } of m.columns) {
     const v = body[field];
@@ -196,17 +206,17 @@ const toRow = (concept: string, body: Readonly<Record<string, unknown>>): Row =>
 const tableOf = new Map(Object.keys(NETWORK_TABLES).map((t) => [rowConcept(t), t]));
 
 /** The back-map: vt's records of these concepts to upstream's rows. */
-const BACK: Translation<Readonly<Record<string, unknown>>, Row> = {
-  name: 'T⁻¹ network family',
+const BACK: Conversion<Readonly<Record<string, unknown>>, Row> = {
+  name: 'conversion⁻¹ network family',
   concepts: Object.fromEntries(
     Object.entries(NETWORK_TABLES).map(([table, m]) => [m.concept, rowConcept(table)]),
   ),
   body: (concept, body) => toRow(concept, body),
 };
 
-/** T on the network family: upstream's rows to vt's records, with the back-map. */
-export const NETWORK_T: Translation<Row, Readonly<Record<string, unknown>>> = {
-  name: 'T network family',
+/** The conversion on the network family: upstream's rows to vt's records, with the back-map. */
+export const NETWORK_CONVERSION: Conversion<Row, Readonly<Record<string, unknown>>> = {
+  name: 'conversion network family',
   concepts: Object.fromEntries(
     Object.entries(NETWORK_TABLES).map(([table, m]) => [rowConcept(table), m.concept]),
   ),

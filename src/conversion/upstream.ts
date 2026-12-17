@@ -1,5 +1,5 @@
 /**
- * Upstream VoteTorrent's state as records, the left side of the translation T (plan task 1.4,
+ * Upstream VoteTorrent's state as records, the left side of the conversion (plan task 1.4,
  * ADR-0007, ADR-0009).
  *
  * A row of an upstream table is a record of the concept `upstream/<Table>@1`. Its body is the row's
@@ -11,7 +11,7 @@
  * Upstream's reads are here too, written from what its engines select (vote-engine's
  * `NetworkEngine.getDetails` and `AuthorityEngine.getAdminDetails`, and the `CurrentAdmin` view of
  * `upstream/gotchoices/votetorrent/packages/vote-core/schema/votetorrent.qsql`), so that a view vt
- * computes from T of a state can be compared with the one upstream computes from the state itself
+ * computes from the conversion of a state can be compared with the one upstream computes from the state itself
  * (law G3). They read only what the `network` and `admin` verbs answer.
  *
  * @module
@@ -53,7 +53,7 @@ interface Shape {
 const s = (v: SqlValue | undefined): string => String(v);
 
 /**
- * The tables T translates so far, in an order where a foreign key names only an earlier table. The
+ * The tables the conversion covers so far, in an order where a foreign key names only an earlier table. The
  * entity of each row comes from its primary key, as the schema declares it.
  */
 export const SHAPES: Readonly<Record<string, Shape>> = {
@@ -132,7 +132,7 @@ export function upstreamLog(state: UpstreamState): PenLog<Row> {
     out.push(...recs);
   }
   for (const table of Object.keys(state))
-    if (!(table in SHAPES)) throw new Error(`T does not translate upstream table ${table} yet`);
+    if (!(table in SHAPES)) throw new Error(`no conversion for upstream table ${table} yet`);
   return PenLog.of(out);
 }
 

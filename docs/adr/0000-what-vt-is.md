@@ -14,7 +14,7 @@ or improving them."
    FRET, and the two stacks bisimilar. ADR-0010.)*
 2. **It is bisimilar to upstream `vt`** (`gotchoices/votetorrent`, `packages/vote-cli`, at
    `feat/VoterConnectNetwork` `a8b3835`): for every verb in `docs/spec/verbs.md`, the same seeded
-   script through both gives related answers, and their views agree through a translation of records.
+   script through both gives related answers, and their views agree through a conversion of records.
    ADR-0009 defines the relation and how it is checked.
 3. **It follows VoteTorrent's core specs** (`doc/election.md`, `doc/registration.md`,
    `doc/administration.md`, `doc/invitations.md`, `doc/encryption-formats.md`, `doc/architecture.md`)
@@ -59,7 +59,7 @@ there."
    allows that, and still refuses a kept law going back on the list.
 3. **Schema and validation are vt's own, and so is what is built on them**: record shapes, ids,
    encodings, signatures, and where and how a record is checked. Decision 2 already compares states
-   through the translation T, not row by row (X1, X2, X6); this makes that the rule rather than a
+   through the conversion, not row by row (X1, X2, X6); this makes that the rule rather than a
    list of exceptions. Where such a difference shows in a verb's answer it still gets a row in
    `docs/spec/deviations.md`, because the row tells the checker what to compare instead, and the row
    needs no case beyond keeping the intent.

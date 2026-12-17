@@ -353,3 +353,13 @@ while the id stays put. It is the right long-term shape if key replacement is wa
 changes what a user id is, the founding records, the directory, and the user history reads, in one
 step. Until vt's identity is a stored id, a replacement is a refusal rather than a silent reset.
 
+## Amendment, 2026-12-17: translation is called conversion
+
+T and "translation" undersold what this is for and read as if vt rewrote upstream's meaning. The
+map exists to check the bisimulation at the level of state: upstream's stored rows, converted to
+vt's records, give the same views. It is called the conversion from now on, and lives in
+`src/conversion/` (was `src/translation/`), with `NETWORK_CONVERSION` (was `NETWORK_T`). The amendments
+above keep their wording; read T and translation there as the conversion. `@cosys/meta` names the
+shape `Translation`, and its `translate`, `translateLog`, `roundTrips` and `commutes` keep their
+names; vt imports the type as `Conversion`. "Normalisation" was not used, because it already
+names what the differential runner strips from answers (`test/diff/normalise.ts`).

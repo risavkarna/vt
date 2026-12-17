@@ -51,7 +51,7 @@ import { liveAssociations } from '../election/registrant';
 import { found as founding, userIdOf } from '../governance/found';
 import { acceptedInvitees, inviteeOf, type Invitee } from '../governance/invite';
 import { Directory, Signer } from '../signing';
-import { canonicalOf, h16 } from '../translation/network';
+import { canonicalOf, h16 } from '../conversion/network';
 import { validate } from '../validation';
 import { TokenRefused } from '../vault';
 import { adminView, networkView } from '../views/governance';

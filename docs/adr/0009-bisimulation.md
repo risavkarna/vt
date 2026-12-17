@@ -5,7 +5,7 @@
 ## The relation
 
 Let U be upstream `vt` and C be CoSys `vt`. A state of each is the set of records its peers hold.
-T is the translation from upstream rows to CoSys records (ADR-0007, plan task 1.4), written from
+The conversion maps upstream rows to CoSys records (called translation T until 2026-12-17) (ADR-0007, plan task 1.4), written from
 upstream's schema, a copy of which is in tda at `upstream/gotchoices/votetorrent/` (Risav, 2026-12-10).
 
 States u of U and c of C are related, u R c, when:
@@ -46,7 +46,7 @@ script. The runner reads upstream at a pinned commit, built from a clone outside
 
 ## Laws
 
-C3 (doors), G2 (handler independence), G3 (views commute with translation).
+C3 (doors), G2 (handler independence), G3 (views commute with conversion).
 
 ## Amendment, 2026-12-10: what the runner compares, from the first build (plan 0.3)
 

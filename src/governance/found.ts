@@ -1,6 +1,6 @@
 /**
- * Founding a network (plan 2.1, the `found` verb): the records an officer writes, in the shapes T
- * gives upstream's rows (`src/translation/network.ts`), so vt's reads and upstream's agree (law G3).
+ * Founding a network (plan 2.1, the `found` verb): the records an officer writes, in the shapes the
+ * conversion gives upstream's rows (`src/conversion/network.ts`), so vt's reads and upstream's agree (law G3).
  *
  * A founding writes, all by the founding officer: the officer as a user of the new network with
  * the officer's key, an authority, its first administration with the officer as its one officer,
@@ -22,7 +22,7 @@ import type { Rec } from '@cosys/meta';
 
 import { ADMIN, AUTHORITY, NETWORK, OFFICER, USER, USER_KEY, key } from '../concepts';
 import { record } from '../records';
-import { canonicalOf, h16 } from '../translation/network';
+import { canonicalOf, h16 } from '../conversion/network';
 
 /** Upstream's founding thresholds: one signature for each of these scopes. */
 export const FOUNDING_THRESHOLDS = [
