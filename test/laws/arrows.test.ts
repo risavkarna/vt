@@ -19,7 +19,7 @@ import type { Gen } from '@cosys/meta';
 import { expect } from 'vitest';
 
 import { memoryStorage } from '../../src/boxes/storage';
-import { key, sharedRegistry } from '../../src/concepts';
+import { sharedRegistry } from '../../src/concepts';
 import { Door } from '../../src/door';
 import { answer, challenge, decideAssociation, decideRequest } from '../../src/election/ceremony';
 import { VOTER, setup } from '../support/ceremony';

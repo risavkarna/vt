@@ -15,7 +15,6 @@ const base = JSON.parse(
   readFileSync(new URL('../../scenarios/full-election.json', import.meta.url), 'utf8'),
 ) as Script;
 const BASE_VOTERS = new Set(['va', 'vb', 'vc', 'vd']);
-const isBaseVoter = (step: Step): boolean => BASE_VOTERS.has(step.as);
 
 export function widened(n: number): Script {
   const voters = Array.from({ length: n }, (_, i) => `v${i + 1}`);
