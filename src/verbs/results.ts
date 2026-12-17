@@ -42,6 +42,8 @@ import { assertTestParty, directoryOf, held, openNetwork, pickArgs } from './off
 import { tokenRefused, verbRefusal } from './refusals';
 
 export const RESULTS_POLL_MS = 5_000;
+/** The least time a voter's results read gives a fetch of the counted records. */
+export const RESULTS_FETCH_MIN_MS = 10_000;
 export const RESULTS_WAIT_MAX_MS = 600_000;
 const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const NEEDLE_FILE_MAX_BYTES = 4096;
@@ -306,7 +308,15 @@ function agreementSha256(r: Tallied, opened: string, pub: ReturnType<typeof publ
   );
 }
 
-async function results(peer: Peer, args: Answer): Promise<Answer> {
+/**
+ * The results read. `before` runs ahead of each poll, given the election and the time left: a
+ * voter fetches the counted records it does not receive there (interest sets, voter blocks).
+ */
+async function results(
+  peer: Peer,
+  args: Answer,
+  before?: (electionId: string, network: string, leftMs: number) => Promise<void>,
+): Promise<Answer> {
   const began = Date.now();
   const a = argsOf(args);
   pickArgs(a, RESULTS_ARGS);
@@ -338,6 +348,11 @@ async function results(peer: Peer, args: Answer): Promise<Answer> {
   let all: PenLog;
   for (;;) {
     polls++;
+    await before?.(
+      electionId,
+      String(a.network),
+      Math.max(RESULTS_FETCH_MIN_MS, waitMs - (Date.now() - started)),
+    );
     all = await everything(peer);
     r = resultsOf(all, electionId);
     const p = r.status === 'tallied' ? publication(all, r) : null;

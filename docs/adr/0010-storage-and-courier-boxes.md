@@ -489,3 +489,59 @@ joiner is sent thousands of records, which interest sets now leave to officers a
 The first run also showed the officer's replication round filtering the log once per member; it now
 reads the log once per round (`membersOf`), which brought the join verb at 64 voters from 25 ms to
 11 ms.
+
+## Amendment, 2026-12-17 (later): voter blocks, and the count done once
+
+*Context.* Run whole through the world at 256, 512 and 1,024 voters, an election took 7.7 s,
+16.2 s and 38.2 s, and two costs grew with the electorate after interest sets. Every voter held
+every vote block, its consents and its stamps, one block to sixteen voters, so a voter's store grew
+by a block per sixteen voters (62,500 blocks a voter at a million), and on the daemons every
+device-signed block or consent made its registrant's chain an ancestor for every voter (the limit
+above). And every read that needed the count (`tally`, `publish`, `results`, `certify-election`,
+`certifications`) counted from the start: it opened every vote again with the released secret, and
+looked up each block's TSA stamps with a pass over the whole log, so `publish` took 3.9 s at 1,024
+voters and grew by 3.8 ms a voter.
+
+*Decision, voter blocks.* A vote block, a consent to it and a TSA's stamp on it are the counted
+records (`countedFor`). A voter receives one only when it is its own: a block it is among the
+voters of, its consent, the stamps on its block. It goes by its own name and by the registrants its
+own requests carry (on the daemons a block names registrants). Its ancestry is the registrants
+whose devices signed its own blocks, not every caster. Officers and auditors receive every record
+as before; so do keyholders and TSAs, which the daemons recognise by what they write (key
+ceremony, release and witness records) and by the election's own lists, since a keyholder checks
+every block before it releases and a TSA stamps every block. The rule is still a function of
+records only and grows with the log.
+
+A voter's receipt reads its own block. Its `results` read recounts, as upstream's does, so it
+fetches the election's counted records first (`countSetOf`): in the world from an officer; on the
+daemons from the officers it joined through (`Cadre.fetch`), which send the records it lacks by
+range summary, each after the paperwork its door checks a device's signature against, and then the
+count and digest of the counted set. The records arrive as any pushed record does, through the
+arrival door. The request carries no key, so an officer's peer sends only to the party it admitted
+that member from, never to a party the request names, and a member that holds the whole set is sent
+only the answer. A voter that never reads results never holds another voter's block.
+
+*Decision, count once.* A block's votes are opened once (`openVotes`), memoised on a digest of the
+released secret and a digest of the votes with their election and ballot, which is everything
+`openVote` reads, so a hit is exactly what opening again gives. A tally reads every block's stamps
+in one pass over the log (`blockTimes`). Opening a vote does its ECDH on OpenSSL (ADR-0002,
+amendment of the same day), so the first count is about six times faster too.
+
+*Measured*, whole elections in the world, the same scenario as before:
+
+| voters | whole election | a voter's store | all stores | `publish` | `send` |
+| --- | --- | --- | --- | --- | --- |
+| 256 | 7.7 s → 2.4 s | 52 → 37 | 16,008 → 12,183 | 967 → 10.5 ms | 4.3 → 3.4 ms |
+| 512 | 16.2 s → 5.1 s | 68 → 37 | 39,944 → 24,103 | 22 ms | 3.4 ms |
+| 1,024 | 38.2 s → 15 s | 100 → 37 | 112,392 → 47,943 | 3,887 → 29 ms | 7.5 → 3.6 ms |
+
+The 512-voter `publish` and `send` were not timed before the change. A voter's store no longer grows
+with the electorate. The counting tally at 1,024 voters takes
+about 0.35 ms a vote the first time and reuses that after. What still grows is `approve` (1.0 ms
+to 3.3 ms a call), which scans the log for the voter's paperwork; indexed reads are its fix.
+
+*Rejected.* A published tally record a voter trusts in place of its recount: upstream's voter
+recounts and compares with the published root, and a voter that trusts the officers' tally checks
+less. It stays possible as a cheaper read beside the recount. Fetching on the pool channel: it
+answers whatever party a request names, so a fetch there could be aimed at anyone. Memoising the
+whole tally on the log: a log changes with every record, and the votes are what cost.

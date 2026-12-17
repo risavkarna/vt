@@ -32,7 +32,7 @@ import type { FinalBody } from './election/vote';
 import { Keyholder } from './election/keys';
 import { VoterDevice } from './election/vote';
 import { sha256 } from './records';
-import { ancestorsOf, signedFor, wants } from './interest';
+import { ancestorsOf, countSetOf, signedFor, wants } from './interest';
 import { Directory, Signer, signatureRefusal, type Signed } from './signing';
 import { validate, type Doorway } from './validation';
 
@@ -204,6 +204,25 @@ export class World {
       const left = await p.courier.deposit(to, r);
       if (left !== 'deposited') throw new Error(`refused: ${other}'s mailbox is full`);
     }
+  }
+
+  /**
+   * A voter's recount reads every counted record of the election, which a voter does not receive
+   * (interest sets, voter blocks): an officer sends it those it lacks, each after the paperwork its
+   * door checks a signature against, and they arrive through its door as any record does. Answers
+   * how many were sent; a party that receives every record is sent none.
+   */
+  async fetchCount(name: string, electionId: string): Promise<number> {
+    const me = this.party(name);
+    if (me.role === 'officer' || me.full === true) return 0;
+    const officer = [...this.parties.values()].find((p) => p.role === 'officer');
+    if (!officer) return 0;
+    const held = await this.log(name);
+    const { records } = countSetOf(await this.log(officer.name), electionId);
+    const missing = records.filter((r) => !held.has(r.id));
+    for (const r of missing) await this.send(officer, name, r);
+    if (missing.length > 0) await this.settle();
+    return missing.length;
   }
 
   /** The internal step: every party takes what was handed to it and empties its mailbox. */

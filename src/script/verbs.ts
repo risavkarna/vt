@@ -275,7 +275,10 @@ const voter: Readonly<Record<string, Verb>> = {
       );
     return { found: block !== undefined };
   },
+  /** The voter's recount: the counted records it does not hold come from an officer first. */
   async results(w, actor, a) {
+    const { id } = await electionOf(w, actor, a);
+    await w.fetchCount(actor, id);
     return officer['results'] ? officer['results'](w, actor, a) : {};
   },
   /** The election's keyholders and how many have released their shares. */

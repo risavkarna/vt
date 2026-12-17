@@ -528,7 +528,14 @@ signature tasks, elections and election.
       and the join verb takes 11 ms instead of 165 ms. Open: once casting starts, every consent a
       device signs makes its registrant's chain an ancestor for every voter, so replication after
       casting grows again; next is consents to officers and auditors only, measured on a daemon
-      sweep through casting.)*
+      sweep through casting.)* *(Later the same day: closed by 7.7.)*
+
+- [x] **7.7 Voter blocks and the count done once.** A voter receives only its own counted records
+      and fetches the rest to recount; a block's votes are opened once, on OpenSSL's ECDH
+      (ADR-0010 and ADR-0002, amendments of 2026-12-17). *C6, F5, X12.* *(2026-12-17, landed:
+      `countedFor` and `countSetOf` in `src/interest.ts`, `Cadre.fetch`, `openVotes`,
+      `blockTimes`, `src/ecies.ts`. At 1,024 voters in the world an election takes 15 s instead of
+      38.2 s and a voter holds 37 records at any size. Open: `approve` still scans the log.)*
 
 7.1 and 7.2 can start as soon as track 0 is done; the in-process boxes carry tracks 1 to 6 until then.
 
