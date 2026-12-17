@@ -177,6 +177,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     CONCEPTS_FOR[role](),
     (u) => cadre.admitted(u),
     role !== 'officer',
+    opts.posture === 'test' ? 0 : undefined,
   );
   let courierNow: CourierBox | null = null;
   const replicator = new Replicator(

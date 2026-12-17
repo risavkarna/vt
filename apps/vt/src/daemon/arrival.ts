@@ -247,8 +247,18 @@ export function arrivalDoor(
    * associated device: so it can check the vote blocks and consents it counts (track 5).
    */
   asMember = false,
+  /**
+   * The shortest administration-change delay this peer admits: a peer run for a test party admits
+   * what its own officer may propose with `--delay-ms`, as `Doorway.adminDelayMs` says; otherwise
+   * a change proposed with a short delay is refused here though its proposer took it (2026-12-18).
+   */
+  adminDelayMs?: number,
 ): ArrivalDoor {
-  const at: { concepts: Concepts; directory: Directory | null } = { concepts, directory: null };
+  const at: { concepts: Concepts; directory: Directory | null; adminDelayMs?: number } = {
+    concepts,
+    directory: null,
+    ...(adminDelayMs === undefined ? {} : { adminDelayMs }),
+  };
   const door = new Door(storage, at);
   const st: HeldState = {
     ref: PenLog.empty(),
@@ -281,9 +291,7 @@ export function arrivalDoor(
     }
     const ok = (user: string): boolean =>
       state.named.has(user) || extraNames.includes(user) || member(user);
-    const keys = offered.filter(
-      (r) => r.concept === key(USER_KEY) && ok(String(bodyOf(r).user)),
-    );
+    const keys = offered.filter((r) => r.concept === key(USER_KEY) && ok(String(bodyOf(r).user)));
     const vote = (r: Rec): boolean =>
       r.concept === key(VOTE_BLOCK) || r.concept === key(VOTE_BLOCK_VOTER);
     const offeredVote = offered.some(vote);

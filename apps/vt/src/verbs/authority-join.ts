@@ -17,13 +17,19 @@ import { isAbsolute } from 'node:path';
 
 import { bytesToHex, signingPublicKey } from '@cosys/crypto';
 
-import { NETWORK, key } from '../concepts';
+import type { Rec } from '@cosys/meta';
+
+import { NETWORK, USER, USER_KEY, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
-import { userIdOf } from '../governance/found';
+import { KEY_LIFETIME_MS, MEMBER_KEY, userIdOf } from '../governance/found';
 import { decodeJoinCode, digestOf, foundingOf, type JoinCode } from '../governance/join-code';
+import { record } from '../records';
 import { readPrivate } from '../secret-files';
+import { Signer } from '../signing';
+import { validate } from '../validation';
 import { TokenRefused } from '../vault';
+import { directoryOf, held as heldLog, networkByHash } from './officer';
 import { Refusal, networkVerbError, tokenRefused } from './refusals';
 
 export const JOIN_TIMEOUT_MIN_MS = 10_000;
@@ -124,20 +130,36 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
   if (a.tokenFile === undefined) throw networkVerbError('token-required');
   if (!isAbsolute(a.tokenFile)) throw networkVerbError('secret-path-relative');
   let pub: string;
+  let secret: Uint8Array;
   // Upstream's `ensureAuthorityUser` makes the device's key on its first use without unwrapping it,
   // and unwraps the key it already holds to check the token against it on every later use.
   const held = peer.vault.publicKey() !== null;
   try {
-    const { secret } = peer.vault.key(a.tokenFile);
+    ({ secret } = peer.vault.key(a.tokenFile));
     pub = bytesToHex(signingPublicKey(secret));
-    secret.fill(0);
   } catch (e) {
     if (e instanceof TokenRefused) throw tokenRefused(e.operation);
     throw e;
   }
+  try {
+    return await joinWith(peer, a, dec.code, networkHash, timeoutMs, pub, secret, held);
+  } finally {
+    secret.fill(0);
+  }
+}
+
+async function joinWith(
+  peer: Peer,
+  a: { readonly userName?: string },
+  code: JoinCode,
+  networkHash: string,
+  timeoutMs: number,
+  pub: string,
+  secret: Uint8Array,
+  held: boolean,
+): Promise<Answer> {
   const me = userIdOf(pub);
   if (held) peer.authPrompts++;
-  const code = dec.code;
   const began = performance.now();
   const answer = (outcome: string, admittedVia: string, steps: string[]): Answer => ({
     networkHash8: networkHash.slice(0, 8),
@@ -167,7 +189,65 @@ export async function authorityJoin(peer: Peer, args: Answer): Promise<Answer> {
   // Upstream's owner set gains the node this device joined through: two keyholders admitted by the
   // same officer's peer read the same owner set (the release script's readbacks).
   for (const party of peer.cadre.parties()) peer.owners.add(party, null);
+  if (peer.info.role === 'officer')
+    await ensureUser(peer, networkHash, me, pub, secret, a.userName);
   return answer(joined.outcome, joined.admittedVia, ['admitting', 'syncing', 'verifying', 'done']);
+}
+
+/** Upstream's `PERSON_TEXT_RE`. */
+const PERSON_TEXT = /^[\p{L}\p{N} .,'()&-]{1,80}$/u;
+
+/**
+ * Upstream's `ensureAuthorityUser`: an officer's device that joined a network holds a user there,
+ * named by `--user-name`, with its key, as a keyholder's seat makes one on accepting. Without it the
+ * device could not accept an officer invitation, whose answer names its user (2026-12-18: a second
+ * officer could not be added on daemons). Written once; a device that holds a user writes nothing.
+ */
+async function ensureUser(
+  peer: Peer,
+  networkHash: string,
+  me: string,
+  pub: string,
+  secret: Uint8Array,
+  userName: string | undefined,
+): Promise<void> {
+  let all = await heldLog(peer);
+  const net = networkByHash(all, networkHash);
+  if (!net) return;
+  const network = String((net.body as { id?: unknown }).id);
+  const mine = (r: Rec): boolean =>
+    r.concept === key(USER) &&
+    (r.body as { id?: unknown }).id === me &&
+    (r.body as { network?: unknown }).network === network;
+  if (all.records().some(mine)) return;
+  const name = userName !== undefined && PERSON_TEXT.test(userName) ? userName : 'Officer';
+  const now = Date.now();
+  const user = record({
+    concept: key(USER),
+    author: me,
+    stamp: now,
+    entity: `network/${network}/user/${me}`,
+    body: { id: me, name, network },
+  });
+  const userKey = record({
+    concept: key(USER_KEY),
+    author: me,
+    stamp: now,
+    entity: `network/${network}/user/${me}/key/${pub}`,
+    refs: [{ role: 'of', target: user.id }],
+    body: { user: me, network, type: MEMBER_KEY, key: pub, expiration: now + KEY_LIFETIME_MS },
+  });
+  const signer = new Signer(me, 'person', secret);
+  const own = [signer.sign(user), signer.sign(userKey)];
+  for (const r of own) {
+    const v = validate(r, all, {
+      concepts: peer.concepts,
+      directory: directoryOf(all, { id: me, key: pub }),
+    });
+    if (v !== 'valid') throw networkVerbError('join-user-refused');
+    all = all.append(r);
+  }
+  for (const r of own) await peer.storage.append(r);
 }
 
 /** Peers whose authority user is made: the token opened for it once. */

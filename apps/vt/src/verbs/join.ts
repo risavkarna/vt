@@ -18,6 +18,8 @@ import { bytesToHex, signingPublicKey } from '@cosys/crypto';
 
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
+import { USER_KEY, key } from '../concepts';
+import { managersOf } from '../election/setup';
 import { userIdOf } from '../governance/found';
 import {
   decodeJoinCode,
@@ -75,7 +77,26 @@ async function mint(peer: Peer, args: Answer): Promise<Answer> {
   const network = String((net.body as Body).id);
   const founding = foundingOf(log.records(), network);
   const me = userIdOf(pub);
-  if (founding[0]?.author !== me) throw networkVerbError('not-founding-officer');
+  // The founding officer mints, as upstream's; so does any `vrg` officer of the network's
+  // authority, admitting voters on its own peer and taking their intake (deviation X13: one
+  // officer serialised every join). The code names the network's founder either way, whose key
+  // the joiner checks the founding records against.
+  const founder = founding[0]?.author;
+  const authority = String((net.body as Body).authority);
+  const vrg = managersOf(log, authority, Date.now(), 'vrg')?.officers ?? [];
+  if (founder !== me && !vrg.includes(me)) throw networkVerbError('not-founding-officer');
+  const founderKey =
+    founder === me
+      ? pub
+      : String(
+          (
+            log
+              .records()
+              .find((r) => r.concept === key(USER_KEY) && (r.body as Body).user === founder)
+              ?.body as Body | undefined
+          )?.key ?? '',
+        );
+  if (founder === undefined || founderKey === '') throw networkVerbError('not-founding-officer');
   // A peer with no address another can reach it at cannot be a code's member.
   if (peer.relays.length === 0) throw networkVerbError('not-reachable');
   const members = peer.relays.map((r) => `${r}/p2p-circuit/p2p/${peer.info.peerId}`);
@@ -88,7 +109,7 @@ async function mint(peer: Peer, args: Answer): Promise<Answer> {
     networkHash: a.networkHash,
     name,
     digest,
-    founder: { user: me, key: pub },
+    founder: { user: founder, key: founderKey },
     invitation: pass,
     members,
   };

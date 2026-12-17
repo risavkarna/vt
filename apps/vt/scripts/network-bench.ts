@@ -395,20 +395,12 @@ async function main(): Promise<void> {
       net,
       '--expect-name',
       'River Town',
+      '--user-name',
+      `Officer ${String(k)}`,
       ...t,
     );
     await retried(`${label} accept`, () =>
-      cli(
-        'officer',
-        label,
-        'accept-invite',
-        ...n,
-        '--kind',
-        'officer',
-        '--share-file',
-        share,
-        
-      ),
+      cli('officer', label, 'accept-invite', ...n, '--kind', 'officer', '--share-file', share),
     );
     const pub = new Vault(dirOf(label)).publicKey();
     if (pub === null) throw new Error(`${label} has no key`);
@@ -528,6 +520,7 @@ async function main(): Promise<void> {
   let stop: string | null = null;
   const report = async (): Promise<void> => {
     const total = totalRss();
+    if (joined === windowFrom) return;
     if (
       (joined & (joined - 1)) === 0 ||
       (EVERY > 0 && joined % EVERY === 0) ||

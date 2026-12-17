@@ -545,3 +545,36 @@ recounts and compares with the published root, and a voter that trusts the offic
 less. It stays possible as a cheaper read beside the recount. Fetching on the pool channel: it
 answers whatever party a request names, so a fetch there could be aimed at anyone. Memoising the
 whole tally on the log: a log changes with every record, and the votes are what cost.
+
+## Amendment, 2026-12-18: officer cohorts, and pushes that follow what is new
+
+The network bench (daemons over the TCP relay, one officer) put a join at 0.45 s with one voter and
+0.9 s at 2,048, about 0.23 ms more for each voter already in: at a million voters, four minutes a
+join and years for the electorate through one officer. Two causes, each changed here.
+
+*Pushes.* After every write the replicator walked every member, and the cadre read every member's
+file from disk to list them. The cadre now reads its write-once files once and keeps a roster in
+step with each write; the replicator keeps an interest index that grows with the log
+(`Interests`), and a push visits only the parties its new records can owe something to
+(`touchedBy`), the officers and workers, parties to be checked in full (new, or whose retry wait is
+over), and four parties in turn, checked in full. On an officer's store every per-voter record
+touches at most two users; only founding and election-wide records touch every member. A law checks
+that a user a batch does not touch is owed nothing from it.
+
+*One officer.* Every join went through the founding officer, who alone minted codes and whose
+intake key every request was sealed to. Now intake runs on every `vrg` officer, each serving the
+voters it admits (deviation X13): any `vrg` officer mints codes, an admission names the officer, the
+voter seals its requests to that officer's key, and the officer that decided a registration takes
+its association steps. With one officer holding a key, every answer is upstream's. Bringing a
+second officer up on daemons also needed its device's user record, which an officer's `join` now
+writes (upstream's `ensureAuthorityUser`), and a test-party daemon that admits the short
+administration delays its own officer may propose.
+
+Two faults the bench found on the way: a pass counted every member of the network against its
+uses, so no network grew past 1,000 voters; and the store re-read and parsed its whole table on
+every read.
+
+*Rejected.* A tree of relaying peers below the officers, before cohorts: cohorts split the work that
+was serialised (intake) without a new replication shape. Sharding by a hash of the voter alone:
+requests would cross officers through the founder for every step. Keeping upstream's founding-only
+`mint` and sending every admission through the founder: the founder stays the bottleneck.
