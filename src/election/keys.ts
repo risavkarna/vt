@@ -65,6 +65,7 @@ import {
   KEY_RELEASE,
   key,
 } from '../concepts';
+import { openSealed } from '../ecies';
 import { canonicalJson, record } from '../records';
 import type { ElectionBody } from './election';
 import { witnessedAt } from './witness';
@@ -608,6 +609,32 @@ export function releaseCount(
   return { released: authors.size, need: e.keyholderNeed };
 }
 
+/**
+ * Each block's votes, opened once (count once): by the released secret's digest and the digest of
+ * the votes, their election and their ballot, so a read that counts again reuses what an earlier
+ * one opened instead of decrypting every vote again. Both digests cover everything `openVote`
+ * reads, so a hit is exactly what opening again would give. The map is cleared when it fills.
+ */
+const openedVotes = new Map<string, readonly (string | null)[]>();
+const OPENED_MAX = 100_000;
+
+/** The votes of one block, opened with `secret`, as `openVote` opens each. */
+export function openVotes(
+  secret: Uint8Array,
+  votes: readonly string[],
+  electionId: string,
+  ballot: string,
+): readonly (string | null)[] {
+  const k = `${sha256Hex(secret)}\u0000${sha256Hex(new TextEncoder().encode(canonicalJson({ votes, electionId, ballot })))}`;
+  let out = openedVotes.get(k);
+  if (out === undefined) {
+    out = votes.map((v) => openVote(secret, v, electionId, ballot));
+    if (openedVotes.size >= OPENED_MAX) openedVotes.clear();
+    openedVotes.set(k, out);
+  }
+  return out;
+}
+
 /** A vote as a block carries it: sealed to the election key, bound to its election and ballot. */
 export function sealVote(
   groupKey: string,
@@ -632,7 +659,7 @@ export function openVote(
 ): string | null {
   const [epk, nonce, ct] = sealed.split('.');
   if (!epk || !nonce || !ct) return null;
-  const pt = openWith(secret, { epk, nonce, ct }, BALLOT_INFO);
+  const pt = openSealed(secret, { epk, nonce, ct }, BALLOT_INFO);
   if (!pt) return null;
   try {
     const v = JSON.parse(new TextDecoder().decode(pt)) as {

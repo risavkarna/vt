@@ -15,9 +15,9 @@ import { sealCounts, type PenLog, type Rec } from '@cosys/meta';
 import { ANCHOR, RESULT_SEAL, VOTE_BLOCK, key } from '../concepts';
 import { canonicalJson, record, sha256 } from '../records';
 import { officerRule, type ElectionBody } from './election';
-import { openVote, releasedSecret } from './keys';
+import { openVotes, releasedSecret } from './keys';
 import type { FinalBody } from './vote';
-import { blockTime, witnessedAt } from './witness';
+import { blockTimes, witnessedAt } from './witness';
 
 export const POOL_MIN = 3;
 export const POOL_MAX = 16;
@@ -152,6 +152,7 @@ export function tally(
   // branch's VoteBlockTimestamp), else its own stamp, as before tokens existed.
   const cutoff = Math.min(closedAt, election.castingCloses);
   const onRoll = new Set(roll);
+  const timeOf = blockTimes(log, election);
   const counts: Record<string, Record<string, number>> = {};
   for (const b of election.ballots) counts[b.id] = Object.fromEntries(b.options.map((o) => [o, 0]));
   const seen = new Map<string, Set<string>>();
@@ -163,7 +164,7 @@ export function tally(
     if (b.election !== electionId) continue;
     const ballot = counts[b.ballot];
     if (!ballot) excluded.push({ block: r.id, reason: 'no such ballot' });
-    else if (blockTime(log, election, r) < election.castingOpens || blockTime(log, election, r) >= cutoff)
+    else if (timeOf(r) < election.castingOpens || timeOf(r) >= cutoff)
       excluded.push({ block: r.id, reason: 'stamped outside the casting period' });
     else if (b.votes.length !== b.voters.length)
       excluded.push({ block: r.id, reason: 'votes and voters differ in number' });
@@ -172,7 +173,7 @@ export function tally(
     else if (!b.voters.every((v) => onRoll.has(v)))
       excluded.push({ block: r.id, reason: 'a voter is not on the roll' });
     else {
-      const choices = b.votes.map((v) => openVote(secret, v, electionId, b.ballot));
+      const choices = openVotes(secret, b.votes, electionId, b.ballot);
       if (!choices.every((c): c is string => c !== null && c in ballot)) {
         excluded.push({ block: r.id, reason: 'a vote does not open to an option' });
         continue;
