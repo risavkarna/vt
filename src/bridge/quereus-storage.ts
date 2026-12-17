@@ -25,8 +25,8 @@
 
 import { Database } from '@quereus/quereus';
 import { PenError, PenLog, penGuard, type Rec } from '@cosys/meta';
-import Sqlite from 'better-sqlite3';
 
+import { openSqliteMirror } from '../boxes/sqlite';
 import type { Quarantined, StorageBox } from '../boxes/storage';
 
 const SCHEMA = [
@@ -97,23 +97,19 @@ export async function openQuereusStorage<B = unknown>(
   };
 
   // The SQLite backend (path given): replay held rows into Quereus now; mirror new ones below.
-  const mirror = path !== undefined && path !== ':memory:' ? new Sqlite(path) : null;
+  const mirror = path !== undefined && path !== ':memory:' ? openSqliteMirror(path) : null;
   let mirrorClosed = false;
   if (mirror !== null) {
     mirror.exec(MIRROR_SCHEMA);
-    const heldRows = mirror
-      .prepare('select id, stamp, rec from records order by stamp, id')
-      .all() as { id: string; stamp: number; rec: string }[];
+    const heldRows = mirror.all<{ id: string; stamp: number; rec: string }>(
+      'select id, stamp, rec from records order by stamp, id',
+    );
     for (const r of heldRows) await db.exec(INSERT, [r.id, r.stamp, r.rec] as never);
-    const aside = mirror
-      .prepare('select seq, rec, reason, at from quarantine order by seq')
-      .all() as { seq: number; rec: string; reason: string; at: number }[];
+    const aside = mirror.all<{ seq: number; rec: string; reason: string; at: number }>(
+      'select seq, rec, reason, at from quarantine order by seq',
+    );
     for (const q of aside) await db.exec(ASIDE, [q.seq, q.rec, q.reason, q.at] as never);
   }
-  const mirrorInsert = mirror?.prepare('insert into records (id, stamp, rec) values (?, ?, ?)');
-  const mirrorAside = mirror?.prepare(
-    'insert into quarantine (seq, rec, reason, at) values (?, ?, ?, ?)',
-  );
   const held = async (asOf?: number): Promise<PenLog<B>> => {
     const log = PenLog.of(
       (await rows<{ rec: string }>(ALL)).map((r) => JSON.parse(r.rec) as Rec<B>),
@@ -142,7 +138,11 @@ export async function openQuereusStorage<B = unknown>(
           }
         }
         await db.exec(INSERT, [record.id, record.stamp, JSON.stringify(record)] as never);
-        mirrorInsert?.run(record.id, record.stamp, JSON.stringify(record));
+        mirror?.run('insert into records (id, stamp, rec) values (?, ?, ?)', [
+          record.id,
+          record.stamp,
+          JSON.stringify(record),
+        ]);
         return 'added' as const;
       }),
     log: (asOf) => serial(async () => (await held(asOf)).records()),
@@ -153,7 +153,12 @@ export async function openQuereusStorage<B = unknown>(
         const seq = Number(n) + 1;
         const at = clock();
         await db.exec(ASIDE, [seq, JSON.stringify(record), reason, at] as never);
-        mirrorAside?.run(seq, JSON.stringify(record), reason, at);
+        mirror?.run('insert into quarantine (seq, rec, reason, at) values (?, ?, ?, ?)', [
+          seq,
+          JSON.stringify(record),
+          reason,
+          at,
+        ]);
       }),
     quarantined: () =>
       serial(async () =>

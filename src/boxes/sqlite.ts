@@ -54,6 +54,48 @@ function guarded(db: Database.Database, sql: string): Database.Statement {
   return db.prepare(sql);
 }
 
+/** Runs a statement straight into the database: for a static schema or the trigger tests only. */
+function execRaw(db: Database.Database, sql: string): void {
+  db.exec(sql);
+}
+
+/** A guarded sidecar SQLite file: every prepared statement passes `penGuard` first. */
+export interface SqliteMirror {
+  all<T>(sql: string, args?: readonly unknown[]): T[];
+  run(sql: string, args?: readonly unknown[]): void;
+  /** Runs static schema SQL (tables and triggers) unguarded, as the box does on open. */
+  exec(sql: string): void;
+  close(): void;
+}
+
+/**
+ * Opens a guarded SQLite file beside a bridge box: the bridge store's records and quarantine are
+ * mirrored into it and replayed from it. It is only a mirror; the box's own statements guard the
+ * query engine, and these pass the same `penGuard`.
+ */
+export function openSqliteMirror(path: string): SqliteMirror {
+  const db = new Database(path);
+  db.pragma('journal_mode = WAL');
+  db.pragma('recursive_triggers = on');
+  const statements = new Map<string, Database.Statement>();
+  const statement = (sql: string): Database.Statement => {
+    let s = statements.get(sql);
+    if (!s) {
+      s = guarded(db, sql);
+      statements.set(sql, s);
+    }
+    return s;
+  };
+  return {
+    all: <T>(sql: string, args: readonly unknown[] = []) => statement(sql).all(...args) as T[],
+    run: (sql, args = []) => {
+      statement(sql).run(...args);
+    },
+    exec: (sql) => execRaw(db, sql),
+    close: () => db.close(),
+  };
+}
+
 /** A SQLite storage box and what its owner needs beside it. */
 export interface SqliteStorage<B = unknown> {
   readonly box: StorageBox<B>;
@@ -116,6 +158,6 @@ export function openSqliteStorage<B = unknown>(
   return {
     box,
     close: () => db.close(),
-    unguardedForTests: (sql) => db.exec(sql),
+    unguardedForTests: (sql) => execRaw(db, sql),
   };
 }
