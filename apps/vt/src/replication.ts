@@ -67,6 +67,10 @@ export class Replicator {
   /** A party a send did not reach waits before it is tried again, doubling up to a minute. */
   private readonly retry = new Map<string, { readonly at: number; readonly wait: number }>();
   private turn: Promise<void> = Promise.resolve();
+  /** The push set for when the soonest wait is over, and when; none once closed. */
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private timerAt = Infinity;
+  private closed = false;
 
   constructor(
     private readonly storage: StorageBox,
@@ -77,6 +81,17 @@ export class Replicator {
     private readonly drain?: () => readonly Rec[],
   ) {}
 
+  /**
+   * Whether a hub waits to hand on what arrived from `party` before acknowledging it: a member's
+   * push, so the member's verb returns once the others hold what it wrote. Not another officer's:
+   * two officers that share intake are both hubs, and each waiting on the other's push held every
+   * acknowledgement until the relay gave up on it (2026-12-18).
+   */
+  waitsFor(party: string): boolean {
+    const user = this.cadre.memberUsers().get(party);
+    return user !== undefined && this.interests.entitlement(user).kind !== 'officer';
+  }
+
   /** Marks ids handed to a party without sending them: the cadre sent them as its join. */
   handedTo(party: string, ids: Iterable<string>): void {
     let handed = this.handed.get(party);
@@ -86,9 +101,38 @@ export class Replicator {
 
   /** Hands every party what it lacks; pushes run one at a time, in call order. */
   push(): Promise<void> {
-    const next = this.turn.then(() => this.once());
+    const next = this.turn.then(() => this.once()).finally(() => this.schedule());
     this.turn = next.catch(() => undefined);
     return next;
+  }
+
+  /**
+   * A push when the soonest wait is over. A party a send did not reach is tried again by a later
+   * push; without this one, a peer with nothing new to write never pushed again, and the party
+   * stayed without what the failed send carried (2026-12-18: an officer's send to another officer
+   * timed out once, and the second officer never received the first's later records).
+   */
+  private schedule(): void {
+    const at = this.waits[0]?.at;
+    if (this.closed || at === undefined || at >= this.timerAt) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timerAt = at;
+    this.timer = setTimeout(
+      () => {
+        this.timer = null;
+        this.timerAt = Infinity;
+        if (!this.closed) void this.push().catch(() => undefined);
+      },
+      Math.max(0, at - Date.now()),
+    );
+    this.timer.unref?.();
+  }
+
+  /** Stops the push set for a wait: the daemon is going. */
+  close(): void {
+    this.closed = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
   }
 
   private async once(): Promise<void> {

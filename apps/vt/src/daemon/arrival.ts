@@ -76,6 +76,15 @@ interface HeldState {
   named: Set<string>;
   answersByInv: Map<string, Rec[]>;
   answersByAuthor: Map<string, Rec[]>;
+  /**
+   * For an officer's door: whether a request is another officer's to read, sealed to an intake key
+   * this officer does not hold. Such a request's key is known at the door; one sealed to this
+   * officer waits for its peer-sync, as upstream reads it (2026-12-18).
+   */
+  foreign: ((r: Rec) => boolean) | null;
+  /** The keys of the held requests `foreign` admits, and plain plus them; built when first read. */
+  foreignKeys: { name: string; key: string }[];
+  foreignDir: Directory | null;
 }
 
 const addKey = (dir: Directory, name: string, k: string): void => {
@@ -114,6 +123,7 @@ function recheckByAuthor(st: HeldState, held: PenLog, author: string): void {
 
 function addPlain(st: HeldState, name: string, k: string): void {
   if (st.member?.hasOwn(name)) st.memberDirty = true;
+  if (st.foreignDir?.hasOwn(name)) st.foreignDir = null;
   const had = st.plain.get(name);
   if (had && had.key === k) return;
   addKey(st.plain, name, k);
@@ -161,8 +171,23 @@ function addRecord(st: HeldState, held: PenLog, r: Rec): void {
     (isCeremonyRequest(r) || isReassociation(r)) &&
     typeof b.key === 'string' &&
     r.author === userIdOf(b.key)
-  )
+  ) {
     st.selfKeys.push({ name: r.author, key: b.key });
+    if (st.foreign?.(r)) {
+      st.foreignKeys.push({ name: r.author, key: b.key });
+      if (st.foreignDir) addKey(st.foreignDir, r.author, b.key);
+    }
+  }
+}
+
+/** Plain plus the keys of the held requests another officer reads. */
+function foreignDirectory(st: HeldState): Directory {
+  if (st.foreignDir === null) {
+    const dir = st.plain.child();
+    for (const k of st.foreignKeys) addKey(dir, k.name, k.key);
+    st.foreignDir = dir;
+  }
+  return st.foreignDir;
 }
 
 function rebuildMember(st: HeldState, held: PenLog): void {
@@ -186,6 +211,8 @@ function rebuild(st: HeldState, held: PenLog): void {
   st.member = st.member === null ? null : new Directory();
   st.memberDirty = false;
   st.selfKeys = [];
+  st.foreignKeys = [];
+  st.foreignDir = null;
   st.deviceKeys = [];
   st.named = new Set();
   st.answersByInv = new Map();
@@ -268,9 +295,10 @@ export function arrivalDoor(
   concepts: Concepts,
   member: (user: string) => boolean = () => false,
   /**
-   * A member's peer (a voter's or a keyholder's) also knows each voter by the key its own
-   * registration or re-association request carries, as the officer's `peer-sync` does, and each
-   * associated device: so it can check the vote blocks and consents it counts (track 5).
+   * The peer also knows each voter by the key its own registration or re-association request
+   * carries, as the officer's `peer-sync` does, and each associated device: so it can check the vote
+   * blocks and consents it counts (track 5). A daemon sets it for every role: an officer that shares
+   * intake takes the other officers' voters' paperwork through this door (2026-12-18).
    */
   asMember = false,
   /**
@@ -285,6 +313,8 @@ export function arrivalDoor(
    * a new log, and rebuilding its directory, for every arrival (2026-12-18).
    */
   feed?: () => readonly Rec[],
+  /** For an officer's door: whether a request is another officer's to read (`HeldState.foreign`). */
+  foreign?: (r: Rec) => boolean,
 ): ArrivalDoor {
   const at: { concepts: Concepts; directory: Directory | null; adminDelayMs?: number } = {
     concepts,
@@ -301,6 +331,9 @@ export function arrivalDoor(
     member: asMember ? new Directory() : null,
     memberDirty: false,
     selfKeys: [],
+    foreign: foreign ?? null,
+    foreignKeys: [],
+    foreignDir: null,
     deviceKeys: [],
     named: new Set(),
     answersByInv: new Map(),
@@ -328,10 +361,12 @@ export function arrivalDoor(
       r.concept === key(VOTE_BLOCK) || r.concept === key(VOTE_BLOCK_VOTER);
     const offeredVote = offered.some(vote);
     if (!asMember) {
-      if (!offeredVote && keys.length === 0) {
-        at.directory = state.plain;
+      const base = state.foreignKeys.length > 0 ? foreignDirectory(state) : state.plain;
+      const foreignOffered = foreign ? offered.filter((r) => foreign(r)) : [];
+      if (!offeredVote && keys.length === 0 && foreignOffered.length === 0) {
+        at.directory = base;
       } else {
-        const dir = state.plain.child();
+        const dir = base.child();
         if (keys.length > 0) {
           for (const r of keys) addKey(dir, String(bodyOf(r).user), String(bodyOf(r).key));
         }
@@ -341,6 +376,7 @@ export function arrivalDoor(
             addKey(dir, userIdOf(deviceKey), deviceKey);
           }
         }
+        selfKeyedRecords(dir, foreignOffered);
         at.directory = dir;
       }
       return;

@@ -146,9 +146,10 @@ export function dialRelay<B = unknown>(
         const k = msg.arrive;
         if (typeof k !== 'number' || !isRec(msg.record)) return void socket.destroy();
         const record = msg.record as Rec<B>;
+        const from = typeof msg.from === 'string' && PARTY.test(msg.from) ? msg.from : undefined;
         void (async () => {
           try {
-            await onArrival(record);
+            await onArrival(record, from);
           } catch {
             // What this party does with a record is its own business; it arrived.
           }

@@ -151,13 +151,17 @@ export async function joinIroh<B = unknown>(
     } catch {
       msg = null;
     }
-    const m = msg as { to?: unknown; record?: unknown } | null;
+    const m = msg as { to?: unknown; from?: unknown; record?: unknown } | null;
     if (!m || m.to !== party || !isRec(m.record)) {
       await iroh('iroh_stream_close', { stream });
       return;
     }
     try {
-      await onArrival(m.record as Rec<B>);
+      // The sender names itself: a scheduling hint, never a reason to trust the record.
+      await onArrival(
+        m.record as Rec<B>,
+        typeof m.from === 'string' && PARTY.test(m.from) ? m.from : undefined,
+      );
     } catch {
       // What this party does with a record is its own business; it arrived.
     }
@@ -191,7 +195,7 @@ export async function joinIroh<B = unknown>(
     if (to === party) {
       // iroh does not dial its own endpoint: a record to oneself is handed over here.
       try {
-        await onArrival(JSON.parse(json) as Rec<B>);
+        await onArrival(JSON.parse(json) as Rec<B>, party);
       } catch {
         // It arrived.
       }
@@ -209,7 +213,7 @@ export async function joinIroh<B = unknown>(
       const stream = await iroh<number>('iroh_open_bi', { connection: conn.handle });
       await iroh('iroh_send', {
         stream,
-        data: b64(`{"to":${JSON.stringify(to)},"record":${json}}`),
+        data: b64(`{"to":${JSON.stringify(to)},"from":${JSON.stringify(party)},"record":${json}}`),
       });
       await iroh('iroh_finish', { stream });
       const answer = await readAll(iroh, stream, 16);

@@ -12,7 +12,7 @@
  * @module
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { bytesToHex, randomBytes, x25519KeyPair } from '@cosys/crypto';
@@ -42,6 +42,20 @@ export class IntakeKeys {
     const gens = this.held();
     const g = gens[gens.length - 1];
     return g === undefined ? null : readFileSync(join(this.dir, `${g}.pub`), 'utf8').trim();
+  }
+
+  /** When the folder last changed (a generation was added), or 0 when there is none. */
+  changedAt(): number {
+    try {
+      return statSync(this.dir).mtimeMs;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** The public keys of the generations held, hex, oldest first. */
+  publics(): string[] {
+    return this.held().map((g) => readFileSync(join(this.dir, `${g}.pub`), 'utf8').trim());
   }
 
   /** The secret of the generation whose public key is `pub`, or `null` when none is held. */

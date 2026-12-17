@@ -43,7 +43,11 @@ export interface CourierStatus {
 }
 
 /** Called with each record `send` hands to this party; `send` reports it once this returns. */
-export type Arrival<B = unknown> = (record: Rec<B>) => void | Promise<void>;
+/**
+ * What a party does with a record that arrives. `from` is the party that sent it, when the courier
+ * knows: a hint for scheduling (a hub waits to hand on a member's push), never a reason to trust it.
+ */
+export type Arrival<B = unknown> = (record: Rec<B>, from?: string) => void | Promise<void>;
 
 export type Sent = 'delivered' | 'unreachable';
 export type Deposited = 'deposited' | { readonly refused: 'mailbox-full' };
@@ -177,7 +181,7 @@ export class MemoryHub<B = unknown> {
         const there = this.online.get(to);
         if (!there) return 'unreachable';
         try {
-          await there(JSON.parse(json) as Rec<B>);
+          await there(JSON.parse(json) as Rec<B>, party);
         } catch {
           // What the receiver does with a record is its own business; it arrived.
         }

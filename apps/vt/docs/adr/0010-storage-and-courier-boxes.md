@@ -574,6 +574,19 @@ Two faults the bench found on the way: a pass counted every member of the networ
 uses, so no network grew past 1,000 voters; and the store re-read and parsed its whole table on
 every read.
 
+*Officers as each other's peers.* Four officers taking eight joins at once ran slower than one
+officer, and stalled past 500 voters. Three causes. An officer's arrival door did not know a voter
+by the key its request carries (its peer-sync does), so the other officers' voters' paperwork
+waited at the door, and each arrival rechecked the whole wait. Now an officer's door knows the key
+of a request sealed to another officer's intake key; one sealed to its own still waits for its
+peer-sync, so what upstream's scripts see of one officer is unchanged. A hub acknowledges a
+member's push only after handing it on, and pushes run one at a time; two officers are both hubs,
+so each waited on the other until the relay gave up after ten seconds. A courier now names the
+party a record came from (the relay from the sender's hello, iroh from the sender's own word, used
+only to schedule), and a hub waits only on a member's push. And a failed send was tried again only
+by a later push, so a peer with nothing more to write left the party without it: the replicator
+now pushes when the soonest wait is over.
+
 *Rejected.* A tree of relaying peers below the officers, before cohorts: cohorts split the work that
 was serialised (intake) without a new replication shape. Sharding by a hash of the voter alone:
 requests would cross officers through the founder for every step. Keeping upstream's founding-only

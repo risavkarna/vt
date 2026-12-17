@@ -117,7 +117,10 @@ export function startRelay(relayId: string, port: number): Promise<Relay> {
           const timer = setTimeout(() => settle(k, 'unreachable'), ACK_MS);
           timer.unref();
           awaiting.set(k, { sender: socket, rid, to: there, timer });
-          return void there.write(`{"arrive":${k},"record":${json}}\n`);
+          // The sender's party, as its hello named it: the receiver's hint of who pushed.
+          return void there.write(
+            `{"arrive":${k},"from":${JSON.stringify(party)},"record":${json}}\n`,
+          );
         }
         case 'collect': {
           const held = mailboxes.collect(party);

@@ -41,6 +41,8 @@ const { values } = parseArgs({
     max: { type: 'string', default: '256' },
     'budget-mb': { type: 'string', default: '6000' },
     keep: { type: 'boolean', default: false },
+    /** Milliseconds to wait after the last join before stopping, so replication can settle. */
+    'settle-ms': { type: 'string', default: '0' },
     offline: { type: 'boolean', default: false },
     'snap-at': { type: 'string', default: '' },
     every: { type: 'string', default: '0' },
@@ -157,7 +159,14 @@ async function boot(role: Role, label: string): Promise<void> {
         ...(role === 'officer' ? ['--accept-token-attestations'] : []),
       ],
       role === 'officer'
-        ? ['--heapsnapshot-signal=SIGUSR2', `--diagnostic-dir=${join(root, 'snaps')}`]
+        ? [
+            '--heapsnapshot-signal=SIGUSR2',
+            `--diagnostic-dir=${join(root, 'snaps')}`,
+            // An officer process's whole run, profiled, written when it exits.
+            ...(process.env.OFFICER_CPU_PROF
+              ? ['--cpu-prof', `--cpu-prof-dir=${process.env.OFFICER_CPU_PROF}`]
+              : []),
+          ]
         : [],
     );
     let code: number | null = null;
@@ -573,6 +582,8 @@ async function main(): Promise<void> {
   console.log(
     `stopped: ${stop ?? `reached --max ${String(MAX)}`}; ${String(joined)} voters joined and registered`,
   );
+  const settle = Number(values['settle-ms']);
+  if (settle > 0) await new Promise((r) => setTimeout(r, settle));
   await stopAll();
 }
 

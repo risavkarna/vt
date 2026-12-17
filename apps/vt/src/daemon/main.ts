@@ -43,6 +43,7 @@ import { readRelayEnv, relayMultiaddr } from '../relay/wire';
 import { Recents } from '../governance/recents';
 import { userIdOf } from '../governance/found';
 import { Owners } from '../owners';
+import { IntakeKeys } from '../intake-keys';
 import { Vault } from '../vault';
 import {
   DRAFTS_FILE,
@@ -173,6 +174,14 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   const storage = watching.box;
   const cadre = new Cadre(join(peerDir, 'cadre'), storage, sharedRegistry);
   cadre.feed = watching.tap();
+  // The intake public keys this officer holds, read again when its intake folder changes.
+  const intake = new IntakeKeys(new Vault(peerDir).dir);
+  let mine = { at: -1, keys: new Set<string>() };
+  const sealedToMe = (pub: string): boolean => {
+    const at = intake.changedAt();
+    if (at !== mine.at) mine = { at, keys: new Set(intake.publics()) };
+    return mine.keys.has(pub);
+  };
   const door: ArrivalDoor = arrivalDoor(
     storage,
     CONCEPTS_FOR[role](),
@@ -180,6 +189,13 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     role !== 'officer',
     opts.posture === 'test' ? 0 : undefined,
     watching.tap(),
+    // An officer reads a request sealed to its own intake key at peer-sync, as upstream does. One
+    // sealed to another officer's key it takes at the door, as that officer's replica: without it,
+    // the other officers' voters' paperwork waited at the door for ever, each arrival rechecking
+    // the whole wait (2026-12-18, four officers on the network bench).
+    role === 'officer'
+      ? (r) => !sealedToMe(String((r.body as { sealedTo?: unknown }).sealedTo))
+      : undefined,
   );
   let courierNow: CourierBox | null = null;
   const replicator = new Replicator(
@@ -202,14 +218,16 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     await door(r);
     return true;
   };
-  const settleReplication = async (): Promise<void> => {
+  const settleReplication = async (from: string | undefined): Promise<void> => {
     // An officer's peer hands what one member wrote on to the others (law C6) before it acknowledges
     // the record, so a member's verb returns once every member reachable now holds what it wrote.
-    // Only the hub waits: a member that waited too could wait on the hub while the hub waits on it.
-    if (cadre.hosts()) await replicator.push();
+    // Only the hub waits, and only on a member's push: a member that waited too could wait on the
+    // hub while the hub waits on it, and so could two officers that share intake (2026-12-18). A
+    // sender the courier does not name is waited on, as before.
+    if (cadre.hosts() && (from === undefined || replicator.waitsFor(from))) await replicator.push();
     else void replicator.push();
   };
-  const onArrival: Arrival = async (r) => {
+  const onArrival: Arrival = async (r, from) => {
     // A bundle is several records in one courier message: each is taken as an ordinary arrival, in
     // order, and the door reads the store once for the set rather than once per record.
     const inner = bundleRecords(r);
@@ -222,11 +240,11 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       }
       if (toDoor.length > 0) {
         await door.arriveMany(toDoor);
-        await settleReplication();
+        await settleReplication(from);
       }
       return;
     }
-    if (await enter(r)) await settleReplication();
+    if (await enter(r)) await settleReplication(from);
   };
   /** A boot that fails after the store is open closes it and gives the lock back. */
   const release = (): void => {
@@ -290,6 +308,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   const stop = async (reason: string): Promise<void> => {
     if (stopping) return;
     stopping = true;
+    replicator.close();
     clearInterval(witnessing);
     for (const f of [PORT_FILE, TOKEN_FILE, LOCK_FILE]) {
       try {
