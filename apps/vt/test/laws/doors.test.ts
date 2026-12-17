@@ -21,7 +21,7 @@ import { handle } from '../../src/daemon/peer';
 import { runDaemon, type Daemon } from '../../src/daemon/main';
 import { userIdOf } from '../../src/governance/found';
 import { startRelay } from '../../src/relay/server';
-import { builtVerbs } from '../support/catalogue';
+import { builtVerbs, deviationVerbs } from '../support/catalogue';
 import { forAllAsync, keeps } from '../support/law';
 import { routeBridgeHere } from '../diff/bridge';
 import { Ids, lines, normaliseLine } from '../diff/normalise';
@@ -471,12 +471,16 @@ describe('doors', () => {
     'the command line and the in-process door give the same answer for every call',
     async () => {
       const answered = new Set<string>();
+      /** Every verb a call reached through both doors, answered or refused. */
+      const reached = new Set<string>();
       // The happy path first, so the verbs that need an election answer through both doors too.
       // Then a change that stays pending, so cancelling it answers too.
       const path: (readonly [string, number])[] = [
         ...FLOW.map((v) => [v, 0] as const),
         ['propose-admin', 3],
         ['cancel-admin-change', 0],
+        // The registered deviations (verbs.md status `deviation`): reached on every run.
+        ...deviationVerbs().map((v) => [v, 0] as const),
       ];
       for (const [verb, n] of path) {
         const drawn: Drawn = {
@@ -486,6 +490,7 @@ describe('doors', () => {
           flags: VERB_FLAGS[verb]?.[n] ?? [],
         };
         const cli = await through(await made(drawn, 'cli'));
+        reached.add(verb);
         if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(verb);
         expect(jsonEquals(cli, await through(await made(drawn, 'door'), inProcess)), verb).toBe(
           true,
@@ -496,6 +501,7 @@ describe('doors', () => {
         calls,
         async (drawn) => {
           const cli = await through(await made(drawn, 'cli'));
+          reached.add(drawn.verb);
           if ((cli as { exit: number }).exit === EXIT.PASS) answered.add(drawn.verb);
           return jsonEquals(cli, await through(await made(drawn, 'door'), inProcess));
         },
@@ -546,14 +552,20 @@ describe('doors', () => {
           );
           group.forEach((s, i) => {
             expect(jsonEquals(cli[i], door[i]), `script ${name}: ${s.verb}`).toBe(true);
+            reached.add(s.verb);
             if ((cli[i] as { exit: number }).exit === EXIT.PASS) answered.add(s.verb);
           });
         }
       }
       // The law has teeth only if the draws reached every verb's answer, not just its refusals.
-      expect([...answered].sort()).toEqual(
-        [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort(),
+      // A registered deviation is held to being reached through both doors: its answer differs
+      // from upstream's by registration, and X11's answer is a refusal by design.
+      const all = [...new Set(verbs.filter((v) => /^[a-z-]+$/.test(v) && v !== 'nope'))].sort();
+      const deviations = new Set(deviationVerbs());
+      expect([...answered].filter((v) => !deviations.has(v)).sort()).toEqual(
+        all.filter((v) => !deviations.has(v)),
       );
+      expect([...deviations].filter((v) => !reached.has(v))).toEqual([]);
     },
     // The release script waits for its election's release window, about 4.5 minutes, then three
     // more for certification, script `voted` 100 s for its voting window and script `pooled`

@@ -116,6 +116,10 @@ export const scriptVerbs = (rows = verbRows()): string[] =>
     ),
   ].sort();
 
+/** The verbs registered as deviations (status `deviation`): served, not drawn by scripts. */
+export const deviationVerbs = (rows = verbRows()): string[] =>
+  [...new Set(rows.filter((r) => r.status === 'deviation').map((r) => r.verb))].sort();
+
 /** Every law id in the catalogue's tables, in order. */
 export function lawIds(text = doc('laws.md')): string[] {
   const ids: string[] = [];

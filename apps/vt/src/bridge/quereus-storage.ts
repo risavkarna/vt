@@ -90,12 +90,23 @@ export async function openQuereusStorage<B = unknown>(
   const ASIDE_ALL = guard('select rec, reason, at from quarantine order by seq');
   const COUNT = guard('select count(*) as n from quarantine');
 
+  // The two statements every append runs are planned once; Quereus re-plans SQL text per call.
+  const insertRecord = db.prepare(INSERT);
+  const recordById = db.prepare(BY_ID);
+
   const rows = async <T>(sql: string, args: unknown[] = []): Promise<T[]> => {
     const out: T[] = [];
     for await (const row of db.eval(sql, args as never)) out.push(row as T);
     return out;
   };
 
+  /**
+   * The ids this box has written. Every append used to ask Quereus for its id first, and one
+   * record reaches every party's box, so that query ran once per record per party. A new id now
+   * goes straight to the insert; an id already here still reads its row, to answer held or
+   * id-held as before.
+   */
+  const ids = new Set<string>();
   // The SQLite backend (path given): replay held rows into Quereus now; mirror new ones below.
   const mirror = path !== undefined && path !== ':memory:' ? openSqliteMirror(path) : null;
   let mirrorClosed = false;
@@ -104,7 +115,10 @@ export async function openQuereusStorage<B = unknown>(
     const heldRows = mirror.all<{ id: string; stamp: number; rec: string }>(
       'select id, stamp, rec from records order by stamp, id',
     );
-    for (const r of heldRows) await db.exec(INSERT, [r.id, r.stamp, r.rec] as never);
+    for (const r of heldRows) {
+      await db.exec(INSERT, [r.id, r.stamp, r.rec] as never);
+      ids.add(r.id);
+    }
     const aside = mirror.all<{ seq: number; rec: string; reason: string; at: number }>(
       'select seq, rec, reason, at from quarantine order by seq',
     );
@@ -127,17 +141,30 @@ export async function openQuereusStorage<B = unknown>(
   const box: StorageBox<B> = {
     append: (record) =>
       serial(async () => {
-        const [was] = await rows<{ rec: string }>(BY_ID, [record.id]);
-        if (was) {
+        const heldAs = async (): Promise<'held' | { refused: 'id-held' } | null> => {
+          const was = (await recordById.get([record.id])) as { rec: string } | undefined;
+          if (!was) return null;
           try {
             PenLog.of([JSON.parse(was.rec) as Rec<B>]).append(record);
-            return 'held' as const;
+            return 'held';
           } catch (e) {
-            if (e instanceof PenError) return { refused: 'id-held' as const };
+            if (e instanceof PenError) return { refused: 'id-held' };
             throw e;
           }
+        };
+        if (ids.has(record.id)) {
+          const out = await heldAs();
+          if (out !== null) return out;
         }
-        await db.exec(INSERT, [record.id, record.stamp, JSON.stringify(record)] as never);
+        try {
+          await insertRecord.run([record.id, record.stamp, JSON.stringify(record)]);
+        } catch (e) {
+          // A row this box did not write (a test past the guard): answer as the lookup would.
+          const out = await heldAs();
+          if (out !== null) return out;
+          throw e;
+        }
+        ids.add(record.id);
         mirror?.run('insert into records (id, stamp, rec) values (?, ?, ?)', [
           record.id,
           record.stamp,
