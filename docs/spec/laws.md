@@ -325,5 +325,10 @@ admissions, which have no composition operation in the code to test, so the law 
 E8 stays on it too: a validation record for every validation, passing or failing, needs a decision
 on who signs it, where it travels and what it costs before any code.
 
+A2, G1, G3 and G4 stay on the list until the conversion covers every table a read verb shows. The
+next family holds upstream's own signatures, CIDs and secp256k1 keys, which vt replaces, so how the
+conversion carries them is written up for a decision first
+(`docs/review/2026-12-17-conversion-crypto-columns.md`).
+
 E7 stays on the list with two findings for a founder decision, written in
 `docs/review/2026-12-17-e7-findings.md`.
