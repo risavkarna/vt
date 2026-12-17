@@ -1,3 +1,4 @@
+import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -12,6 +13,7 @@ import {
   transportKeyPair,
   transportPublicKey,
   type DkgResult,
+  type SharedX,
 } from './threshold';
 
 function runDkg(names: readonly string[], k: number): DkgResult[] {
@@ -92,6 +94,20 @@ describe('threshold keys', () => {
     expect(new TextDecoder().decode(openWith(secret!, box, 'cosys-vt/ballot/1')!)).toBe('asha');
     expect(openWith(secret!, box, 'cosys-vt/share/1')).toBeNull();
     expect(openWith(transportKeyPair().secret, box, 'cosys-vt/ballot/1')).toBeNull();
+  });
+
+  it('opens the same with the ECDH step given, and falls back to noble when it declines', () => {
+    const k = transportKeyPair();
+    const box = sealTo(k.publicKey, new TextEncoder().encode('bimal'), 'cosys-vt/ballot/1');
+    const nobleX: SharedX = (sk, epk) => secp256k1.getSharedSecret(sk, epk, true).slice(1);
+    const opened = (f?: SharedX) => openWith(k.secret, box, 'cosys-vt/ballot/1', f);
+    expect(new TextDecoder().decode(opened(nobleX)!)).toBe('bimal');
+    expect(new TextDecoder().decode(opened(() => null)!)).toBe('bimal');
+    // A wrong x gives the wrong key, and the box does not open.
+    expect(opened(() => new Uint8Array(32))).toBeNull();
+    // Another secret with the step given opens nothing either.
+    const other = transportKeyPair().secret;
+    expect(openWith(other, box, 'cosys-vt/ballot/1', nobleX)).toBeNull();
   });
 
   it('refuses a threshold below 2 or above n', () => {

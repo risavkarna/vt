@@ -105,4 +105,4 @@ export {
   transportKeyPair,
   transportPublicKey,
 } from './threshold';
-export type { DkgCommitment, DkgResult, DkgState, KeyShare, SealedBox } from './threshold';
+export type { DkgCommitment, DkgResult, DkgState, KeyShare, SealedBox, SharedX } from './threshold';

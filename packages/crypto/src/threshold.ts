@@ -230,8 +230,21 @@ export interface SealedBox {
 }
 
 function boxKey(shared: Uint8Array, epk: Uint8Array, info: string): Uint8Array {
-  return hkdf(sha256, shared.slice(1), epk, new TextEncoder().encode(info), 32);
+  return keyOfX(shared.slice(1), epk, info);
 }
+
+/** The box key from the shared point's x coordinate. */
+function keyOfX(x: Uint8Array, epk: Uint8Array, info: string): Uint8Array {
+  return hkdf(sha256, x, epk, new TextEncoder().encode(info), 32);
+}
+
+/**
+ * Another implementation of the same secp256k1 ECDH: the shared point's 32-byte x coordinate for a
+ * 32-byte secret and a 33-byte compressed point, or `null` to leave the step to noble. ECDH is
+ * deterministic, so an implementation that answers gives noble's x; a Node caller passes OpenSSL's,
+ * about six times faster. Not for Hermes, where noble is the only implementation.
+ */
+export type SharedX = (secret: Uint8Array, epk: Uint8Array) => Uint8Array | null;
 
 /** Seals `plaintext` to `publicKey` (hex, compressed) under the domain tag `info`. */
 export function sealTo(publicKey: string, plaintext: Uint8Array, info: string): SealedBox {
@@ -243,16 +256,24 @@ export function sealTo(publicKey: string, plaintext: Uint8Array, info: string): 
   return { epk: bytesToHex(epk), nonce: bytesToHex(nonce), ct: bytesToHex(ct) };
 }
 
-/** Opens a box with the secret key (bytes or hex) it was sealed to, or `null` if it does not open. */
+/**
+ * Opens a box with the secret key (bytes or hex) it was sealed to, or `null` if it does not open.
+ * `sharedX`, when given, computes the ECDH step; where it answers `null`, noble does.
+ */
 export function openWith(
   secret: Uint8Array | string,
   box: SealedBox,
   info: string,
+  sharedX?: SharedX,
 ): Uint8Array | null {
   try {
     const sk = typeof secret === 'string' ? hexToBytes(secret) : secret;
     const epk = hexToBytes(box.epk);
-    const key = boxKey(secp256k1.getSharedSecret(sk, epk, true), epk, info);
+    const x = sharedX?.(sk, epk) ?? null;
+    const key =
+      x !== null && x.length === 32
+        ? keyOfX(x, epk, info)
+        : boxKey(secp256k1.getSharedSecret(sk, epk, true), epk, info);
     return xchacha20poly1305(key, hexToBytes(box.nonce), new TextEncoder().encode(info)).decrypt(
       hexToBytes(box.ct),
     );

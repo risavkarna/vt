@@ -86,11 +86,13 @@ XChaCha20-Poly1305 (`@cosys/crypto`'s `sealTo` box). On noble the ECDH took abou
 nearly all of a count. Node's `crypto.diffieHellman` over OpenSSL takes 313 µs for the same shared
 point from the compressed ephemeral key.
 
-*Decision.* `src/ecies.ts` computes the shared x coordinate on OpenSSL and runs HKDF and
-XChaCha20-Poly1305 on noble, as `openWith` does; `@noble/ciphers` and `@noble/hashes` are pinned in
-vt at the versions `@cosys/crypto` uses. ECDH is deterministic, so where OpenSSL computes the point
-it is the point noble computes; where OpenSSL refuses a key or a point, the box goes to `openWith`
-unchanged, so what opens is noble's answer in every case. `test/laws/count-once.test.ts` compares
+*Decision.* `@cosys/crypto`'s `openWith` takes an optional `sharedX` step, another
+implementation of the same ECDH, and `src/ecies.ts` passes OpenSSL's; HKDF and XChaCha20-Poly1305
+stay in `@cosys/crypto`, which remains the one module that imports noble (ADR-03 rule 1 in the
+monorepo). ECDH is deterministic, so where OpenSSL computes the point it is the point noble
+computes; where OpenSSL refuses a key or a point the step answers `null` and `openWith` does it on
+noble, so what opens is noble's answer in every case. A first cut imported noble's HKDF and cipher
+into vt directly; the monorepo's lint refuses that, rightly, and the seam is the smaller change. `test/laws/count-once.test.ts` compares
 both on honest boxes and on a flipped bit in each part, another secret, another domain tag, a point
 off the curve, a short key and hex that is not hex. Sealing stays in `@cosys/crypto`; the scope is
 the earlier amendment's.
