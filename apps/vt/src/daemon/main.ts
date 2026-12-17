@@ -184,6 +184,8 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   // A party the cadre just sent the whole shared log to as a join has it already: the replicator
   // need not hand it the same records again.
   cadre.onSynced = (party, ids) => replicator.handedTo(party, ids);
+  // What the join door could not check goes on to the arrival door, as a pushed copy once did.
+  cadre.onUnstored = (records) => door.arriveMany(records);
   const pool = new PoolWire(() => (stopping ? null : courierNow));
   /** One record's way in: the pool, then the cadre, then the door. True when it reached the door. */
   const enter = async (r: Rec): Promise<boolean> => {
