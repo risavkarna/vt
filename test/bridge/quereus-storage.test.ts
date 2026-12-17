@@ -51,6 +51,33 @@ describe('the Quereus bridge box, past its guard', () => {
     expect(await q.box.log()).not.toEqual([r]);
   });
 
+  it('a row written past the box still answers an append of its id as held', async () => {
+    // The box remembers the ids it wrote, to skip a lookup per append; a row it did not write
+    // falls back to the lookup when the insert meets it.
+    const q = await openQuereusStorage<{ n: number }>(() => 0);
+    await q.unguardedForTests(
+      `insert into records (id, stamp, rec) values ('r1', 1, '${JSON.stringify(r)}')`,
+    );
+    expect(await q.box.append(r)).toBe('held');
+    expect(await q.box.append({ ...r, body: { n: 2 } })).toEqual({ refused: 'id-held' });
+  });
+
+  it('after a reopen, an id replayed from SQLite answers as held', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'vt-bridge-ids-'));
+    const path = join(root, 'bridge-store.sqlite');
+    try {
+      const first = await openQuereusStorage<{ n: number }>(() => 0, path);
+      expect(await first.box.append(r)).toBe('added');
+      first.close();
+      const second = await openQuereusStorage<{ n: number }>(() => 0, path);
+      expect(await second.box.append(r)).toBe('held');
+      expect(await second.box.append({ ...r, stamp: 2 })).toEqual({ refused: 'id-held' });
+      second.close();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('with a path, the SQLite backend holds the records across a reopen', async () => {
     const root = mkdtempSync(join(tmpdir(), 'vt-bridge-store-'));
     const path = join(root, 'bridge-store.sqlite');
