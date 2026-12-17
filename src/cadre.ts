@@ -88,6 +88,13 @@ export class Cadre {
    * the replicator marks those ids handed so it does not send the same log again.
    */
   onSynced: ((party: string, ids: readonly string[]) => void) | null = null;
+  /**
+   * Called on the joiner's side with the shared records its join door did not store: records the
+   * network's own keys cannot check yet, such as another member's signed answer to an election
+   * seat. The daemon takes them through its arrival door, where they wait like any arrival. The
+   * officer's peer marked them handed (`onSynced`), so no later push carries them again.
+   */
+  onUnstored: ((records: readonly Rec[]) => Promise<void>) | null = null;
   private readonly waiting = new Map<string, Waiting>();
 
   constructor(
@@ -414,6 +421,8 @@ export class Cadre {
       await door.arriveMany(records);
       const log = PenLog.of(await this.storage.log());
       if (!founding.every((x) => log.get(x.id))) return { ok: false, reason: 'anchor-mismatch' };
+      const unstored = records.filter((x) => !log.get(x.id));
+      if (unstored.length > 0) await this.onUnstored?.(unstored);
       // Where the voter's later requests go: the parties it was admitted through.
       this.write(join(this.dir, 'joined', `${code.networkHash}.json`), {
         parties: code.members.map(partyOf),
