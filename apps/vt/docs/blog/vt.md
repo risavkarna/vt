@@ -187,7 +187,9 @@ Voters refused at join never reached the pool. In the 16 December sweep, risav.d
 
 The bridge stack keeps a local SQLite mirror under Quereus. It opens through `openSqliteMirror` in `boxes/sqlite.ts`, beside the default stack's SQLite box, and prepares its statements through the same `penGuard`. `bridge/quereus-storage.ts` does not import `better-sqlite3` itself, so every SQLite file in risav.dev vt CLI is opened in that one module.
 
-![The two risav.dev vt CLI stacks: one election in process, and a 1 KB courier send](img/vt-stacks.png)
+On the widened script from section 3, run on one laptop on 17 December, the bridge stack takes 0.81 s at 3 voters and 104.50 s at 256, against 0.36 s and 12.27 s on the default stack. From 16 voters on, each doubling costs 2.1 to 3.5 times on the bridge and 1.8 to 2.5 times on the default.
+
+![risav.dev vt CLI default and Sereus bridge stacks, whole election in one process, 3 to 256 voters on log scales](img/vt-stacks.png)
 
 ## Conclusion
 

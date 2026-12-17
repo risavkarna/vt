@@ -25,6 +25,8 @@ MEDIAN = dict(before=[2.02, 2.14, 2.24], after=[0.31, 0.30, 0.36], target=[0.015
 SEND = dict(before=[4.27, 6.01, 7.10], after=[4.90, 5.27, 5.92], target=[2.09, 2.12, 2.65])
 # risav.dev vt CLI in-process scaling, this laptop, 17 December: before and after the join fix.
 SCALE_N = [3, 16, 32, 64, 128, 256]
+# Both risav.dev vt CLI stacks, same script and laptop, 17 December, after the fix.
+STACK = dict(default=[0.36, 0.68, 1.20, 2.32, 4.95, 12.27], bridge=[0.81, 1.75, 3.75, 9.56, 29.44, 104.50])
 SCALE = dict(before=[0.85, 2.89, 7.25, 22.75, 90.21, 420.20], after=[0.35, 0.68, 1.21, 2.34, 4.98, 12.28])
 
 
@@ -234,45 +236,33 @@ def cover():
     b.append(text(64, 70, 'The line to reach', t, size=40, weight=700))
     b.append(text(64, 104, 'The canonical vt CLI before and after its changes, and the Sereus bridge stack, '
                   'against risav.dev vt CLI (default). Lower is faster.', t, size=19, color=t['text2']))
-    cx, ly = 64, 142
-    items = [('canonical vt CLI, before', t['canon'], True), ('canonical vt CLI, after', t['canon'], False),
-             ('risav.dev vt CLI, default', t['target'], False), ('risav.dev vt CLI, Sereus bridge', t['bridge'], False)]
-    for label, color, hollow in items:
-        if hollow:
-            b.append(f'<rect x="{cx + 1}" y="{ly - 7}" width="14" height="14" rx="3" fill="{t["surface"]}" '
-                     f'stroke="{color}" stroke-width="2"/>')
-        else:
-            b.append(f'<rect x="{cx}" y="{ly - 8}" width="16" height="16" rx="3" fill="{color}"/>')
-        b.append(text(cx + 24, ly + 5.5, label, t, size=16))
-        cx += 24 + len(label) * 8.6 + 34
-    b.append(f'<line x1="{cx}" x2="{cx + 26}" y1="{ly}" y2="{ly}" stroke="{t["target"]}" stroke-width="2" '
-             f'stroke-dasharray="4 3"/>')
-    b.append(text(cx + 34, ly + 5.5, 'the line to reach', t, size=16))
+    leg = [('canonical vt CLI, before', t['canon'], True, True), ('canonical vt CLI, after', t['canon'], False, False),
+           ('risav.dev vt CLI, default', t['target'], False, False),
+           ('risav.dev vt CLI, Sereus bridge', t['bridge'], False, False)]
+    b.append(legend(t, 64, 142, leg, size=16))
     pw, ph, gx, gy, x0, y0 = 470, 290, 47, 26, 64, 184
-    V = ['3 voters', '6 voters', '12 voters']
     panels = [
-        ('Summed call time', 'seconds per election', SUMMED),
-        ('Pool phase', 'seconds, first cast to last send', POOL),
-        ('Mean voter ceremony', 'seconds, join to decision read', CEREMONY),
-        ('Median call', 'seconds', MEDIAN),
-        ('Pool send inside the daemon', 'seconds, median', SEND),
+        ('Summed call time', 'seconds per election, at 3, 6 and 12 voters', SUMMED, False),
+        ('Pool phase', 'seconds, first cast to last send, by voters', POOL, False),
+        ('Mean voter ceremony', 'seconds, join to decision read, by voters', CEREMONY, False),
+        ('Median call', 'seconds, log scale, by voters', MEDIAN, True),
+        ('Pool send inside the daemon', 'seconds, median, by voters', SEND, False),
     ]
-    for i, (title, unit, d) in enumerate(panels):
+    for i, (title, unit, d, log) in enumerate(panels):
         r, c = divmod(i, 3)
         x, y = x0 + c * (pw + gx), y0 + r * (ph + gy)
         b.append(f'<rect x="{x - 16}" y="{y - 12}" width="{pw + 16}" height="{ph + 10}" rx="10" fill="{t["panel"]}"/>')
-        bars = [(d['before'], t['canon'], True), (d['after'], t['canon'], False), (d['target'], t['target'], False)]
-        b.append(vbar_panel(t, x, y, pw - 10, ph - 10, title, unit, V, bars, ref_index=2, label_groups=[2],
+        b.append(line_panel(t, x, y, pw - 10, ph - 10, title, unit, VOTERS, canon_series(t, d), log=log,
                             label_size=14, title_size=19))
     x, y = x0 + 2 * (pw + gx), y0 + (ph + gy)
     b.append(f'<rect x="{x - 16}" y="{y - 12}" width="{pw + 16}" height="{ph + 10}" rx="10" fill="{t["panel"]}"/>')
-    b.append(vbar_panel(t, x, y, pw - 10, ph - 10, 'Stacks: one election in process', 'seconds, 66 steps, median of 3',
-                        ['default, memory', 'default, SQLite', 'Sereus bridge'],
-                        [([0.83, 0.82, 1.38], [t['target'], t['target'], t['bridge']], False)], ref_value=0.83,
-                        label_size=14, title_size=19))
+    b.append(line_panel(t, x, y, pw - 10, ph - 10, 'Stacks: whole election in process',
+                        'seconds by voters (3 to 256), log scales', SCALE_N,
+                        [(STACK['bridge'], t['bridge'], False, False), (STACK['default'], t['target'], False, False)],
+                        log=True, label_size=14, title_size=19))
     b.append(text(W - 64, H - 16, 'Voter panels: one Mac, loopback relay, one daemon per party, one run per cell, '
-                  '16 December 2026, values at 12 voters; risav.dev vt CLI admitted 5 of 6 and 9 of 12 voters there. '
-                  'Stacks: one laptop, 15 December.', t, size=13, color=t['text2'], anchor='end'))
+                  '16 December 2026; risav.dev vt CLI admitted 5 of 6 and 9 of 12 voters there. '
+                  'Stacks: one laptop, 17 December.', t, size=13, color=t['text2'], anchor='end'))
     render('vt-cover', W, H, t, '\n'.join(b))
 
 
@@ -306,14 +296,15 @@ def body():
                   t, size=12, color=t['text2'], anchor='end'))
     render('vt-scaling', W, H, t, '\n'.join(b), scale=1.5)
 
-    W, H = 1200, 220
-    b = [bar_panel(t, 40, 20, 560, 180, 'One election in process', 'seconds, 66 steps, median of 3',
-                   [('default, memory', 0.83, t['target']), ('default, SQLite', 0.82, t['target']),
-                    ('Sereus bridge', 1.38, t['bridge'])], ref=0.83, label_size=13, title_size=17, name_w=150),
-         bar_panel(t, 620, 20, 560, 180, 'Courier send, 1 KB', 'milliseconds, 200 sequential sends',
-                   [('in-process hub', 0.0043, t['target']), ('libp2p (bridge)', 0.69, t['bridge'])],
-                   label_size=13, title_size=17, name_w=150)]
-    b.append(text(W - 40, H - 8, 'One laptop, 15 December 2026.', t, size=12, color=t['text2'], anchor='end'))
+    W, H = 1200, 470
+    b = [legend(t, 40, 34, [('default stack', t['target'], False, False),
+                            ('Sereus bridge stack', t['bridge'], False, False)], size=14)]
+    b.append(line_panel(t, 40, 66, 1100, 380, 'risav.dev vt CLI stacks, whole election in one process',
+                        'seconds against voters (3 to 256), both on log scales', SCALE_N,
+                        [(STACK['bridge'], t['bridge'], False, False), (STACK['default'], t['target'], False, False)],
+                        log=True, label_size=13, title_size=17))
+    b.append(text(W - 40, H - 10, 'One laptop, Node 24, in-process hub, one run per size, 17 December 2026.',
+                  t, size=12, color=t['text2'], anchor='end'))
     render('vt-stacks', W, H, t, '\n'.join(b), scale=1.5)
 
 
