@@ -37,7 +37,8 @@ function widened(n: number): Script {
     steps.push({ at: 4, as: 'o1', verb: 'approve', args: { election: '$e.election', voter: v } });
     steps.push({ at: 4, as: 'o2', verb: 'approve', args: { election: '$e.election', voter: v } });
   }
-  steps.push({ at: 5, as: voters[0]!, verb: 'read-decision', args: { election: '$e.election' } });
+  for (const v of voters)
+    steps.push({ at: 5, as: v, verb: 'read-decision', args: { election: '$e.election' } });
   for (const o of ['o1', 'o2'])
     steps.push({ at: 10, as: o, verb: 'roll-final', args: { election: '$e.election' } });
   voters.forEach((v, i) => {
@@ -53,6 +54,7 @@ function widened(n: number): Script {
   steps.push({ at: 20, as: 'k3', verb: 'release', args: { election: '$e.election' } });
   for (const v of voters)
     steps.push({ at: 21, as: v, verb: 'send', args: { election: '$e.election', ballot: 'chair' } });
+  steps.push({ at: 23, as: voters[0]!, verb: 'receipt', args: { election: '$e.election', ballot: 'chair' } });
   steps.push({ at: 24, as: 'o1', verb: 'tally', args: { election: '$e.election' } });
   for (const t of ['t1', 't2'])
     steps.push({ at: 30, as: t, verb: 'stamp', args: { election: '$e.election', event: 'polls_closed' } });
@@ -61,6 +63,23 @@ function widened(n: number): Script {
   steps.push({ at: 31, as: 'o1', verb: 'tally', args: { election: '$e.election' } });
   steps.push({ at: 31, as: 'o1', verb: 'publish', args: { election: '$e.election' } });
   steps.push({ at: 31, as: voters[0]!, verb: 'results', args: { election: '$e.election' } });
+  steps.push({ at: 32, as: 'o3', verb: 'publish', args: { election: '$e.election' } });
+  steps.push({ at: 32, as: voters[0]!, verb: 'results', args: { election: '$e.election' } });
+  steps.push({ at: 33, as: 'o2', verb: 'anchor', args: { election: '$e.election', store: 'test-store' } });
+  steps.push({
+    at: 33,
+    as: 'o1',
+    verb: 'certify-election',
+    args: { election: '$e.election', outcome: 'positive', statement: 'counted as published' },
+  });
+  steps.push({ at: 33, as: 'o3', verb: 'certifications', args: { election: '$e.election' } });
+  steps.push({
+    at: 34,
+    as: 'o2',
+    verb: 'certify-election',
+    args: { election: '$e.election', outcome: 'positive', statement: 'counted as published' },
+  });
+  steps.push({ at: 34, as: 'o3', verb: 'certifications', args: { election: '$e.election' } });
   return { parties, steps };
 }
 
