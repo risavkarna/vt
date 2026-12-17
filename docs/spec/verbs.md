@@ -143,7 +143,7 @@ moves a row updates it too.
 | keyholder | `capability` | Read the shared voter-invite capability | 4 keys | bisimilar |
 | keyholder | `readback` | Read peer readiness and memory use | 4 keys | bisimilar |
 | keyholder | `stop` | Stop this peer daemon | 4 keys | bisimilar |
-| voter | `join` | Join with the code | 3 registration | bisimilar |
+| voter | `join` | Join with the code; `--audit true` asks for every shared record (X12) | 3 registration | bisimilar |
 | voter | `register` | Register the device | 3 registration | bisimilar |
 | voter | `stage-association` | Stage the association request | 3 registration | bisimilar |
 | voter | `answer-challenge` | Answer the registration challenge | 3 registration | bisimilar |

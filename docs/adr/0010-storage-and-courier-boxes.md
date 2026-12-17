@@ -411,3 +411,81 @@ remaining plan (process-level bridge differential, conformance without sharing b
 construction, ceremony requests travelling twice) are in
 `docs/review/2026-12-15-bridge-registration-retrospect.md` and plan 7.4/7.5.
 
+## Amendment, 2026-12-17: interest sets
+
+*Context.* Every shared record reached every party: the in-process world sent each record to every
+other party, and an officer's peer sent a joiner the whole shared log and pushed every later record
+to every member. Upstream does the same (a cadre member holds the whole strand), and vt copied the
+shape to keep the read verbs bisimilar. It was never chosen on cost. On the growth bench at 64
+voters, 12,288 of the 14,656 records in the voters' stores were other voters' registration requests
+and their officers' decisions, and keyholders and TSAs held the same paperwork; none of their views
+reads it. Each join carried the whole log, so each join cost more than the last, and appends grew
+with the square of the voters.
+
+*Decision.* A party receives what its views read, plus the ancestors its door needs to check those
+records (`src/interest.ts`). Paperwork is one registrant's chain (request, decisions, association
+request and steps, challenge, answer, registrant and its tiers, association, and a retraction of
+any of them), owned by the author of the request it leads back to.
+
+1. Officers, and any party declared `full` (an auditor), receive everything.
+2. A voter receives everything but paperwork, its own paperwork, and the paperwork of a registrant
+   whose device signed a block or consent: the door checks a device's signature against that
+   registrant's association (`signsFor`), so the chain is the block's ancestor and is sent first.
+3. Keyholders and TSAs receive everything but paperwork.
+4. The world routes `publish` by interest. An officer's peer sends a joiner its interest, with the
+   count and digest of that set, so a complete join is one that holds everything the joiner is
+   owed; it pushes members their interest and pushes officer parties everything. A member whose
+   user is an officer in the log is treated as an officer.
+
+Validation is unchanged: every record that arrives passes the door as before. The receive rule is a
+function of records only and grows with the sender's log, so it is monotone and adds no
+coordination. A voter that wants another registrant's public part (intent I7) or the paperwork
+behind the roll (I11) joins with `--audit true`: the officer's peer sends it every shared record,
+notes it as an auditor, and replicates everything to it from then on, and each record goes through
+its doors as any arrival does. In the world, a party declared `full` is the same auditor. Law C6 now reads "every peer holds the shared records its interest names" and is kept on the
+world by `test/laws/interest.test.ts`. Deviation X12.
+
+*Measured.* At 64 voters a voter's store holds 40 records instead of 229, and the stores together
+3,432 instead of 16,488. From 8 voters to 32 a voter gains one vote block and nothing else. The
+three-way differential (17 scripts) passes unchanged: no voter or keyholder read verb in the
+scripts answers from another registrant's paperwork.
+
+*Limit on the daemons.* There a device signs every block and every consent for its registrant, so
+once casting starts each consent makes its registrant's chain an ancestor, and every voter's peer is
+sent every caster's chain. Joins stay flat, since they happen before casting; replication after
+casting grows with the square of the casters again, by about the chain's length per caster. The next
+step is to send consents to officers and auditors only and let a voter that reads results fetch
+them with their chains, through the same door; it waits on a measurement of the daemon sweep.
+
+*Rejected.* Trusting an officer-signed association without its ancestors so voters need no chains
+at all: it weakens the door. Sending paperwork on request only, with blocks refused until it comes:
+`signsFor` refuses rather than waits, so a block before its chain would be quarantined.
+
+*Range summaries on a re-ask (same day).* A joiner that asks again used to send a count and a
+digest, and any mismatch had the officer's peer resend the whole set. It now also sends a summary by
+range (`src/ranges.ts`): ids grouped by their leading hex digits, at four or more records to a range
+and at most 16³ ranges, each with a count and a digest head, and only the ranges it holds anything
+in. The officer's peer sends the ranges whose summary differs from its own, and the whole set when
+there is no summary. A summary is only a hint of what to send; what arrives goes through the door as
+before, so a wrong or forged summary costs a resend and nothing else. In the lossy join test a
+joiner that lost a bundle of 66 of 322 records is resent 129 records instead of 322.
+
+*Measured: a join split (same day).* `scripts/join-bench.ts` runs in-process daemons over one hub:
+an officer opens intake and N voters each join, register and pass the association ceremony, so
+every earlier voter's paperwork is in the officer's log at each join. The cadre writes one timing
+line per join (`VT_JOIN_TIMING`): transfer (request to complete set), door checks, appends, and the
+whole join. At 64 voters (657 records in the officer's log):
+
+| | records sent | transfer | door | append | join verb |
+| --- | --- | --- | --- | --- | --- |
+| whole log (before) | 647 | 9.2 ms | 8.0 ms | 0.4 ms | 165 ms |
+| interest sets | 17 | 3.8 ms | 0.4 ms | 0.4 ms | 11 ms |
+
+The door figures are low in both rows because the bench's daemons share one process and its
+signature cache; on separate machines each record costs one verification (89 µs now, 990 µs on
+noble). Transfer is the in-memory hub's, so a real courier adds its round trips. With 17 records a
+join, encoding is not where the time goes, and Parquet for the transfer has nothing to win until a
+joiner is sent thousands of records, which interest sets now leave to officers and auditors.
+The first run also showed the officer's replication round filtering the log once per member; it now
+reads the log once per round (`membersOf`), which brought the join verb at 64 voters from 25 ms to
+11 ms.

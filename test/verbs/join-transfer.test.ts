@@ -4,13 +4,7 @@
  * joiner that missed a bundle asks again for what it lacks instead of failing the anchor check.
  */
 
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,12 +12,14 @@ import { bytesToHex } from '@cosys/crypto';
 import type { Rec } from '@cosys/meta';
 import { expect, test } from 'vitest';
 
-import { BUNDLE } from '../../src/bundles';
+import { BUNDLE, BUNDLE_MAX, bundleRecords } from '../../src/bundles';
 import { MemoryHub, type CourierBox } from '../../src/boxes/courier';
+import { ELECTION_PROPOSAL, key, sharedRegistry } from '../../src/concepts';
 import type { Answer, Reply } from '../../src/ctl/protocol';
 import { runDaemon, type Daemon } from '../../src/daemon/main';
 import { handle } from '../../src/daemon/peer';
 import { foundingOf } from '../../src/governance/join-code';
+import { record } from '../../src/records';
 
 const RELAY = '/ip4/127.0.0.1/tcp/1/p2p/relaytest';
 
@@ -194,7 +190,10 @@ test('twelve voters join through one code, each holding the same founding set', 
       const dir = join(root, `v${String(i)}`);
       const d = await daemon(plain, 'voter', `v${String(i)}`, dir);
       voters.push(d);
-      const t = privately(join(root, `v${String(i)}.token`), bytesToHex(new Uint8Array(32).fill(20 + i)));
+      const t = privately(
+        join(root, `v${String(i)}.token`),
+        bytesToHex(new Uint8Array(32).fill(20 + i)),
+      );
       const joined = await result(d, 'join', {
         codeFile,
         expectFingerprintFile: fingerprintFile,
@@ -211,6 +210,57 @@ test('twelve voters join through one code, each holding the same founding set', 
     }
   } finally {
     for (const d of voters) await d.stop('test');
+    await officer.stop('test');
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a join that lost its last bundle is sent only the ranges it lacks, not the whole set', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'vt-join-ranges-'));
+  const secrets = join(root, 'secrets');
+  mkdirSync(secrets, { mode: 0o700 });
+  const token = privately(join(root, 'a.token'), bytesToHex(new Uint8Array(32).fill(13)));
+  const hub = new MemoryHub();
+  // Every bundle the officer sends is counted; the second of the first round is dropped.
+  const sent: number[] = [];
+  const lossyHub = lossy(hub, (r) => {
+    const carried = bundleRecords(r);
+    if (!carried) return false;
+    sent.push(carried.length);
+    return sent.length === 2;
+  });
+  const officer = await daemon(lossyHub.courier, 'officer', 'officer', join(root, 'officer'));
+  const voter = await daemon(lossyHub.courier, 'voter', 'v1', join(root, 'v1'));
+  try {
+    const networkHash = String(
+      (await result(officer, 'found', { name: 'River Town', tokenFile: token })).networkHash,
+    );
+    // Enough shared records for two bundles: proposals written straight to the officer's store.
+    // They are unsigned, so the voter's door refuses them; the transfer is what is counted.
+    for (let i = 0; i < BUNDLE_MAX + 60; i++)
+      await officer.peer.storage.append(
+        record({
+          concept: key(ELECTION_PROPOSAL),
+          author: 'filler',
+          stamp: 1 + i,
+          entity: `filler/${String(i)}`,
+          body: { i },
+        }),
+      );
+    const set = (await officer.peer.storage.log()).filter((r) => sharedRegistry().admits(r));
+    const codeFile = join(secrets, 'code');
+    const fingerprintFile = join(secrets, 'fp');
+    await result(officer, 'mint', { networkHash, codeFile, fingerprintFile });
+    const joined = await result(voter, 'join', { codeFile, tokenFile: token });
+    expect(joined).toMatchObject({ joined: true, outcome: 'joined' });
+    // Round one: two bundles, the whole set, the second lost. Round two: only the ranges holding
+    // the lost records, far fewer than the set.
+    expect(sent[0]! + sent[1]!).toBe(set.length);
+    const resent = sent.slice(2).reduce((a, n) => a + n, 0);
+    expect(resent).toBeGreaterThanOrEqual(sent[1]!);
+    expect(resent).toBeLessThan(set.length / 2);
+  } finally {
+    await voter.stop('test');
     await officer.stop('test');
     rmSync(root, { recursive: true, force: true });
   }

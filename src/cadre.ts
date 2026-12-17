@@ -23,7 +23,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { bytesToHex, generateSigningKey, signingPublicKey, hexToBytes } from '@cosys/crypto';
@@ -34,6 +34,8 @@ import type { CourierBox } from './boxes/courier';
 import type { StorageBox } from './boxes/storage';
 import { USER_KEY, key } from './concepts';
 import { Door } from './door';
+import { forMember } from './interest';
+import { differing, parseRanges, rangesOf, widthFor } from './ranges';
 import {
   VOTER_INVITE_LIFETIME_MS,
   VOTER_INVITE_USES,
@@ -48,6 +50,16 @@ export const JOIN_REQUEST = 'cosys-join-request';
 export const JOIN_ANSWER = 'cosys-join-answer';
 /** The most rounds one join makes: a short transfer asks again for what it lacks. */
 export const JOIN_ROUNDS = 4;
+
+/**
+ * Where a join's timing goes: one JSON line per join to the file `VT_JOIN_TIMING` names, for the
+ * join bench (transfer, door checks and appends apart). Nothing is written when it is unset.
+ */
+function timing(x: Readonly<Record<string, number>>): void {
+  const path = process.env.VT_JOIN_TIMING;
+  if (!path) return;
+  appendFileSync(path, `${JSON.stringify(x)}\n`);
+}
 
 type Body = Readonly<Record<string, unknown>>;
 const bodyOf = (r: Rec): Body => r.body as Body;
@@ -180,6 +192,38 @@ export class Cadre {
     return [...out].sort();
   }
 
+  /**
+   * The members this peer admitted that receive their interest, by the party each was admitted
+   * from: party to user id. A member that audits a network is left out, as it receives everything.
+   */
+  memberUsers(): Map<string, string> {
+    const out = new Map<string, string>();
+    const list = (path: string): string[] => {
+      try {
+        return readdirSync(path);
+      } catch {
+        return [];
+      }
+    };
+    for (const net of list(join(this.dir, 'members')))
+      for (const f of list(join(this.dir, 'members', net))) {
+        const user = f.replace(/\.json$/, '');
+        const party = this.memberParty(net, user);
+        if (party && !this.audits(net, user)) out.set(party, user);
+      }
+    return out;
+  }
+
+  /** Whether a member asked to audit a network: it receives every shared record. */
+  audits(networkHash: string, user: string): boolean {
+    try {
+      readFileSync(join(this.dir, 'auditors', networkHash, `${user}.json`), 'utf8');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Whether this peer admitted members of its own: an officer's peer, the hub the others reach. */
   hosts(): boolean {
     try {
@@ -305,13 +349,24 @@ export class Cadre {
       via = 'redeemed';
     }
     const shared = this.shared();
-    const records = (await this.storage.log()).filter((x) => shared.admits(x));
+    // The joiner receives its interest (ADR-0010, interest sets): every shared record but other
+    // registrants' paperwork, unless a device signed a block or consent for them. The count and
+    // digest are of that set, so a complete join is one that holds all the joiner is owed.
+    // A member that asked to audit receives every shared record from then on.
+    if (b.audit === true)
+      this.write(join(this.dir, 'auditors', networkHash, `${user}.json`), { user, at: this.now() });
+    const log = await this.storage.log();
+    const all = log.filter((x) => shared.admits(x));
+    const records = this.audits(networkHash, user) ? all : forMember(user, PenLog.of(log), all);
     // A joiner that already holds the whole set asks for nothing; any other asks again and is sent
     // the set, which it merges by id. The summary is a count and digest, never a growing id list.
     const haveCount = typeof b.haveCount === 'number' ? b.haveCount : -1;
     const haveDigest = typeof b.haveDigest === 'string' ? b.haveDigest : '';
     const complete = haveCount === records.length && haveDigest === digestOf(records);
-    const missing = complete ? [] : records;
+    // A joiner holding part of the set sends a summary by range, and only the ranges that differ
+    // travel; with no summary, the whole set does.
+    const ranges = parseRanges(b.haveRanges);
+    const missing = complete ? [] : ranges ? differing(records, ranges) : records;
     let delivered = true;
     for (const batch of bundled(missing, { stamp: this.now(), entity: `join/${networkHash}` })) {
       if ((await this.courier?.send(to, batch.wire)) !== 'delivered') {
@@ -319,7 +374,11 @@ export class Cadre {
         break;
       }
     }
-    if (delivered) this.onSynced?.(to, records.map((x) => x.id));
+    if (delivered)
+      this.onSynced?.(
+        to,
+        records.map((x) => x.id),
+      );
     // The count and digest let the joiner check it holds the whole shared log, not only the part
     // that arrived first, and ask again for what is missing.
     await answer({ admitted: via, count: records.length, digest: digestOf(records) });
@@ -330,13 +389,19 @@ export class Cadre {
    * holds every shared record the officer reports (count and digest) and its founding records
    * against the code's digest, asks again for any it lacks, and stores what holds.
    */
-  async join(code: JoinCode, user: string, admissionMs: number): Promise<Joined> {
+  async join(
+    code: JoinCode,
+    user: string,
+    admissionMs: number,
+    opts: { readonly audit?: boolean } = {},
+  ): Promise<Joined> {
     const courier = this.courier;
     if (!courier) return { ok: false, reason: 'not-reachable' };
     if (this.waiting.size > 0) return { ok: false, reason: 'busy' };
     const received = new Map<string, Rec>();
     const waiting: Waiting = { received, nonce: '', answer: null };
     const deadline = Date.now() + admissionMs;
+    const began = performance.now();
     this.waiting.set(code.networkHash, waiting);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -357,6 +422,8 @@ export class Cadre {
         const nonce = bytesToHex(randomBytes(8));
         waiting.nonce = nonce;
         const mine = [...received.values()].filter((x) => shared.admits(x));
+        // From the second round on, the officer's count sizes the ranges.
+        const size = typeof last.count === 'number' ? last.count : mine.length;
         const request = signer.sign(
           record({
             concept: JOIN_REQUEST,
@@ -368,8 +435,10 @@ export class Cadre {
               party: courier.party,
               user,
               nonce,
+              ...(opts.audit === true ? { audit: true } : {}),
               haveCount: mine.length,
               haveDigest: digestOf(mine),
+              ...(mine.length > 0 ? { haveRanges: rangesOf(mine, widthFor(size)) } : {}),
             },
           }),
         );
@@ -400,9 +469,8 @@ export class Cadre {
         }
       }
       if (!complete) return { ok: false, reason: 'incomplete' };
-      const records = [...received.values()]
-        .filter((x) => shared.admits(x))
-        .sort(canonical);
+      const transferred = performance.now();
+      const records = [...received.values()].filter((x) => shared.admits(x)).sort(canonical);
       const founding = foundingOf(records, code.network);
       if (founding.length === 0 || digestOf(founding) !== code.digest)
         return { ok: false, reason: 'anchor-mismatch' };
@@ -417,12 +485,38 @@ export class Cadre {
       add(code.founder.user, code.founder.key);
       for (const x of records)
         if (x.concept === key(USER_KEY)) add(String(bodyOf(x).user), String(bodyOf(x).key));
-      const door = new Door(this.storage, { concepts: this.shared(), directory });
+      // Appends are timed apart from the door's checks, for the join timing below.
+      const timed = { appendMs: 0 };
+      const s = this.storage;
+      const storage: StorageBox = {
+        log: (asOf) => s.log(asOf),
+        view: (v, asOf) => s.view(v, asOf),
+        quarantine: (x, why) => s.quarantine(x, why),
+        quarantined: () => s.quarantined(),
+        append: async (x) => {
+          const t0 = performance.now();
+          try {
+            return await s.append(x);
+          } finally {
+            timed.appendMs += performance.now() - t0;
+          }
+        },
+      };
+      const door = new Door(storage, { concepts: this.shared(), directory });
+      const doorBegan = performance.now();
       await door.arriveMany(records);
+      const doorMs = performance.now() - doorBegan;
+      const measured = {
+        records: records.length,
+        transferMs: transferred - began,
+        doorMs: doorMs - timed.appendMs,
+        appendMs: timed.appendMs,
+      };
       const log = PenLog.of(await this.storage.log());
       if (!founding.every((x) => log.get(x.id))) return { ok: false, reason: 'anchor-mismatch' };
       const unstored = records.filter((x) => !log.get(x.id));
       if (unstored.length > 0) await this.onUnstored?.(unstored);
+      timing({ ...measured, joinMs: performance.now() - began });
       // Where the voter's later requests go: the parties it was admitted through.
       this.write(join(this.dir, 'joined', `${code.networkHash}.json`), {
         parties: code.members.map(partyOf),
