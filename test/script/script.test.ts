@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { openSqliteStorage } from '../../src/boxes/sqlite';
-import { key, sharedRegistry, VOTE_BLOCK } from '../../src/concepts';
+import { key, sharedRegistry, USER, VOTE_BLOCK } from '../../src/concepts';
+import { record } from '../../src/records';
 import { run, type Outcome, type Script } from '../../src/script/script';
 import { World } from '../../src/world';
 
@@ -44,6 +45,7 @@ describe('scenarios/full-election.json', () => {
       const log = await w.log(p.name);
       expect(log.records().every((r) => reg.admits(r))).toBe(true);
       expect(log.records().some((r) => r.concept === key(VOTE_BLOCK))).toBe(true);
+      expect(log.records()).toEqual(await w.party(p.name).store.log());
       expect(await w.party(p.name).store.quarantined()).toEqual([]);
     }
     // Key release waits for the witnessed polls-closed time (F6), then k = 2 releases open the votes.
@@ -85,5 +87,30 @@ describe('the stores do not change what the verbs answer (K1, ADR-0010 §4)', ()
         .replace(/"groupKey":"[0-9a-f]+"/g, '"groupKey":"#1"')
         .replace(/"setHash":"[0-9a-f]+"/g, '"setHash":"#2"');
     expect(keyless(sqlite)).toBe(keyless(memory));
+  });
+});
+
+describe('World log snapshots', () => {
+  it('a caller keeps the log it read as the world goes on writing', async () => {
+    const w = new World(script.parties);
+    const first = await w.log('o1');
+    expect(first.size).toBe(0);
+    expect(await w.log('o1')).toBe(first);
+    await w.publish(
+      'o1',
+      record({
+        concept: key(USER),
+        author: 'o1',
+        stamp: 1,
+        entity: 'network/test/user/o1',
+        body: { id: 'o1', name: 'Ana', network: 'test' },
+      }),
+    );
+    expect(first.size).toBe(0);
+    const next = await w.log('o1');
+    expect(next).not.toBe(first);
+    expect(next.size).toBe(1);
+    expect(next.records()[0]!.concept).toBe(key(USER));
+    expect(await w.log('o1')).toBe(next);
   });
 });

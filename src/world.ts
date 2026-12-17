@@ -67,6 +67,8 @@ export class World {
   private readonly handed = new Map<string, Rec[]>();
   /** Each party's held log, kept as it is added to, so a publish does not read the store again. */
   private readonly logs = new Map<string, PenLog>();
+  /** Read-only snapshots of each party's log, dropped whenever the held log changes. */
+  private readonly views = new Map<string, PenLog>();
   private readonly devices = new Map<string, VoterDevice>();
   /** Each keyholder's own DKG state per election: never in a store. */
   private readonly keyholders = new Map<string, Keyholder>();
@@ -97,7 +99,6 @@ export class World {
         : new Signer(p.name, p.agent ? 'agent' : 'person');
       this.directory.add(p.name, signer.key, signer.kind);
       const store = storage(p.name, () => this.now);
-      this.logs.set(p.name, PenLog.editable());
       this.parties.set(p.name, {
         name: p.name,
         role: p.role,
@@ -149,14 +150,25 @@ export class World {
    * does: an invitee answers an invitation with the invitation key, whose holder the directory
    * names once the invitation is made.
    */
+  /** A party's held log as an editable log, read from its store the first time it is needed. */
+  private async held(p: Party): Promise<PenLog> {
+    let held = this.logs.get(p.name);
+    if (!held) {
+      held = PenLog.editable(await p.store.log());
+      this.logs.set(p.name, held);
+    }
+    return held;
+  }
+
   async publishSigned(from: string, r: Signed): Promise<void> {
     const p = this.party(from);
-    const held = this.logs.get(from) ?? PenLog.editable();
+    const held = await this.held(p);
     const v = validate(r, held, this.doorway);
     if (v !== 'valid') throw new Error(`refused: ${'refused' in v ? v.refused : v.pending}`);
     const out = await p.store.append(r);
     if (typeof out === 'object') throw new Error(`refused: another record holds id ${r.id}`);
     this.logs.set(from, held.append(r));
+    this.views.delete(from);
     for (const other of this.parties.keys()) {
       if (other === from) continue;
       const to = addressOf(other);
@@ -178,28 +190,22 @@ export class World {
 
   /** Records reach a party, through its door: appended, set aside with the reason, or kept waiting. */
   private async arrive(p: Party, records: readonly Rec[]): Promise<void> {
-    let held = this.logs.get(p.name) ?? PenLog.editable();
-    const verdicts = await p.door.arriveMany(records, undefined, held);
-    let changed = false;
-    for (let i = 0; i < records.length; i++) {
-      if (verdicts[i] !== 'valid') continue;
-      try {
-        const next = held.append(records[i]!);
-        if (next !== held) {
-          held = next;
-          changed = true;
-        }
-      } catch {
-        // a different record under a held id was refused by the door, not added
-      }
-    }
-    if (changed) this.logs.set(p.name, held);
+    const held = await this.held(p);
+    await p.door.arriveMany(records, undefined, held);
+    // The door appends into `held` in place, so any snapshot of it is stale after this call.
+    this.views.delete(p.name);
   }
 
+  /** A party's log as a read-only snapshot, replaced when the party's held log changes. */
   async log(name: string): Promise<PenLog> {
-    const cached = this.logs.get(name);
-    if (cached) return cached;
-    return PenLog.of(await this.party(name).store.log());
+    const view = this.views.get(name);
+    if (view) return view;
+    const held = this.logs.get(name);
+    const snapshot = held
+      ? held.snapshot()
+      : PenLog.of(await this.party(name).store.log());
+    this.views.set(name, snapshot);
+    return snapshot;
   }
 
   /** A voter's device for an election, made on first use. */
