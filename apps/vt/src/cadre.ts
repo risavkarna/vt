@@ -34,7 +34,7 @@ import type { CourierBox } from './boxes/courier';
 import type { StorageBox } from './boxes/storage';
 import { USER_KEY, key } from './concepts';
 import { Door } from './door';
-import { forMember } from './interest';
+import { countSetOf, forMember, ownerOf, signedFor } from './interest';
 import { differing, parseRanges, rangesOf, widthFor } from './ranges';
 import {
   VOTER_INVITE_LIFETIME_MS,
@@ -50,6 +50,10 @@ export const JOIN_REQUEST = 'cosys-join-request';
 export const JOIN_ANSWER = 'cosys-join-answer';
 /** The most rounds one join makes: a short transfer asks again for what it lacks. */
 export const JOIN_ROUNDS = 4;
+/** A member's ask for an election's counted records, to recount (interest sets, voter blocks). */
+export const FETCH_REQUEST = 'cosys-fetch-request';
+export const FETCH_ANSWER = 'cosys-fetch-answer';
+export const FETCH_ROUNDS = 3;
 
 /**
  * Where a join's timing goes: one JSON line per join to the file `VT_JOIN_TIMING` names, for the
@@ -108,6 +112,8 @@ export class Cadre {
    */
   onUnstored: ((records: readonly Rec[]) => Promise<void>) | null = null;
   private readonly waiting = new Map<string, Waiting>();
+  /** A member's fetches waiting on the officer's answer, by nonce. */
+  private readonly fetching = new Map<string, (answer: Body) => void>();
 
   constructor(
     private readonly dir: string,
@@ -288,6 +294,14 @@ export class Cadre {
       await this.admit(r);
       return true;
     }
+    if (r.concept === FETCH_REQUEST) {
+      await this.serveFetch(r);
+      return true;
+    }
+    if (r.concept === FETCH_ANSWER) {
+      this.fetching.get(String(bodyOf(r).nonce))?.(bodyOf(r));
+      return true;
+    }
     if (r.concept === JOIN_ANSWER) {
       const b = bodyOf(r);
       const w = this.waiting.get(String(b.networkHash));
@@ -382,6 +396,126 @@ export class Cadre {
     // The count and digest let the joiner check it holds the whole shared log, not only the part
     // that arrived first, and ask again for what is missing.
     await answer({ admitted: via, count: records.length, digest: digestOf(records) });
+  }
+
+  /**
+   * The officer's side of a fetch: the counted records of one election the member lacks, by the
+   * ranges it summarised, each after the paperwork its door checks a device's signature against,
+   * then the count and digest of the whole counted set. The request carries no key, so it is
+   * answered only to the party this peer admitted that member from, never to a party it names, and
+   * a member that holds the whole set is sent nothing but the answer: an ask in another's name
+   * costs that member one message.
+   */
+  private async serveFetch(r: Rec): Promise<void> {
+    const b = bodyOf(r);
+    const networkHash = String(b.networkHash);
+    const user = String(b.user);
+    const election = String(b.election);
+    const to = this.memberParty(networkHash, user);
+    if (to === null || !this.hosts()) return;
+    const shared = this.shared();
+    const log = PenLog.of((await this.storage.log()).filter((x) => shared.admits(x)));
+    const { counted, records } = countSetOf(log, election);
+    const haveCount = typeof b.haveCount === 'number' ? b.haveCount : -1;
+    const haveDigest = typeof b.haveDigest === 'string' ? b.haveDigest : '';
+    const complete = haveCount === counted.length && haveDigest === digestOf(counted);
+    const ranges = parseRanges(b.haveRanges);
+    const lacking = complete ? [] : ranges ? differing(counted, ranges) : counted;
+    if (lacking.length > 0) {
+      // The lacking records and their ancestors, in log order; an ancestor held merges by id.
+      const signers = new Set(lacking.flatMap((x) => signedFor(x)));
+      const want = new Set(lacking.map((x) => x.id));
+      const send = records.filter(
+        (x) => want.has(x.id) || (ownerOf(x, log)?.some((o) => signers.has(o)) ?? false),
+      );
+      for (const batch of bundled(send, { stamp: this.now(), entity: `fetch/${networkHash}` }))
+        if ((await this.courier?.send(to, batch.wire)) !== 'delivered') break;
+    }
+    await this.courier?.send(
+      to,
+      record({
+        concept: FETCH_ANSWER,
+        author: 'cadre',
+        stamp: this.now(),
+        entity: `fetch/${networkHash}`,
+        body: {
+          networkHash,
+          nonce: typeof b.nonce === 'string' ? b.nonce : '',
+          count: counted.length,
+          digest: digestOf(counted),
+        },
+      }),
+    );
+  }
+
+  /**
+   * A member's side of a fetch: asks the officers it joined through for an election's counted
+   * records it lacks, and waits until what it holds matches the count and digest an officer
+   * answers, asking again for what is short. The records arrive as any pushed record does, through
+   * the arrival door. `held` reads what this peer holds now. Answers whether it holds the set.
+   */
+  async fetch(
+    networkHash: string,
+    user: string,
+    election: string,
+    held: () => Promise<PenLog>,
+    budgetMs: number,
+  ): Promise<boolean> {
+    const courier = this.courier;
+    if (!courier) return false;
+    const parties = this.joinedThrough(networkHash);
+    if (parties.length === 0) return false;
+    const deadline = Date.now() + budgetMs;
+    let last: Body = {};
+    for (let round = 0; round < FETCH_ROUNDS; round++) {
+      const mine = countSetOf(await held(), election).counted;
+      if (
+        typeof last.count === 'number' &&
+        mine.length === last.count &&
+        digestOf(mine) === last.digest
+      )
+        return true;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return false;
+      const nonce = bytesToHex(randomBytes(8));
+      const size = typeof last.count === 'number' ? last.count : mine.length;
+      const request = record({
+        concept: FETCH_REQUEST,
+        author: 'cadre',
+        stamp: this.now(),
+        entity: `fetch/${networkHash}/${user}`,
+        body: {
+          networkHash,
+          user,
+          election,
+          nonce,
+          haveCount: mine.length,
+          haveDigest: digestOf(mine),
+          ...(mine.length > 0 ? { haveRanges: rangesOf(mine, widthFor(size)) } : {}),
+        },
+      });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const answered = new Promise<Body>((resolve) => {
+        this.fetching.set(nonce, resolve);
+      });
+      try {
+        let sent = false;
+        for (const p of parties) if ((await courier.send(p, request)) === 'delivered') sent = true;
+        if (!sent) return false;
+        last = await Promise.race([
+          answered,
+          new Promise<Body>((resolve) => {
+            timer = setTimeout(() => resolve({}), remaining);
+          }),
+        ]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+        this.fetching.delete(nonce);
+      }
+      if (typeof last.count !== 'number') return false;
+    }
+    const mine = countSetOf(await held(), election).counted;
+    return mine.length === last.count && digestOf(mine) === last.digest;
   }
 
   /**

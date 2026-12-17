@@ -9,7 +9,8 @@
  *   (an officer suspends or revokes, as a new version superseding the last) and an officer's step on
  *   an association request. Both are read as the latest act, which is again a function of records.
  * - **Same records, same state.** Every party, holding the same records, reads the same results,
- *   roll and seal; and a log assembled from those records in reverse reads the same.
+ *   roll and seal; and a log assembled from those records in reverse reads the same. A voter reads
+ *   after its results read's fetch of the counted records, as the verb does.
  * - **No reader's clock.** The state reads the same whatever the reader's clock says.
  * - **Open to sealed by adding.** The drafts close and the result seals by adding stamps and
  *   signatures. No record is rewritten on the way: each earlier log is a subset of the later one.
@@ -86,6 +87,9 @@ keeps('T7', 'every party, and every order of the same records, reads the same st
   const w = await scenario;
   const states: string[] = [];
   for (const name of w.names()) {
+    // A voter holds its own counted records only (interest sets, voter blocks); its results read
+    // fetches the rest first, so each party reads after that fetch, holding the same records.
+    for (const id of electionIds(await w.log(name))) await w.fetchCount(name, id);
     const log = await w.log(name);
     const reversed = PenLog.of<unknown>([...log.records()].reverse());
     for (const l of [log, reversed])

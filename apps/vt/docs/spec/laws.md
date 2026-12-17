@@ -308,7 +308,11 @@ needs its challenge step and the answer held, in any delivery order; the door no
 (`associationArrow` in `src/validation.ts`). D2 (`facades.test.ts`): the election key needs every
 keyholder's ceremony records and refuses a dissenting restatement, and a vote block opens to as many
 votes as voters only with every consent. C6 is restated for interest sets (ADR-0010, amendment of
-2026-12-17) and kept by `interest.test.ts` on the world and on the officer's member rule. H4's
+2026-12-17) and kept by `interest.test.ts` on the world and on the officer's member rule; a voter
+holds its own counted records only, and a recount fetches the rest. F5 is also kept with the count
+done once (`count-once.test.ts`): a vote opened on OpenSSL's ECDH is what `openWith` opens, a block
+opened once reads back as opening each vote again, and an election counts the same on every read,
+with a voter's recount meeting the sealed root. H4's
 signature half is kept by `verify.test.ts`: vt's OpenSSL check never admits what noble refuses
 (ADR-0002, amendment of 2026-12-17). A5 (`tiers.test.ts`): a registrant binds the
 digests of its public tier record and of its selective and private details, so its signature breaks

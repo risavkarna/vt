@@ -40,11 +40,19 @@ describe('scenarios/full-election.json', () => {
     expect(answer(out, 'results', 'vb', 1)).toMatchObject({ answer: { status: 'sealed' } });
 
     // Law T9 across every store: only shared concepts, vote blocks present, no draft or final vote.
+    // A voter holds only its own block (interest sets, voter blocks), and one that read `results`
+    // fetched the rest to recount; one that never voted holds none.
     const reg = sharedRegistry();
     for (const p of script.parties) {
       const log = await w.log(p.name);
       expect(log.records().every((r) => reg.admits(r))).toBe(true);
-      expect(log.records().some((r) => r.concept === key(VOTE_BLOCK))).toBe(true);
+      const blocks = log.records().filter((r) => r.concept === key(VOTE_BLOCK));
+      if (p.role !== 'voter' || p.name === 'vb') expect(blocks.length).toBeGreaterThan(0);
+      else if (p.name === 'vd') expect(blocks).toEqual([]);
+      else
+        expect(blocks.every((b) => (b.body as { voters: string[] }).voters.includes(p.name))).toBe(
+          true,
+        );
       expect(log.records()).toEqual(await w.party(p.name).store.log());
       expect(await w.party(p.name).store.quarantined()).toEqual([]);
     }

@@ -7,8 +7,8 @@
  * - An officer holds every shared record. Every other party holds exactly the officer's log
  *   filtered by its interest: a voter everything but other registrants' paperwork, a keyholder and
  *   a TSA everything but paperwork. Parties of one interest hold the same records.
- * - A voter's store grows only by the public outcome: from 8 voters to 32 it gains the extra vote
- *   blocks (sixteen votes to a block at most) and nothing else.
+ * - A voter's store does not grow with the electorate: from 8 voters to 32 it holds the same
+ *   records, its own block among them and no other (voter blocks, the amendment's second part).
  * - Every record a party holds passed its door: nothing a party holds is quarantined, and nothing
  *   it was owed is missing.
  */
@@ -19,7 +19,9 @@ import { expect } from 'vitest';
 import {
   ASSOCIATION,
   ASSOCIATION_REQUEST,
+  DKG_BINDING,
   ELECTION_PROPOSAL,
+  ELECTION_WITNESS,
   OFFICER,
   REGISTRANT,
   REGISTRATION_DECISION,
@@ -77,18 +79,32 @@ keeps(
 
 keeps(
   'C6',
-  'a voter’s store grows only by the public outcome, not by other voters’ paperwork',
+  'a voter’s store does not grow with the electorate: its own block, no other voter’s records',
   async () => {
-    const held: { all: number; blocks: number }[] = [];
+    const held: { all: number; blocks: number; officerBlocks: number }[] = [];
     for (const n of [8, 32]) {
       const w = await election(n);
-      const rs = (await w.log('v1')).records();
-      held.push({ all: rs.length, blocks: rs.filter((r) => r.concept === key(VOTE_BLOCK)).length });
+      // v2 casts and sends and reads no results; v1 reads them, and fetches the blocks to recount.
+      const rs = (await w.log('v2')).records();
+      const blocks = rs.filter((r) => r.concept === key(VOTE_BLOCK));
+      expect(blocks.every((b) => (b.body as { voters: string[] }).voters.includes('v2'))).toBe(
+        true,
+      );
+      const recounted = (await w.log('v1')).records().filter((r) => r.concept === key(VOTE_BLOCK));
+      expect(recounted.length).toBe(
+        (await w.log('o1')).records().filter((r) => r.concept === key(VOTE_BLOCK)).length,
+      );
+      const officerBlocks = (await w.log('o1'))
+        .records()
+        .filter((r) => r.concept === key(VOTE_BLOCK)).length;
+      held.push({ all: rs.length, blocks: blocks.length, officerBlocks });
     }
     const [small, large] = held as [(typeof held)[0], (typeof held)[0]];
-    // Four times the voters: one more block of at most sixteen votes, and nothing else.
-    expect(large.blocks).toBeGreaterThan(small.blocks);
-    expect(large.all - small.all).toBe(large.blocks - small.blocks);
+    // Four times the voters: the officer holds more blocks, the voter its one and the same records.
+    expect(large.officerBlocks).toBeGreaterThan(small.officerBlocks);
+    expect(small.blocks).toBe(1);
+    expect(large.blocks).toBe(1);
+    expect(large.all).toBe(small.all);
   },
   120_000,
 );
@@ -117,9 +133,10 @@ keeps('C6', 'a member is sent another registrant’s chain only when a device si
   const block = rec(key(VOTE_BLOCK), 'ra', [], { voters: ['ra'], votes: ['x'] }, 2);
   const base = [proposal, ...a, ...b, block];
   const sent = (records: readonly Rec[]) => ids(forMember('vb', PenLog.of(records), records));
-  // vb is sent its own chain and the public records, and not va's paperwork.
-  expect(sent(base)).toEqual(ids([proposal, ...b, block]));
-  // A consent va's device signed for registrant ra: ra's chain is its ancestor, so it is sent.
+  // vb is sent its own chain and the public records, not va's paperwork, and not a block it is
+  // not in (voter blocks).
+  expect(sent(base)).toEqual(ids([proposal, ...b]));
+  // A consent va's device signed for registrant ra is ra's alone: vb is not sent it.
   const consent = rec(
     key(VOTE_BLOCK_VOTER),
     'device-of-va',
@@ -127,7 +144,30 @@ keeps('C6', 'a member is sent another registrant’s chain only when a device si
     { voter: 'ra' },
     3,
   );
-  expect(sent([...base, consent])).toEqual(ids([proposal, ...a, ...b, block, consent]));
+  expect(sent([...base, consent])).toEqual(ids([proposal, ...b]));
+  // A block va's device signed holding rb too: vb goes by rb, so it is sent the block and ra's
+  // chain, the ancestor its door checks the device's signature against.
+  const shared = rec(
+    key(VOTE_BLOCK),
+    'device-of-va',
+    [],
+    { voters: ['ra', 'rb'], votes: ['x', 'y'] },
+    4,
+  );
+  expect(sent([...base, consent, shared])).toEqual(ids([proposal, ...a, ...b, shared]));
+  // A keyholder (it wrote a key-ceremony record) and a TSA an officer declared are sent every
+  // block, since they check and stamp them, and only the paperwork their doors check a device's
+  // signature against: ra's, for the blocks and consent va's device signed; never vb's.
+  const binding = rec(key(DKG_BINDING), 'kb', [], { election: 'e' }, 5);
+  const declared = rec(key(ELECTION_WITNESS), 'o1', [{ role: 'of', target: proposal.id }], {
+    election: 'e',
+    tsa: 'tb',
+  });
+  const all = [...base, consent, shared, binding, declared];
+  for (const worker of ['kb', 'tb'])
+    expect(ids(forMember(worker, PenLog.of(all), all)), worker).toEqual(
+      ids([proposal, ...a, block, consent, shared, binding, declared]),
+    );
   // An officer member is sent everything.
   const officer = rec(key(OFFICER), 'o1', [], { user: 'vb' });
   expect(sent([...base, officer])).toEqual(ids([...base, officer]));
