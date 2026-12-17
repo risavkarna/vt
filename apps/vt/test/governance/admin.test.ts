@@ -228,23 +228,27 @@ function scene(c: Case, delayMs = ADMIN_CHANGE_DELAY_MS) {
   return { holder, people, third, signed: radSigners.length };
 }
 
-// D2 for its AdminSignature facade. D2 stays on the ratchet until its ElectionKey and VoteBlock
-// facades are kept too, so this is a plain test and not a `keeps` one.
-test('D2 (AdminSignature): the next administration is admitted exactly when the rad quorum of the current one signed it', async () => {
-  await forAllAsync(
-    'D2',
-    cases,
-    async (c) => {
-      const { holder, third, signed } = scene(c);
-      for (const r of [third.proposal, third.session, ...third.cosigns]) holder.take(r);
-      const v = holder.verdict(third.promotion[0]!);
-      if (signed >= c.need) return v === 'valid';
-      // Below the quorum the change waits; a proposer without `rad` cannot write it either way.
-      return typeof v === 'object' && ('pending' in v || (signed === 0 && 'refused' in v));
-    },
-    { seed: 31, runs: 150 },
-  );
-});
+// D2 for its AdminSignature facade; its ElectionKey and VoteBlock facades are kept in
+// `test/laws/facades.test.ts`.
+keeps(
+  'D2',
+  'AdminSignature: the next administration is admitted exactly when the rad quorum of the current one signed it',
+  async () => {
+    await forAllAsync(
+      'D2',
+      cases,
+      async (c) => {
+        const { holder, third, signed } = scene(c);
+        for (const r of [third.proposal, third.session, ...third.cosigns]) holder.take(r);
+        const v = holder.verdict(third.promotion[0]!);
+        if (signed >= c.need) return v === 'valid';
+        // Below the quorum the change waits; a proposer without `rad` cannot write it either way.
+        return typeof v === 'object' && ('pending' in v || (signed === 0 && 'refused' in v));
+      },
+      { seed: 31, runs: 150 },
+    );
+  },
+);
 
 test('a cosign by an officer without the scope, or by a stranger, is refused and never counts', () => {
   const c: Case = {

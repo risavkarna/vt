@@ -131,6 +131,40 @@ for (const [name, make] of BOXES) {
       `${name}: no write overwrites or deletes a record; the log and the quarantine only grow`,
       () => penOnly(make),
     );
+
+    keeps(
+      'C1',
+      `${name}: a view is a fold of the log, and a box rebuilt from its log in any order reads the same`,
+      async () => {
+        await forAllAsync(
+          'C1: state is a fold of the log',
+          (r) => ({
+            records: gen.array(record, 30)(r),
+            t: gen.int(-1, 21)(r),
+            turn: gen.int(0, 29)(r),
+          }),
+          async ({ records, t, turn }) => {
+            const box = await make();
+            for (const x of records) await box.append(x);
+            const log = await box.log();
+            // The view is the fold of the log, and of nothing else the box holds.
+            if (json(await box.view(byConcept)) !== json(byConcept.of(log))) return false;
+            // Rebuilt from its log alone, rotated and reversed, a fresh box reads the same.
+            const rebuilt = await make();
+            const k = log.length === 0 ? 0 : turn % log.length;
+            for (const x of [...log.slice(k), ...log.slice(0, k)].reverse())
+              await rebuilt.append(x);
+            return (
+              json(await rebuilt.log()) === json(log) &&
+              json(await rebuilt.log(t)) === json(await box.log(t)) &&
+              json(await rebuilt.view(byConcept)) === json(await box.view(byConcept)) &&
+              json(await rebuilt.view(byConcept, t)) === json(await box.view(byConcept, t))
+            );
+          },
+          { seed: 17, runs: 60 },
+        );
+      },
+    );
   });
 }
 

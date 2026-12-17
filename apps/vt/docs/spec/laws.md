@@ -42,7 +42,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | C3 | Doors: for every input x, the app, vt and an agent tool give the same records. Bookkeeping times keep only their order; chosen times match exactly. | and | tested (differential) | partly: shared workflows package, no differential checker |
 | C4 | Congruence: for every wiring W, if B is bisimilar to B′ then C(W, B) is bisimilar to C(W, B′). | and | proved (CosysCalco) | not yet stated |
 | C5 | For every replicated row, validation runs before the row enters any view. | not | tested | not yet: schema note 62-48 |
-| C6 | Replication converges: for every network, once its peers have handed each other what they hold, every peer holds the same shared records, each taken through its own door (C5), and no authority record, draft or final vote leaves its peer. A user's first key is taken only for a user an acceptance signed by the invitation key names, or one the peer admitted. Added 2026-12-12 with daemon replication (plan 2.2). | and | tested (`test/laws/replication.test.ts`) | holds: strands replicate by cluster majority |
+| C6 | Replication converges: for every network, once its peers have handed each other what they hold, every peer holds the shared records its interest names (ADR-0010, interest sets, 2026-12-17), so peers of one interest hold the same records, each taken through its own door (C5), and no authority record, draft or final vote leaves its peer. A user's first key is taken only for a user an acceptance signed by the invitation key names, or one the peer admitted. Added 2026-12-12 with daemon replication (plan 2.2). | and | tested (`test/laws/replication.test.ts`) | holds: strands replicate by cluster majority |
 
 ## D. Wiring
 
@@ -181,13 +181,10 @@ whose body is a call that throws fails anyway, and a test that asserts inside a 
 list is caught, which is the case it exists for.
 
 ```ratchet
-not yet: A2 A5
-not yet: B1 B2 B4 B5
-not yet: C1 C2 C4
-not yet: D2 D3
-not yet: E1 E7 E8
+not yet: A2
+not yet: D3
+not yet: E7 E8
 not yet: G1 G3 G4
-not yet: T2 T7
 ```
 
 Kept so far: C3 for the read verbs, through the command line and the in-process door (plan 0.3).
@@ -294,3 +291,39 @@ an officer only once a replica holds that person's acceptance of an invitation. 
 (C5) now carries an accepted invitation and one resent and withdrawn. Of sixteen mutations of the
 validators and the read, fifteen fail a test; the sixteenth, an invitee read that does not check
 the counted answer accepted, changes nothing, as a decline names no user.
+
+Kept 2026-12-17, by seeded tests in `test/laws/`. B1 (`merge-kinds.test.ts`): the one algebraic
+kind is the cosign, and its signers over a merge of logs are their union, in any order and grouping.
+B2 (same file): the monoidal kinds are the final vote and the vote block, and the tally over sets of
+blocks is associative with the empty set as its unit. T2 (`strike-outs.test.ts`): every strike two
+devices write names one earlier version of the same entity and author, and a malformed strike is
+refused and changes no live version. C1 (`test/boxes/storage.test.ts`): a view is a fold of the
+log, so a box rebuilt from its log in any order reads the same. B5 (`ephemeral.test.ts`): final votes
+live only in the pool, and no registry admits one. C2 (`monotone-views.test.ts`): eleven views over
+logs L ⊆ L′ only grow. E1 (`seal-rules.test.ts`): every seal count takes a quorum or a witness rule,
+at six call sites, and each settles at its need and not below. T7 (`derived-state.test.ts`): no held
+record stores a derived state, and every party, order and clock reads the same results. B4
+(`arrows.test.ts`): a registration decision is approve or refuse, and an association's approval
+needs its challenge step and the answer held, in any delivery order; the door now waits for both
+(`associationArrow` in `src/validation.ts`). D2 (`facades.test.ts`): the election key needs every
+keyholder's ceremony records and refuses a dissenting restatement, and a vote block opens to as many
+votes as voters only with every consent. C6 is restated for interest sets (ADR-0010, amendment of
+2026-12-17) and kept by `interest.test.ts` on the world and on the officer's member rule. H4's
+signature half is kept by `verify.test.ts`: vt's OpenSSL check never admits what noble refuses
+(ADR-0002, amendment of 2026-12-17). A5 (`tiers.test.ts`): a registrant binds the
+digests of its public tier record and of its selective and private details, so its signature breaks
+when any tier changes; the door admits only the public tier its registrant's digest names, and a
+lifecycle action keeps the same digests. Before this the public tier was a separate record its
+registrant did not name, and the selective and private tiers were bound only through the sealed
+envelope's ciphertext in the request.
+
+C4 (`congruence.test.ts`): the storage boxes K1 and G2 hold bisimilar are swapped party by party
+inside the whole-election world, and every seeded wiring answers every step, holds the same records
+by concept and reads the same results as the all-in-process one, compared as the differential
+compares. A box that drops one append in forty fails it. D3 stays on the list: vt's pairings are cadre
+admissions, which have no composition operation in the code to test, so the law lives on paper.
+E8 stays on it too: a validation record for every validation, passing or failing, needs a decision
+on who signs it, where it travels and what it costs before any code.
+
+E7 stays on the list with two findings for a founder decision, written in
+`docs/review/2026-12-17-e7-findings.md`.

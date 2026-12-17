@@ -619,7 +619,7 @@ async function decideVerb(peer: Peer, args: Answer, outcome: 'a' | 'r'): Promise
     // `finalizeRegistrantApproval`).
     const tiers = outcome === 'a' ? tiersOf(new IntakeKeys(peer.vault.dir), req) : null;
     const enacted =
-      outcome === 'a' && tiers !== null ? enactRegistrant(me, req, decision, at) : null;
+      outcome === 'a' && tiers !== null ? enactRegistrant(me, req, decision, at, tiers) : null;
     const signed = await write(peer, all, me, secret, [
       decision,
       ...(enacted && tiers ? [enacted, registrantPublic(me, enacted, tiers.public, at)] : []),
