@@ -18,7 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
-import { bytesToHex, signingPublicKey } from '@cosys/crypto';
+import { bytesToHex, sha256Hex, signingPublicKey } from '@cosys/crypto';
 import { PenLog, targets, type Rec } from '@cosys/meta';
 
 import {
@@ -255,14 +255,39 @@ function electionFor(
   return p;
 }
 
-/** The intake key of an officer of the election's authority: the first `vrg` officer's current one. */
-export function intakeKeyOf(all: PenLog, authority: string, now: number): Rec<{ key: string }> {
+/**
+ * The intake key a request is sealed to: the current key of one `vrg` officer of the election's
+ * authority. Without `shard`, upstream's choice, the first such officer's. With it, the officers
+ * that publish a key share the requests, each taking those whose shard hashes to it, so intake
+ * runs on as many officers as hold a key (2026-12-17, the network bench: one officer serialised
+ * every join). The officer that admitted the voter (`admittedBy`, from its admission) comes
+ * first, so each officer takes the intake of the voters it admits. With one officer holding a key,
+ * every choice is that officer's.
+ */
+export function intakeKeyOf(
+  all: PenLog,
+  authority: string,
+  now: number,
+  shard?: string,
+  admittedBy: readonly string[] = [],
+): Rec<{ key: string }> {
   const officers = [...(managersOf(all, authority, now, 'vrg')?.officers ?? [])].sort();
-  for (const o of officers) {
-    const k = currentEncryptionKey(all, o);
+  // The officer that admitted the voter takes its intake, when it is one that publishes a key.
+  for (const o of admittedBy) {
+    const k = officers.includes(o) ? currentEncryptionKey(all, o) : undefined;
     if (k) return k;
   }
-  throw ceremonyRefusal('ceremony-failed', 'IntakeError');
+  const keys = officers.flatMap((o) => {
+    const k = currentEncryptionKey(all, o);
+    return k ? [k] : [];
+  });
+  const at =
+    shard === undefined || keys.length < 2
+      ? 0
+      : Number.parseInt(sha256Hex(new TextEncoder().encode(shard)).slice(0, 8), 16) % keys.length;
+  const k = keys[at];
+  if (!k) throw ceremonyRefusal('ceremony-failed', 'IntakeError');
+  return k;
 }
 
 /**
@@ -300,8 +325,14 @@ async function register(peer: Peer, args: Answer): Promise<Answer> {
     const form = formOf(policyOf(all, proposal.body.election).fields.map((f) => f.body));
     if (form.some((f) => f.required && answerOf(f, draft) === ''))
       throw ceremonyRefusal('missing-required-fields', 'RegistrationMissingFieldsError');
-    const sealedTo = intakeKeyOf(all, o.authority, now).body.key;
     const registrant = randomUUID();
+    const sealedTo = intakeKeyOf(
+      all,
+      o.authority,
+      now,
+      registrant,
+      peer.cadre.joinedOfficers(network),
+    ).body.key;
     // Upstream mints the registration code at submit and seals it with its binding.
     const code = registrationCode(registrant, ok.secret);
     const tiers = new TextEncoder().encode(

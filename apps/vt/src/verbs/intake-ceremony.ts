@@ -304,6 +304,9 @@ async function steps(
     const state = stateIn(ix, q);
     // A decided association takes no further step: skip it before reading anything else.
     if (state.status === 'a' || state.status === 'r') continue;
+    // The officer that decided the registration takes its association's steps, so officers that
+    // share intake never step on one request twice (2026-12-17).
+    if (ix.decided.get(req.id)?.author !== sign.me) continue;
     let out: Rec[] = [];
     let refusal = false;
     let accepting = false;
@@ -344,6 +347,8 @@ async function steps(
     const all2 = await held(peer);
     const state = associationStateOf(all2, q);
     if (state.status !== 'c' || !state.step || !answeredStep(all2, state.step)) continue;
+    // The officer that took the challenge step decides it.
+    if (state.step.author !== sign.me) continue;
     const registrant = String(bodyOf(state.step).registrant);
     let out: Rec[];
     if (!peer.info.acceptTokenAttestations) {

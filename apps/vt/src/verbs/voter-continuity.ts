@@ -220,8 +220,14 @@ async function reassociate(peer: Peer, args: Answer): Promise<Answer> {
     const o = await openVoterNetwork(peer, network);
     const all = await takeNotices(peer);
     const now = Date.now();
-    const intake = intakeKeyOf(all, o.authority, now);
     const requestId = randomUUID();
+    const intake = intakeKeyOf(
+      all,
+      o.authority,
+      now,
+      requestId,
+      peer.cadre.joinedOfficers(network),
+    );
     const plain = new TextEncoder().encode(JSON.stringify(evidence));
     const body: ReassociationBody = {
       authority: o.authority,

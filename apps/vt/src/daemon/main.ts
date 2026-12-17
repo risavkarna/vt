@@ -41,6 +41,7 @@ import { bridgeCourier, openBridgeStorage } from '../bridge/stacks';
 import { dialRelay } from '../relay/client';
 import { readRelayEnv, relayMultiaddr } from '../relay/wire';
 import { Recents } from '../governance/recents';
+import { userIdOf } from '../governance/found';
 import { Owners } from '../owners';
 import { Vault } from '../vault';
 import {
@@ -303,6 +304,11 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     deps.exit(0);
   };
   const vault = new Vault(peerDir);
+  // A member this peer admits learns which officer admitted it, and seals its intake to it.
+  cadre.me = () => {
+    const pub = vault.publicKey();
+    return pub === null ? null : userIdOf(pub);
+  };
   const recents = new Recents(peerDir);
   // Upstream reopens every network it knows at boot, once it knows its officer.
   if (vault.publicKey() !== null) recents.booted();

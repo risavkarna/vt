@@ -102,6 +102,8 @@ interface Book {
   readonly members: Map<string, Map<string, string | null>>;
   readonly auditors: Map<string, Set<string>>;
   readonly joined: Map<string, string[]>;
+  /** The officers that admitted this peer to each network, as their answers named them. */
+  readonly officers: Map<string, string[]>;
   /** Each party's memberships, network and user, in the book's order. */
   readonly byParty: Map<string, [string, string][]>;
 }
@@ -120,6 +122,13 @@ function enter(book: Book, net: string, user: string, party: string | null): voi
 const partyIn = (x: unknown): string | null => {
   const party = (x as { party?: unknown } | null)?.party;
   return typeof party === 'string' ? party : null;
+};
+
+const officersIn = (x: unknown): string[] => {
+  const officers = (x as { officers?: unknown } | null)?.officers;
+  return Array.isArray(officers)
+    ? officers.filter((p): p is string => typeof p === 'string' && /^[0-9a-f]{32}$/.test(p))
+    : [];
 };
 
 const partiesIn = (x: unknown): string[] => {
@@ -152,6 +161,8 @@ export class Cadre {
    * officer's peer marked them handed (`onSynced`), so no later push carries them again.
    */
   onUnstored: ((records: readonly Rec[]) => Promise<void>) | null = null;
+  /** This peer's user id, sent with an admission so the member knows which officer admitted it. */
+  me: (() => string | null) | null = null;
   private readonly waiting = new Map<string, Waiting>();
   /** A member's fetches waiting on the officer's answer, by nonce. */
   private readonly fetching = new Map<string, (answer: Body) => void>();
@@ -210,6 +221,7 @@ export class Cadre {
       members: new Map(),
       auditors: new Map(),
       joined: new Map(),
+      officers: new Map(),
       byParty: new Map(),
     };
     for (const net of list(join(this.dir, 'members'))) {
@@ -227,8 +239,11 @@ export class Cadre {
         net,
         new Set(list(join(this.dir, 'auditors', net)).map((f) => f.replace(/\.json$/, ''))),
       );
-    for (const f of list(join(this.dir, 'joined')))
-      book.joined.set(f.replace(/\.json$/, ''), partiesIn(json(join(this.dir, 'joined', f))));
+    for (const f of list(join(this.dir, 'joined'))) {
+      const x = json(join(this.dir, 'joined', f));
+      book.joined.set(f.replace(/\.json$/, ''), partiesIn(x));
+      book.officers.set(f.replace(/\.json$/, ''), officersIn(x));
+    }
     this.book = book;
     return book;
   }
@@ -243,6 +258,11 @@ export class Cadre {
   admitted(user: string): boolean {
     if (!/^[0-9a-f]{32}$/.test(user)) return false;
     return [...this.read().members.values()].some((m) => (m.get(user) ?? null) !== null);
+  }
+
+  /** The officers that admitted this peer to a network, as their admissions named them. */
+  joinedOfficers(networkHash: string): string[] {
+    return [...(this.read().officers.get(networkHash) ?? [])];
   }
 
   /** The officer parties a voter was admitted to a network through, first join first. */
@@ -502,7 +522,13 @@ export class Cadre {
       );
     // The count and digest let the joiner check it holds the whole shared log, not only the part
     // that arrived first, and ask again for what is missing.
-    await answer({ admitted: via, count: records.length, digest: digestOf(records) });
+    const officer = this.me?.() ?? null;
+    await answer({
+      admitted: via,
+      count: records.length,
+      digest: digestOf(records),
+      ...(officer === null ? {} : { officer }),
+    });
   }
 
   /**
@@ -657,6 +683,7 @@ export class Cadre {
       // A retried request finds the member already written by the first round; the join was still
       // redeemed by this code, so keep the first answer's word for it.
       let redeemed = false;
+      const officers = new Set<string>();
       for (let round = 0; round < JOIN_ROUNDS; round++) {
         const remaining = deadline - Date.now();
         if (remaining <= 0) break;
@@ -703,6 +730,8 @@ export class Cadre {
         waiting.answer = null;
         if (typeof last.refused === 'string') return { ok: false, reason: last.refused };
         if (last.admitted === 'redeemed') redeemed = true;
+        if (typeof last.officer === 'string' && /^[0-9a-f]{32}$/.test(last.officer))
+          officers.add(last.officer);
         const now = [...received.values()].filter((x) => shared.admits(x));
         if (now.length === last.count && digestOf(now) === last.digest) {
           complete = true;
@@ -760,8 +789,17 @@ export class Cadre {
       timing({ ...measured, joinMs: performance.now() - began });
       // Where the voter's later requests go: the parties it was admitted through.
       const through = code.members.map(partyOf);
-      if (this.write(join(this.dir, 'joined', `${code.networkHash}.json`), { parties: through }))
-        this.noted((bk) => bk.joined.set(code.networkHash, through), through);
+      const by = [...officers];
+      if (
+        this.write(join(this.dir, 'joined', `${code.networkHash}.json`), {
+          parties: through,
+          officers: by,
+        })
+      )
+        this.noted((bk) => {
+          bk.joined.set(code.networkHash, through);
+          bk.officers.set(code.networkHash, by);
+        }, through);
       return {
         ok: true,
         outcome: 'joined',

@@ -32,6 +32,8 @@ import { runCli, type Caller } from '../src/cli/cli';
 import type { Role } from '../src/ctl/protocol';
 import { handle } from '../src/daemon/peer';
 import { runDaemon, type Daemon } from '../src/daemon/main';
+import { userIdOf } from '../src/governance/found';
+import { Vault } from '../src/vault';
 
 const { values } = parseArgs({
   options: {
@@ -44,6 +46,9 @@ const { values } = parseArgs({
     every: { type: 'string', default: '0' },
     'profile-at': { type: 'string', default: '' },
     inside: { type: 'boolean', default: false },
+    officers: { type: 'string', default: '1' },
+    parallel: { type: 'string', default: '1' },
+    'officer-procs': { type: 'boolean', default: false },
   },
 });
 const MODE = values.mode;
@@ -55,6 +60,12 @@ const OFFLINE = values.offline;
 /** Voter counts at which the officer process writes a heap snapshot (`--mode procs`). */
 const SNAP_AT = new Set(values['snap-at'] ? values['snap-at'].split(',').map(Number) : []);
 /** Voter numbers whose whole join is CPU-profiled in this process (`--mode inproc`). */
+/** Officers that share intake, each admitting and serving its own voters (`intakeKeyOf`). */
+const OFFICERS = Math.max(1, Number(values.officers));
+/** Voters joining at once. */
+const PARALLEL = Math.max(1, Number(values.parallel));
+/** Officers each in its own process, voters in this one: officers then use their own cores. */
+const OFFICER_PROCS = values['officer-procs'] === true;
 /** Also charge the time a verb reports as its own, beside the whole call's. */
 const INSIDE = values.inside === true;
 const PROFILE_AT = new Set(values['profile-at'] ? values['profile-at'].split(',').map(Number) : []);
@@ -116,7 +127,7 @@ function rssOf(pid: number | undefined): number {
 const totalRss = (): number =>
   rssOf(process.pid) + [...procs.values()].reduce((t, p) => t + rssOf(p.child.pid), 0);
 const officerRss = (): number =>
-  MODE === 'procs' ? rssOf(procs.get('officer')?.child.pid) : rssOf(process.pid);
+  MODE === 'procs' || OFFICER_PROCS ? rssOf(procs.get('officer')?.child.pid) : rssOf(process.pid);
 
 const relayEnv = join(root, 'relay.env');
 async function startRelay(): Promise<void> {
@@ -130,7 +141,7 @@ const dirOf = (label: string): string => join(run, label);
 
 async function boot(role: Role, label: string): Promise<void> {
   const dir = dirOf(label);
-  if (MODE === 'procs') {
+  if (MODE === 'procs' || (OFFICER_PROCS && role === 'officer')) {
     const p = launch(
       label,
       [
@@ -213,7 +224,7 @@ async function cliOnce(
   const exit = await runCli(
     [role, verb, '--peer', dirOf(label), ...flags, '--json'],
     { out: (t) => void (out += t), err: (t) => void (err += t) },
-    MODE === 'inproc' ? { call: inproc } : {},
+    daemons.has(dirOf(label)) ? { call: inproc } : {},
   );
   if (exit !== 0)
     throw new Error(`${role} ${verb}: exit ${String(exit)} ${err.trim()} ${out.trim()}`);
@@ -295,6 +306,22 @@ async function stopAll(): Promise<void> {
   if (!values.keep) rmSync(root, { recursive: true, force: true });
 }
 
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Calls a verb until it answers, for a step that waits on records still on their way. */
+async function retried(what: string, call: () => Promise<Answer>, ms = 60_000): Promise<Answer> {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      return await call();
+    } catch (e) {
+      if (Date.now() > end)
+        throw new Error(`${what}: ${e instanceof Error ? e.message : String(e)}`);
+      await sleep(250);
+    }
+  }
+}
+
 async function main(): Promise<void> {
   mkdirSync(join(root, 'snaps'), { recursive: true });
   await startRelay();
@@ -314,23 +341,98 @@ async function main(): Promise<void> {
       .electionId,
   );
   await cli('officer', 'officer', 'enable-intake', ...at, ...t);
-  // A voter code admits `VOTER_INVITE_USES` joins: the officer mints another for each thousand.
-  const mint = async (n: number): Promise<string> => {
-    const path = join(root, 'secrets', `code-${String(n)}`);
+  // A voter code admits `VOTER_INVITE_USES` joins: each officer mints another for each thousand.
+  const mint = async (officer: string, k: number): Promise<{ code: string; fp: string }> => {
+    const code = join(root, 'secrets', `code-${officer}-${String(k)}`);
+    const fp = join(root, 'secrets', `fp-${officer}-${String(k)}`);
     await cli(
       'officer',
-      'officer',
+      officer,
       'mint',
       '--network-hash',
       net,
       '--code-file',
-      path,
+      code,
       '--fingerprint-file',
-      join(root, 'secrets', `fp-${String(n)}`),
+      fp,
     );
-    return path;
+    return { code, fp };
   };
-  let code = await mint(0);
+  const officers = ['officer'];
+  const codes = new Map<string, { code: string; fp: string; minted: number }>();
+  const first = await mint('officer', 0);
+  codes.set('officer', { ...first, minted: 0 });
+  // Each further officer joins with the founder's code, accepts an officer invitation, is added to
+  // the administration with the `vrg` scope, publishes its intake key and mints its own code.
+  for (let k = 1; k < OFFICERS; k++) {
+    const label = `officer-${String(k)}`;
+    const share = join(root, 'secrets', `${label}.share`);
+    await cli(
+      'officer',
+      'officer',
+      'invite-officer',
+      ...n,
+      '--name',
+      `Officer ${String(k)}`,
+      '--title',
+      'Clerk',
+      '--scopes',
+      'vrg',
+      '--share-file',
+      share,
+      ...t,
+    );
+    await boot('officer', label);
+    await cli(
+      'officer',
+      label,
+      'join',
+      '--code-file',
+      first.code,
+      '--expect-fingerprint-file',
+      first.fp,
+      '--network-hash',
+      net,
+      '--expect-name',
+      'River Town',
+      ...t,
+    );
+    await retried(`${label} accept`, () =>
+      cli(
+        'officer',
+        label,
+        'accept-invite',
+        ...n,
+        '--kind',
+        'officer',
+        '--share-file',
+        share,
+        
+      ),
+    );
+    const pub = new Vault(dirOf(label)).publicKey();
+    if (pub === null) throw new Error(`${label} has no key`);
+    await retried(`${label} added`, () =>
+      cli(
+        'officer',
+        'officer',
+        'propose-admin',
+        ...n,
+        '--add',
+        userIdOf(pub).slice(0, 8),
+        '--title',
+        'Clerk',
+        '--scopes',
+        'vrg',
+        '--delay-ms',
+        '0',
+        ...t,
+      ),
+    );
+    await retried(`${label} intake`, () => cli('officer', label, 'enable-intake', ...at, ...t));
+    officers.push(label);
+    codes.set(label, { ...(await mint(label, 0)), minted: 0 });
+  }
   const registrant = (i: number): string =>
     file(
       `registrant-${String(i)}.json`,
@@ -347,112 +449,137 @@ async function main(): Promise<void> {
       }),
     );
   console.log(
-    `mode ${MODE}${OFFLINE ? ', voters offline once registered' : ''}: relay and officer up, rss ${totalRss().toFixed(0)} MB; budget ${String(BUDGET)} MB`,
+    `mode ${MODE}${OFFICER_PROCS ? ', officers in their own processes' : ''}${OFFICERS > 1 ? `, ${String(OFFICERS)} officers` : ''}${PARALLEL > 1 ? `, ${String(PARALLEL)} joins at once` : ''}${OFFLINE ? ', voters offline once registered' : ''}: relay and officers up, rss ${totalRss().toFixed(0)} MB; budget ${String(BUDGET)} MB`,
   );
   console.log(
     ' voters   elapsed s   ms a voter (last window)   officer rss MB   total rss MB   MB a voter',
   );
-  const began = performance.now();
-  let windowStart = began;
-  let windowFrom = 0;
-  let joined = 0;
-  let why = `reached --max ${String(MAX)}`;
-  try {
-    for (let i = 0; i < MAX; i++) {
-      const label = `v${String(i)}`;
-      if (i > 0 && i % 1000 === 0) code = await mint(i / 1000);
-      const profiling = PROFILE_AT.has(i + 1) ? await startProfile() : null;
-      const b0 = performance.now();
-      await boot('voter', label);
-      charge('voter boot', b0);
-      const vt = [
-        '--token-file',
-        file(`${label}.token`, bytesToHex(new Uint8Array(32).fill((i % 200) + 20))),
-      ];
-      await cli('voter', label, 'join', '--code-file', code, ...vt);
-      await cli(
-        'voter',
-        label,
-        'register',
-        ...n,
-        '--registrant-file',
-        registrant(i),
-        '--election',
-        election,
-        ...vt,
-      );
-      await cli('voter', label, 'stage-association', ...n, ...vt);
-      await cli('officer', 'officer', 'peer-sync', ...at, ...t);
-      const rows = (await cli('officer', 'officer', 'registrations', ...at, '--status', 'p'))
-        .rows as Answer[];
-      const pending = rows.at(-1);
-      await cli(
+  // One voter joins through its officer and is registered by it, end to end.
+  const admitted = new Map<string, number>();
+  const one = async (i: number): Promise<void> => {
+    const label = `v${String(i)}`;
+    const officer = officers[i % officers.length] ?? 'officer';
+    const c = codes.get(officer);
+    if (!c) throw new Error(`no code for ${officer}`);
+    // A code admits a thousand; the officer mints the next before the thousandth's turn.
+    const nth = admitted.get(officer) ?? 0;
+    admitted.set(officer, nth + 1);
+    if (nth > 0 && nth % 1000 === 0) {
+      const next = await mint(officer, nth / 1000);
+      codes.set(officer, { ...next, minted: nth / 1000 });
+    }
+    const code = (codes.get(officer) ?? c).code;
+    const b0 = performance.now();
+    await boot('voter', label);
+    charge('voter boot', b0);
+    const vt = [
+      '--token-file',
+      file(`${label}.token`, bytesToHex(new Uint8Array(32).fill((i % 200) + 20))),
+    ];
+    const o = [...at];
+    await cli('voter', label, 'join', '--code-file', code, ...vt);
+    const reg = await cli(
+      'voter',
+      label,
+      'register',
+      ...n,
+      '--registrant-file',
+      registrant(i),
+      '--election',
+      election,
+      ...vt,
+    );
+    await cli('voter', label, 'stage-association', ...n, ...vt);
+    await cli('officer', officer, 'peer-sync', ...o, ...t);
+    await cli('officer', officer, 'registrations', ...o, '--status', 'p');
+    await retried(`${label} approve`, async () => {
+      await cli('officer', officer, 'peer-sync', ...o, ...t);
+      return cli(
         'officer',
-        'officer',
+        officer,
         'approve',
-        ...at,
+        ...o,
         '--request',
-        String(pending?.requestId),
+        String(reg.registrantId),
         '--checklist',
         'id',
         ...t,
       );
-      await cli('officer', 'officer', 'peer-sync', ...at, ...t);
-      await cli('voter', label, 'answer-challenge', ...n, ...vt, '--wait-ms', '10000');
-      await cli('officer', 'officer', 'peer-sync', ...at, ...t);
-      await cli(
-        'voter',
-        label,
-        'read-decision',
-        ...n,
-        '--wait-for',
-        'registered',
-        '--wait-ms',
-        '10000',
+    });
+    await cli('officer', officer, 'peer-sync', ...o, ...t);
+    await cli('voter', label, 'answer-challenge', ...n, ...vt, '--wait-ms', '10000');
+    await cli('officer', officer, 'peer-sync', ...o, ...t);
+    await cli(
+      'voter',
+      label,
+      'read-decision',
+      ...n,
+      '--wait-for',
+      'registered',
+      '--wait-ms',
+      '10000',
+    );
+  };
+  const began = performance.now();
+  let windowStart = began;
+  let windowFrom = 0;
+  let joined = 0;
+  let next = 0;
+  let stop: string | null = null;
+  const report = async (): Promise<void> => {
+    const total = totalRss();
+    if (
+      (joined & (joined - 1)) === 0 ||
+      (EVERY > 0 && joined % EVERY === 0) ||
+      joined === MAX ||
+      total > BUDGET
+    ) {
+      const now = performance.now();
+      console.log(
+        [
+          String(joined).padStart(7),
+          ((now - began) / 1000).toFixed(1).padStart(11),
+          ((now - windowStart) / (joined - windowFrom)).toFixed(0).padStart(26),
+          officerRss().toFixed(0).padStart(16),
+          total.toFixed(0).padStart(14),
+          (total / joined).toFixed(1).padStart(12),
+        ].join(' '),
       );
-      joined = i + 1;
-      if (profiling) await profiling(joined);
-      if (OFFLINE) await stopVoter(label);
-      if (SNAP_AT.has(joined)) await snapshot(joined);
-      const total = totalRss();
-      if (
-        (joined & (joined - 1)) === 0 ||
-        (EVERY > 0 && joined % EVERY === 0) ||
-        joined === MAX ||
-        total > BUDGET
-      ) {
-        const now = performance.now();
-        console.log(
-          [
-            String(joined).padStart(7),
-            ((now - began) / 1000).toFixed(1).padStart(11),
-            ((now - windowStart) / (joined - windowFrom)).toFixed(0).padStart(26),
-            officerRss().toFixed(0).padStart(16),
-            total.toFixed(0).padStart(14),
-            (total / joined).toFixed(1).padStart(12),
-          ].join(' '),
-        );
-        const per = joined - windowFrom;
-        console.log(
-          '         ' +
-            [...spent]
-              .sort((x, y) => y[1] - x[1])
-              .map(([k, v]) => `${k} ${(v / per).toFixed(0)}`)
-              .join(', '),
-        );
-        spent.clear();
-        windowStart = now;
-        windowFrom = joined;
-      }
-      if (total > BUDGET) {
-        why = `memory passed the ${String(BUDGET)} MB budget`;
-        break;
-      }
+      const per = joined - windowFrom;
+      console.log(
+        '         ' +
+          [...spent]
+            .sort((x, y) => y[1] - x[1])
+            .map(([k, v]) => `${k} ${(v / per).toFixed(0)}`)
+            .join(', '),
+      );
+      spent.clear();
+      windowStart = now;
+      windowFrom = joined;
     }
-  } catch (e) {
-    why = `step failed after ${String(joined)} voters: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
-  }
-  console.log(`stopped: ${why}; ${String(joined)} voters joined and registered`);
+    if (total > BUDGET) stop ??= `memory passed the ${String(BUDGET)} MB budget`;
+  };
+  const worker = async (): Promise<void> => {
+    while (stop === null && next < MAX) {
+      const i = next++;
+      const profiling = PARALLEL === 1 && PROFILE_AT.has(i + 1) ? await startProfile() : null;
+      try {
+        await one(i);
+      } catch (e) {
+        stop ??= `step failed after ${String(joined)} voters: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
+        return;
+      }
+      joined++;
+      if (profiling) await profiling(joined);
+      if (OFFLINE) await stopVoter(`v${String(i)}`);
+      if (SNAP_AT.has(joined)) await snapshot(joined);
+      await report();
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, () => worker()));
+  console.log(
+    `stopped: ${stop ?? `reached --max ${String(MAX)}`}; ${String(joined)} voters joined and registered`,
+  );
   await stopAll();
 }
 
