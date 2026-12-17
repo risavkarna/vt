@@ -103,8 +103,31 @@ export function witnessedBlockAt(
   election: ElectionBody,
   blockId: string,
 ): number | null {
-  const out = sealCounts(tsaRule(election), blockAttestations(log, blockId));
+  return witnessedFrom(election, blockAttestations(log, blockId));
+}
+
+/** A block's witnessed time from its tokens: need-th earliest of distinct declared TSAs, or null. */
+function witnessedFrom(election: ElectionBody, tokens: readonly Attestation[]): number | null {
+  const out = sealCounts(tsaRule(election), tokens);
   return out.counts && out.at !== undefined ? out.at : null;
+}
+
+/**
+ * Every block's time at once: the block stamps are read in one pass over the log, so a tally over
+ * many blocks costs one pass, not one per block. Each block's time is `blockTime`'s.
+ */
+export function blockTimes(log: PenLog, election: ElectionBody): (block: Rec) => number {
+  const stamps = new Map<string, Attestation[]>();
+  for (const r of log.records()) {
+    if (r.concept !== key(WITNESS_STAMP) || (r.body as BlockStampBody).event !== 'block') continue;
+    const at = { by: r.author, at: (r.body as BlockStampBody).at };
+    for (const t of new Set(targets(r, 'seals'))) {
+      const held = stamps.get(t);
+      if (held) held.push(at);
+      else stamps.set(t, [at]);
+    }
+  }
+  return (block) => witnessedFrom(election, stamps.get(block.id) ?? []) ?? block.stamp;
 }
 
 /** The time tally judges a block by: its witnessed token time when a quorum stamped it, else its stamp. */
@@ -113,11 +136,7 @@ export function blockTime(log: PenLog, election: ElectionBody, block: Rec): numb
 }
 
 /** Blocks of an election that `tsa` has not stamped yet, in log order. The sweeper's work list. */
-export function unstampedBlocks(
-  log: PenLog,
-  electionId: string,
-  tsa: string,
-): string[] {
+export function unstampedBlocks(log: PenLog, electionId: string, tsa: string): string[] {
   const mine = new Set(
     log
       .records()

@@ -78,3 +78,19 @@ in pure JavaScript behind `@cosys/crypto` exists for Hermes, and still binds the
 addon: a build step for what Node already ships. Verifying with both and requiring agreement: it
 keeps noble's cost.
 
+
+## Amendment, 2026-12-17 (later): opening a vote uses OpenSSL's ECDH
+
+*Context.* Counting opens every vote with the released election secret: a secp256k1 ECDH, HKDF and
+XChaCha20-Poly1305 (`@cosys/crypto`'s `sealTo` box). On noble the ECDH took about 1.85 ms a vote,
+nearly all of a count. Node's `crypto.diffieHellman` over OpenSSL takes 313 µs for the same shared
+point from the compressed ephemeral key.
+
+*Decision.* `src/ecies.ts` computes the shared x coordinate on OpenSSL and runs HKDF and
+XChaCha20-Poly1305 on noble, as `openWith` does; `@noble/ciphers` and `@noble/hashes` are pinned in
+vt at the versions `@cosys/crypto` uses. ECDH is deterministic, so where OpenSSL computes the point
+it is the point noble computes; where OpenSSL refuses a key or a point, the box goes to `openWith`
+unchanged, so what opens is noble's answer in every case. `test/laws/count-once.test.ts` compares
+both on honest boxes and on a flipped bit in each part, another secret, another domain tag, a point
+off the curve, a short key and hex that is not hex. Sealing stays in `@cosys/crypto`; the scope is
+the earlier amendment's.

@@ -22,7 +22,7 @@ import { KEY_RELEASE, RESULT_SEAL, VOTE_BLOCK, VOTE_BLOCK_VOTER, key } from '../
 import { canonicalJson, sha256 } from '../records';
 import type { BlockBody } from './count';
 import { electionIn } from './election';
-import { identifierOf, openVote, releasedSecret } from './keys';
+import { identifierOf, openVotes, releasedSecret } from './keys';
 import { witnessedAt } from './witness';
 
 /** One answer of an opened vote, as the voter's cast saved it. */
@@ -156,8 +156,8 @@ export function resultsOf(log: PenLog, electionId: string): Results {
         continue;
       }
       b.voters.forEach((v) => seen.add(v));
-      for (const sealed of b.votes) {
-        const choice = openVote(secret, sealed, electionId, b.ballot);
+      const choices = openVotes(secret, b.votes, electionId, b.ballot);
+      for (const choice of choices) {
         const answers = choice === null ? null : answersOf(choice);
         if (!answers) {
           row.invalid++;
