@@ -26,7 +26,8 @@ SEND = dict(before=[4.27, 6.01, 7.10], after=[4.90, 5.27, 5.92], target=[2.09, 2
 # risav.dev vt CLI in-process scaling, this laptop, 17 December: before and after the join fix.
 SCALE_N = [3, 16, 32, 64, 128, 256]
 # Both risav.dev vt CLI stacks, same script and laptop, 17 December, after the fix.
-STACK = dict(default=[0.36, 0.68, 1.20, 2.32, 4.95, 12.27], bridge=[0.81, 1.75, 3.75, 9.56, 29.44, 104.50])
+STACK = dict(default=[0.35, 0.68, 1.20, 2.35, 5.02, 12.40], bridge_before=[0.81, 1.75, 3.75, 9.56, 29.44, 104.50],
+             bridge=[0.46, 0.80, 1.46, 2.95, 7.07, 21.21])
 SCALE = dict(before=[0.85, 2.89, 7.25, 22.75, 90.21, 420.20], after=[0.35, 0.68, 1.21, 2.34, 4.98, 12.28])
 
 
@@ -238,7 +239,7 @@ def cover():
                   'against risav.dev vt CLI (default). Lower is faster.', t, size=19, color=t['text2']))
     leg = [('canonical vt CLI, before', t['canon'], True, True), ('canonical vt CLI, after', t['canon'], False, False),
            ('risav.dev vt CLI, default', t['target'], False, False),
-           ('risav.dev vt CLI, Sereus bridge', t['bridge'], False, False)]
+           ('Sereus bridge, before / after', t['bridge'], False, False)]
     b.append(legend(t, 64, 142, leg, size=16))
     pw, ph, gx, gy, x0, y0 = 470, 290, 47, 26, 64, 184
     panels = [
@@ -258,7 +259,8 @@ def cover():
     b.append(f'<rect x="{x - 16}" y="{y - 12}" width="{pw + 16}" height="{ph + 10}" rx="10" fill="{t["panel"]}"/>')
     b.append(line_panel(t, x, y, pw - 10, ph - 10, 'Stacks: whole election in process',
                         'seconds by voters (3 to 256), log scales', SCALE_N,
-                        [(STACK['bridge'], t['bridge'], False, False), (STACK['default'], t['target'], False, False)],
+                        [(STACK['bridge_before'], t['bridge'], True, True), (STACK['bridge'], t['bridge'], False, False),
+                         (STACK['default'], t['target'], False, False)],
                         log=True, label_size=14, title_size=19))
     b.append(text(W - 64, H - 16, 'Voter panels: one Mac, loopback relay, one daemon per party, one run per cell, '
                   '16 December 2026; risav.dev vt CLI admitted 5 of 6 and 9 of 12 voters there. '
@@ -298,10 +300,12 @@ def body():
 
     W, H = 1200, 470
     b = [legend(t, 40, 34, [('default stack', t['target'], False, False),
-                            ('Sereus bridge stack', t['bridge'], False, False)], size=14)]
+                            ('Sereus bridge, before its append fix', t['bridge'], True, True),
+                            ('Sereus bridge, after', t['bridge'], False, False)], size=14)]
     b.append(line_panel(t, 40, 66, 1100, 380, 'risav.dev vt CLI stacks, whole election in one process',
                         'seconds against voters (3 to 256), both on log scales', SCALE_N,
-                        [(STACK['bridge'], t['bridge'], False, False), (STACK['default'], t['target'], False, False)],
+                        [(STACK['bridge_before'], t['bridge'], True, True), (STACK['bridge'], t['bridge'], False, False),
+                         (STACK['default'], t['target'], False, False)],
                         log=True, label_size=13, title_size=17))
     b.append(text(W - 40, H - 10, 'One laptop, Node 24, in-process hub, one run per size, 17 December 2026.',
                   t, size=12, color=t['text2'], anchor='end'))
