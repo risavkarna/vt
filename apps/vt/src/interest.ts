@@ -33,7 +33,7 @@
  * @module
  */
 
-import { targets, type PenLog, type Rec } from '@cosys/meta';
+import { PenLog, canonical, targets, type Rec } from '@cosys/meta';
 
 import {
   ACCESS_EVENT,
@@ -221,52 +221,159 @@ export function workersOf(log: PenLog): Set<string> {
  * names and blocks and each paperwork record's owner are read once per log, so a round over every
  * member costs one pass over the log and one filter per member.
  */
-export function membersOf(log: PenLog): (user: string, records: readonly Rec[]) => Rec[] {
-  const officers = new Set(
-    log
-      .records()
-      .filter((r) => r.concept === key(OFFICER))
-      .map((r) => (r.body as { user?: unknown }).user),
-  );
-  const workers = workersOf(log);
-  const owners = new Map<string, readonly string[] | null>();
-  const ownersOf = (r: Rec): readonly string[] | null => {
-    let o = owners.get(r.id);
-    if (o === undefined) owners.set(r.id, (o = ownerOf(r, log)));
-    return o;
-  };
-  // A request's author goes by the registrant it carries too; a block names voters by either.
-  const aliases = new Map<string, Set<string>>();
-  const blocksOf = new Map<string, Rec[]>();
-  for (const r of log.records()) {
-    if (r.concept === key(REGISTRATION_REQUEST) || isReassociation(r)) {
-      const registrant = (r.body as { registrant?: unknown } | null)?.registrant;
-      if (typeof registrant === 'string') {
-        const a = aliases.get(r.author) ?? new Set<string>();
-        aliases.set(r.author, a.add(registrant));
+/** What a party is entitled to: the kind of party, the names it goes by, and its ancestry. */
+export interface Entitlement {
+  readonly kind: 'officer' | 'worker' | 'member';
+  readonly names: ReadonlySet<string>;
+  /** A member's ancestry; a worker's is every signer, of which `signers` were known. */
+  readonly ancestry: ReadonlySet<string>;
+  readonly signers: number;
+}
+
+/**
+ * Each member's interest, kept as the log grows (ADR-0010, interest sets): add records as a peer
+ * takes them, and ask what a user is owed. Every set here only grows with the log (officers,
+ * workers, the names a voter goes by, the signers of its blocks), so what a user was owed stays
+ * owed, and once a party holds everything, what it is owed next is the records new since and those
+ * its entitlement newly reaches: `owedSince` reads only those, from indexes by owner and by voter
+ * (2026-12-17: the sender rebuilt this from the whole log, and filtered the whole log once per
+ * member, on every push, so a join cost grew with the square of the network).
+ */
+export class Interests {
+  private readonly log = PenLog.editable<unknown>();
+  private readonly officers = new Set<string>();
+  private readonly workers = new Set<string>();
+  private readonly aliases = new Map<string, Set<string>>();
+  private readonly blocksOf = new Map<string, Rec[]>();
+  /** Every registrant a device signed for, in the order first seen. */
+  private readonly signers: string[] = [];
+  private readonly signerSet = new Set<string>();
+  private readonly byOwner = new Map<string, Rec[]>();
+  private readonly byVoter = new Map<string, Rec[]>();
+  /** Records no one owns: every member is owed them. */
+  private readonly unowned: Rec[] = [];
+  private readonly counted: Rec[] = [];
+  private readonly all: Rec[] = [];
+
+  /** Takes records into the indexes; one already held is skipped. */
+  add(records: Iterable<Rec>): this {
+    const push = <K>(m: Map<K, Rec[]>, k: K, r: Rec): void => {
+      const held = m.get(k);
+      if (held) held.push(r);
+      else m.set(k, [r]);
+    };
+    for (const r of records) {
+      if (this.log.has(r.id)) continue;
+      this.log.append(r);
+      this.all.push(r);
+      if (r.concept === key(OFFICER)) {
+        const user = (r.body as { user?: unknown }).user;
+        if (typeof user === 'string') this.officers.add(user);
       }
+      for (const w of workersOf(PenLog.of([r]))) this.workers.add(w);
+      if (r.concept === key(REGISTRATION_REQUEST) || isReassociation(r)) {
+        const registrant = (r.body as { registrant?: unknown } | null)?.registrant;
+        if (typeof registrant === 'string') {
+          const a = this.aliases.get(r.author) ?? new Set<string>();
+          this.aliases.set(r.author, a.add(registrant));
+        }
+      }
+      for (const x of signedFor(r))
+        if (!this.signerSet.has(x)) {
+          this.signerSet.add(x);
+          this.signers.push(x);
+        }
+      const voters = countedFor(r, this.log);
+      if (voters !== null) {
+        this.counted.push(r);
+        for (const v of voters) {
+          push(this.byVoter, v, r);
+          if (r.concept === key(VOTE_BLOCK)) push(this.blocksOf, v, r);
+        }
+        continue;
+      }
+      const owners = ownerOf(r, this.log);
+      if (owners === null) this.unowned.push(r);
+      else for (const o of new Set(owners)) push(this.byOwner, o, r);
     }
-    if (r.concept === key(VOTE_BLOCK))
-      for (const v of countedFor(r, log) ?? []) {
-        const held = blocksOf.get(v);
-        if (held) held.push(r);
-        else blocksOf.set(v, [r]);
-      }
+    return this;
   }
-  let everyone: Set<string> | null = null;
+
+  /** What a user is entitled to now. */
+  entitlement(user: string): Entitlement {
+    if (this.officers.has(user))
+      return { kind: 'officer', names: new Set([user]), ancestry: new Set(), signers: 0 };
+    const names = new Set([user, ...(this.aliases.get(user) ?? [])]);
+    if (this.workers.has(user))
+      return { kind: 'worker', names, ancestry: this.signerSet, signers: this.signers.length };
+    const ancestry = new Set(
+      [...names].flatMap((n) => (this.blocksOf.get(n) ?? []).flatMap((b) => signedFor(b))),
+    );
+    return { kind: 'member', names, ancestry, signers: 0 };
+  }
+
+  /** Whether a record is in the interest an entitlement names. */
+  wants(e: Entitlement, r: Rec): boolean {
+    if (e.kind === 'officer') return true;
+    const counted = countedFor(r, this.log);
+    if (counted !== null) return e.kind === 'worker' || counted.some((v) => e.names.has(v));
+    const o = ownerOf(r, this.log);
+    return o === null || o.some((x) => e.names.has(x) || e.ancestry.has(x));
+  }
+
+  /** Everything a user is owed, in log order. */
+  owed(user: string): Rec[] {
+    return this.owedSince(this.entitlement(user), null, []);
+  }
+
+  /**
+   * What an entitlement is owed: everything, without `was`; with `was` (the entitlement it last
+   * held everything at, of the same kind), the records in `fresh` it wants and those its grown
+   * names and ancestry newly reach. In canonical order, each once.
+   */
+  owedSince(e: Entitlement, was: Entitlement | null, fresh: readonly Rec[]): Rec[] {
+    if (e.kind === 'officer') return was?.kind === 'officer' ? [...fresh] : sorted(this.all);
+    const out: Rec[] = [];
+    const reach = (k: Iterable<string>, m: Map<string, Rec[]>): void => {
+      for (const x of k) for (const r of m.get(x) ?? []) out.push(r);
+    };
+    if (was === null || was.kind !== e.kind) {
+      out.push(...this.unowned);
+      if (e.kind === 'worker') out.push(...this.counted);
+      else reach(e.names, this.byVoter);
+      reach(e.names, this.byOwner);
+      reach(e.kind === 'worker' ? this.signers : e.ancestry, this.byOwner);
+    } else {
+      for (const r of fresh) if (this.wants(e, r)) out.push(r);
+      const newNames = [...e.names].filter((n) => !was.names.has(n));
+      if (e.kind === 'member') reach(newNames, this.byVoter);
+      reach(newNames, this.byOwner);
+      reach(
+        e.kind === 'worker'
+          ? this.signers.slice(was.signers)
+          : [...e.ancestry].filter((x) => !was.ancestry.has(x)),
+        this.byOwner,
+      );
+    }
+    return sorted(out);
+  }
+}
+
+/** Records in canonical order, each once. */
+function sorted(rs: readonly Rec[]): Rec[] {
+  const seen = new Set<string>();
+  return rs.filter((r) => !seen.has(r.id) && seen.add(r.id)).sort(canonical);
+}
+
+/**
+ * What each member is owed, read from a whole log: `membersOf(log)(user, records)` filters records
+ * to the user's interest. `Interests` keeps the same answer as a log grows.
+ */
+export function membersOf(log: PenLog): (user: string, records: readonly Rec[]) => Rec[] {
+  const ix = new Interests().add(log.records());
   return (user, records) => {
-    if (officers.has(user)) return [...records];
-    const worker = workers.has(user);
-    const names = new Set([user, ...(aliases.get(user) ?? [])]);
-    const ancestry = worker
-      ? (everyone ??= ancestryOf(log))
-      : new Set([...names].flatMap((n) => (blocksOf.get(n) ?? []).flatMap((b) => signedFor(b))));
-    return records.filter((r) => {
-      const counted = countedFor(r, log);
-      if (counted !== null) return worker || counted.some((v) => names.has(v));
-      const o = ownersOf(r);
-      return o === null || o.some((x) => names.has(x) || ancestry.has(x));
-    });
+    const e = ix.entitlement(user);
+    return records.filter((r) => ix.wants(e, r));
   };
 }
 

@@ -36,6 +36,7 @@ import type { Rec } from '@cosys/meta';
 import type { Arrival, CourierBox, Mailboxes } from '../boxes/courier';
 import { bundleRecords } from '../bundles';
 import { openCosysStorage, type OpenStorage } from '../boxes/stacks';
+import { watched } from '../boxes/watched';
 import { bridgeCourier, openBridgeStorage } from '../bridge/stacks';
 import { dialRelay } from '../relay/client';
 import { readRelayEnv, relayMultiaddr } from '../relay/wire';
@@ -166,7 +167,9 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     unlock();
     return fail('store');
   }
-  const storage = store.box;
+  // The replicator reads what the store added since its last push (`boxes/watched.ts`).
+  const watching = watched(store.box);
+  const storage = watching.box;
   const cadre = new Cadre(join(peerDir, 'cadre'), storage, sharedRegistry);
   const door: ArrivalDoor = arrivalDoor(
     storage,
@@ -180,6 +183,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     () => (stopping ? null : courierNow),
     cadre,
     sharedRegistry,
+    watching.drain,
   );
   // A party the cadre just sent the whole shared log to as a join has it already: the replicator
   // need not hand it the same records again.

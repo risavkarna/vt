@@ -10,7 +10,11 @@
  *
  * Records are kept as the JSON they were appended as, and read back in canonical order through a
  * `PenLog`, which also decides whether a record under a held id is the same one; so the box reads
- * exactly as the in-process box does (the storage suite in `test/boxes/storage.test.ts` checks this). DataFusion reads the same tables
+ * exactly as the in-process box does. The box reads the table once, when it opens, and keeps that
+ * log beside the table as it appends, so a read does not parse every row again (2026-12-17: an
+ * officer's sync read its store five times and once per record it wrote, and a join's cost grew
+ * with the network). A read hands out one frozen array until the next append, which a caller may
+ * keep: `held` in `verbs/officer.ts` builds its log once per array (the storage suite in `test/boxes/storage.test.ts` checks this). DataFusion reads the same tables
  * when views grow past what a fold in memory should carry.
  *
  * The box itself offers the storage operations and no others (K3 is fenced by their absence), so
@@ -105,6 +109,15 @@ export interface SqliteStorage<B = unknown> {
   unguardedForTests(sql: string): void;
 }
 
+/** A record no caller can change: every read shares it, so a write to it would change the log. */
+function deepFrozen<T>(x: T): T {
+  if (x !== null && typeof x === 'object' && !Object.isFrozen(x)) {
+    for (const v of Object.values(x)) deepFrozen(v);
+    Object.freeze(x);
+  }
+  return x;
+}
+
 /** Opens a SQLite storage box: `path` is a file, or `:memory:` for one that lives with the process. */
 export function openSqliteStorage<B = unknown>(
   path = ':memory:',
@@ -118,14 +131,17 @@ export function openSqliteStorage<B = unknown>(
   const insert = guarded(db, 'insert into records (id, stamp, rec) values (?, ?, ?)');
   const byId = guarded(db, 'select rec from records where id = ?');
   const all = guarded(db, 'select rec from records');
+  // The log as the table holds it, read once; every append goes into the table and then here.
+  const kept = PenLog.editable(
+    (all.all() as { rec: string }[]).map((row) => deepFrozen(JSON.parse(row.rec) as Rec<B>)),
+  );
+  let frozen: readonly Rec<B>[] | null = null;
+  const current = (): readonly Rec<B>[] => (frozen ??= Object.freeze([...kept.records()]));
   const setAside = guarded(db, 'insert into quarantine (rec, reason, at) values (?, ?, ?)');
   const aside = guarded(db, 'select rec, reason, at from quarantine order by seq');
 
-  const held = (asOf?: number): PenLog<B> => {
-    const rows = all.all() as { rec: string }[];
-    const log = PenLog.of(rows.map((row) => JSON.parse(row.rec) as Rec<B>));
-    return asOf === undefined ? log : log.asOf(asOf);
-  };
+  const held = (asOf?: number): readonly Rec<B>[] =>
+    asOf === undefined ? current() : current().filter((r) => r.stamp <= asOf);
 
   const box: StorageBox<B> = {
     append: async (record) => {
@@ -140,11 +156,15 @@ export function openSqliteStorage<B = unknown>(
           throw e;
         }
       }
-      insert.run(record.id, record.stamp, JSON.stringify(record));
+      const json = JSON.stringify(record);
+      insert.run(record.id, record.stamp, json);
+      // A copy, as the table would read it back: the caller's object stays the caller's.
+      kept.append(deepFrozen(JSON.parse(json) as Rec<B>));
+      frozen = null;
       return 'added';
     },
-    log: async (asOf) => held(asOf).records(),
-    view: async (v, asOf) => v.of(held(asOf).records()),
+    log: async (asOf) => held(asOf),
+    view: async (v, asOf) => v.of(held(asOf)),
     quarantine: async (record, reason) => {
       setAside.run(JSON.stringify(record), reason, clock());
     },

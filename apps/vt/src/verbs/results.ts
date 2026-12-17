@@ -168,7 +168,7 @@ function openedCheck(
 }
 
 /** Everything this peer holds: blocks, consents, releases and seals come from other peers. */
-const everything = async (peer: Peer): Promise<PenLog> => PenLog.of(await peer.storage.log());
+const everything = async (peer: Peer): Promise<PenLog> => await held(peer);
 
 /** Opens the officer's key from the token file, checks it is this officer's, and hands it to `use`. */
 async function withOfficerKey<T>(

@@ -101,7 +101,7 @@ async function certifications(peer: Peer, args: Answer): Promise<Answer> {
   party(peer);
   const { authority, election } = await openConfigElection(peer, a);
   const id = election.body.election;
-  const { c, proposals } = certificationOf(PenLog.of(await peer.storage.log()), id);
+  const { c, proposals } = certificationOf(await held(peer), id);
   return {
     electionId: id,
     certifications: row(authority, c, proposals),
@@ -136,7 +136,7 @@ async function certifyElection(peer: Peer, args: Answer): Promise<Answer> {
     if (statement.trim().length > STATEMENT_MAX) throw verbRefusal('statement-too-long');
     if (Date.now() < election.body.timeline.certificationStarts)
       throw verbRefusal('before-certification');
-    const all = PenLog.of(await peer.storage.log());
+    const all = await held(peer);
     const root = publishedRoot(all, id);
     const { e, c } = certificationOf(all, id);
     if (root === null || !e) throw verbRefusal('no-tally');

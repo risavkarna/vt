@@ -106,12 +106,18 @@ for (const [name, make] of BOXES) {
       );
     });
 
-    test('what a box returns shares nothing with what it holds', async () => {
+    test('a write through what a box returns, or to what it was given, never reaches what it holds', async () => {
       const box = await make();
       const r = record(() => 0.3);
       await box.append(r);
       const [read] = await box.log();
-      (read as { body: { n: number } }).body.n = 99;
+      // The in-process box hands out a copy; the SQLite box shares one frozen record among its
+      // reads (2026-12-17), so this write throws there. Either way the box is unchanged.
+      try {
+        (read as { body: { n: number } }).body.n = 99;
+      } catch (e) {
+        expect(e).toBeInstanceOf(TypeError);
+      }
       (r as { body: { n: number } }).body.n = 98;
       expect((await box.log())[0]?.body.n).not.toBe(99);
       expect((await box.log())[0]?.body.n).not.toBe(98);

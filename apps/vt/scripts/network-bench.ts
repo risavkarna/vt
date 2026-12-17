@@ -11,7 +11,7 @@
  * network, creates an election and opens intake; each voter then joins with the one voter code,
  * registers, runs the association ceremony and is approved, one after another, as `join-bench.ts`
  * does. It stops at `--max` voters, when the resident memory of everything it started passes
- * `--budget-mb`, or at the first failed step, and prints a line at each power of two.
+ * `--budget-mb`, or at the first failed step, and prints a line at each power of two (and every `--every` voters), with the milliseconds a voter each verb took.
  *
  * It covers joining and registration, the phase that grows with the voter count; it casts no votes.
  * A benchmark script, not a test.
@@ -41,6 +41,8 @@ const { values } = parseArgs({
     keep: { type: 'boolean', default: false },
     offline: { type: 'boolean', default: false },
     'snap-at': { type: 'string', default: '' },
+    every: { type: 'string', default: '0' },
+    'profile-at': { type: 'string', default: '' },
   },
 });
 const MODE = values.mode;
@@ -51,6 +53,10 @@ const BUDGET = Number(values['budget-mb']);
 const OFFLINE = values.offline;
 /** Voter counts at which the officer process writes a heap snapshot (`--mode procs`). */
 const SNAP_AT = new Set(values['snap-at'] ? values['snap-at'].split(',').map(Number) : []);
+/** Voter numbers whose whole join is CPU-profiled in this process (`--mode inproc`). */
+const PROFILE_AT = new Set(values['profile-at'] ? values['profile-at'].split(',').map(Number) : []);
+/** Also print a line every this many voters (0: powers of two only). */
+const EVERY = Number(values.every);
 const VT_DIR = fileURLToPath(new URL('../', import.meta.url));
 const PARTY = 'cosys-net-bench';
 const base = process.env.TMPDIR ?? '/tmp';
@@ -175,7 +181,26 @@ const inproc: Caller = async (dir, role, verb, args) => {
 };
 
 type Answer = Record<string, unknown>;
+/** Milliseconds spent in each `<role> <verb>` (and `boot`) since the last printed line. */
+const spent = new Map<string, number>();
+const charge = (what: string, t0: number): void =>
+  void spent.set(what, (spent.get(what) ?? 0) + performance.now() - t0);
+
 async function cli(role: Role, label: string, verb: string, ...flags: string[]): Promise<Answer> {
+  const t0 = performance.now();
+  try {
+    return await cliOnce(role, label, verb, ...flags);
+  } finally {
+    charge(`${role} ${verb}`, t0);
+  }
+}
+
+async function cliOnce(
+  role: Role,
+  label: string,
+  verb: string,
+  ...flags: string[]
+): Promise<Answer> {
   let out = '';
   let err = '';
   const exit = await runCli(
@@ -194,6 +219,23 @@ const file = (name: string, text: string): string => {
   writeFileSync(path, `${text}\n`, { mode: 0o600 });
   return path;
 };
+
+/** Starts the CPU profiler; the function it answers stops it and writes the profile. */
+async function startProfile(): Promise<(at: number) => Promise<void>> {
+  const { Session } = await import('node:inspector/promises');
+  const session = new Session();
+  session.connect();
+  await session.post('Profiler.enable');
+  await session.post('Profiler.setSamplingInterval', { interval: 200 });
+  await session.post('Profiler.start');
+  return async (at) => {
+    const { profile } = await session.post('Profiler.stop');
+    const to = join(process.env.SNAP_DIR ?? base, `join-${String(at)}.cpuprofile`);
+    writeFileSync(to, JSON.stringify(profile));
+    session.disconnect();
+    console.log(`         join ${String(at)} profiled: ${to}`);
+  };
+}
 
 /** Stops one voter's daemon and waits for it to exit. */
 async function stopVoter(label: string): Promise<void> {
@@ -265,18 +307,23 @@ async function main(): Promise<void> {
       .electionId,
   );
   await cli('officer', 'officer', 'enable-intake', ...at, ...t);
-  const code = join(root, 'secrets', 'code');
-  await cli(
-    'officer',
-    'officer',
-    'mint',
-    '--network-hash',
-    net,
-    '--code-file',
-    code,
-    '--fingerprint-file',
-    join(root, 'secrets', 'fp'),
-  );
+  // A voter code admits `VOTER_INVITE_USES` joins: the officer mints another for each thousand.
+  const mint = async (n: number): Promise<string> => {
+    const path = join(root, 'secrets', `code-${String(n)}`);
+    await cli(
+      'officer',
+      'officer',
+      'mint',
+      '--network-hash',
+      net,
+      '--code-file',
+      path,
+      '--fingerprint-file',
+      join(root, 'secrets', `fp-${String(n)}`),
+    );
+    return path;
+  };
+  let code = await mint(0);
   const registrant = (i: number): string =>
     file(
       `registrant-${String(i)}.json`,
@@ -306,7 +353,11 @@ async function main(): Promise<void> {
   try {
     for (let i = 0; i < MAX; i++) {
       const label = `v${String(i)}`;
+      if (i > 0 && i % 1000 === 0) code = await mint(i / 1000);
+      const profiling = PROFILE_AT.has(i + 1) ? await startProfile() : null;
+      const b0 = performance.now();
       await boot('voter', label);
+      charge('voter boot', b0);
       const vt = [
         '--token-file',
         file(`${label}.token`, bytesToHex(new Uint8Array(32).fill((i % 200) + 20))),
@@ -325,8 +376,9 @@ async function main(): Promise<void> {
       );
       await cli('voter', label, 'stage-association', ...n, ...vt);
       await cli('officer', 'officer', 'peer-sync', ...at, ...t);
-      const rows = (await cli('officer', 'officer', 'registrations', ...at)).rows as Answer[];
-      const pending = rows.find((r) => r.status === 'pending') ?? rows.at(-1);
+      const rows = (await cli('officer', 'officer', 'registrations', ...at, '--status', 'p'))
+        .rows as Answer[];
+      const pending = rows.at(-1);
       await cli(
         'officer',
         'officer',
@@ -352,10 +404,16 @@ async function main(): Promise<void> {
         '10000',
       );
       joined = i + 1;
+      if (profiling) await profiling(joined);
       if (OFFLINE) await stopVoter(label);
       if (SNAP_AT.has(joined)) await snapshot(joined);
       const total = totalRss();
-      if ((joined & (joined - 1)) === 0 || joined === MAX || total > BUDGET) {
+      if (
+        (joined & (joined - 1)) === 0 ||
+        (EVERY > 0 && joined % EVERY === 0) ||
+        joined === MAX ||
+        total > BUDGET
+      ) {
         const now = performance.now();
         console.log(
           [
@@ -367,6 +425,15 @@ async function main(): Promise<void> {
             (total / joined).toFixed(1).padStart(12),
           ].join(' '),
         );
+        const per = joined - windowFrom;
+        console.log(
+          '         ' +
+            [...spent]
+              .sort((x, y) => y[1] - x[1])
+              .map(([k, v]) => `${k} ${(v / per).toFixed(0)}`)
+              .join(', '),
+        );
+        spent.clear();
         windowStart = now;
         windowFrom = joined;
       }

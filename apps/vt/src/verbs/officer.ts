@@ -101,8 +101,21 @@ const text = (v: string | undefined, re: RegExp, arg: string, fallback: string):
   return v;
 };
 
+/** The log built from each array a store handed out, so reads between two writes build it once. */
+const logs = new WeakMap<readonly Rec[], PenLog>();
+
+/**
+ * The peer's log. A store that hands out the same array until it next appends (the SQLite box) has
+ * its log built once per write, not once per read; any other store's array is built each time.
+ */
 export async function held(peer: Peer): Promise<PenLog> {
-  return PenLog.of(await peer.storage.log());
+  const records = await peer.storage.log();
+  let log = logs.get(records);
+  if (!log) {
+    log = PenLog.of(records);
+    logs.set(records, log);
+  }
+  return log;
 }
 
 /** Who may sign on this peer's networks: every user key it holds, and its own officer's. */

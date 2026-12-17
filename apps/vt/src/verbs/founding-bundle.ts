@@ -28,7 +28,7 @@ import { sha256 } from '../records';
 import { Directory } from '../signing';
 import { h16 } from '../conversion/network';
 import { APPROVAL_ARGS, approvalOf, officerKey } from './admin-change';
-import { assertTestParty, openNetwork, pickArgs } from './officer';
+import { assertTestParty, held as heldLog, openNetwork, pickArgs } from './officer';
 import { Refusal, verbRefusal } from './refusals';
 import { assertSecretTarget, readSecretSource, writeSecretFile } from './secrets';
 
@@ -220,7 +220,7 @@ async function importFoundingBundle(peer: Peer, args: Answer): Promise<Answer> {
       directory.add(String(bodyOf(r).user), String(bodyOf(r).key), 'person');
   const door = new Door(peer.storage, { concepts: peer.concepts, directory });
   for (const r of bundle.records) await door.arrive(r);
-  const held = PenLog.of(await peer.storage.log());
+  const held = await heldLog(peer);
   if (!bundle.records.every((r) => held.get(r.id))) throw verbRefusal('import-genericError');
   peer.recents.founded(bundle.network.hash);
   return { state: 'success', networkHash: bundle.network.hash, ms: ms(began) };

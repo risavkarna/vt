@@ -21,7 +21,7 @@ import { electionIn } from '../election/election';
 import { identifierOf, releasedSecret } from '../election/keys';
 import { readPrivate } from '../secret-files';
 import { currentElection } from './elections';
-import { openNetwork, pickArgs } from './officer';
+import { held, openNetwork, pickArgs } from './officer';
 import { verbRefusal } from './refusals';
 
 export const RELEASE_WINDOW_WAIT_MAX_MS = 1_800_000;
@@ -98,7 +98,7 @@ async function releaseWindow(peer: Peer, args: Answer): Promise<Answer> {
   const waitedMs = Math.max(0, Date.now() - started);
 
   // Releases and blocks reach this peer from the keyholders and pools, so the whole store is read.
-  const read = async (): Promise<PenLog> => PenLog.of(await peer.storage.log());
+  const read = async (): Promise<PenLog> => await held(peer);
   let all = await read();
   let s = status(all, election);
   let statusReads = 1;

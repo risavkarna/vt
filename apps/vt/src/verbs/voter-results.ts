@@ -19,8 +19,9 @@ import { PenLog } from '@cosys/meta';
 import { userIdOf } from '../governance/found';
 import { resultsVerb } from './results';
 import { networkArg, pick } from './voter-reads';
+import { held } from './officer';
 
-const everything = async (peer: Peer): Promise<PenLog> => PenLog.of(await peer.storage.log());
+const everything = async (peer: Peer): Promise<PenLog> => await held(peer);
 const ELECTION_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const OPENS = new Set(['network-unknown', 'network-not-open', 'authority-unreadable']);
 /** The codes upstream's `readAgreedResults` refuses with, rather than its argument checks. */

@@ -154,8 +154,9 @@ async function main(): Promise<void> {
     );
     await cli('voter', dir, 'stage-association', ...n, ...vt);
     await cli('officer', officer, 'peer-sync', ...at, ...t);
-    const rows = (await cli('officer', officer, 'registrations', ...at)).rows as Answer[];
-    const pending = rows.find((r) => r.status === 'pending') ?? rows.at(-1);
+    const rows = (await cli('officer', officer, 'registrations', ...at, '--status', 'p'))
+      .rows as Answer[];
+    const pending = rows.at(-1);
     await cli(
       'officer',
       officer,

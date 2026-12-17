@@ -13,7 +13,7 @@
  *   it was owed is missing.
  */
 
-import { PenLog, type Rec } from '@cosys/meta';
+import { PenLog, gen, type Rec } from '@cosys/meta';
 import { expect } from 'vitest';
 
 import {
@@ -30,12 +30,20 @@ import {
   VOTE_BLOCK_VOTER,
   key,
 } from '../../src/concepts';
-import { ancestryOf, forMember, ownerOf, wants } from '../../src/interest';
+import {
+  Interests,
+  ancestryOf,
+  forMember,
+  membersOf,
+  ownerOf,
+  wants,
+  type Entitlement,
+} from '../../src/interest';
 import { record } from '../../src/records';
 import { run } from '../../src/script/script';
 import { widened } from '../../src/script/widen';
 import { World } from '../../src/world';
-import { keeps } from '../support/law';
+import { forAll, keeps } from '../support/law';
 
 async function election(n: number): Promise<World> {
   const s = widened(n);
@@ -172,3 +180,44 @@ keeps('C6', 'a member is sent another registrant’s chain only when a device si
   const officer = rec(key(OFFICER), 'o1', [], { user: 'vb' });
   expect(sent([...base, officer])).toEqual(ids([...base, officer]));
 });
+
+keeps(
+  'C6',
+  'handing what is new, and what a grown entitlement newly reaches, hands each party its interest',
+  async () => {
+    // A sender that has handed a party everything it was owed hands it next only the records new
+    // since and those its grown names and ancestry newly reach (`Interests.owedSince`, the
+    // replicator's pass). Taken in any split of the officer's log into batches, what each party is
+    // handed adds up to exactly its interest in the whole log, and never anything outside it.
+    const w = await election(8);
+    const log = (await w.log('o1')).records();
+    const whole = membersOf(PenLog.of(log));
+    const target = new Map(w.names().map((u) => [u, new Set(ids(whole(u, log)))]));
+    const runs = forAll(
+      'batches hand exactly the interest',
+      (r) => Array.from({ length: 12 }, () => gen.int(1, 60)(r)),
+      (cuts) => {
+        const ix = new Interests();
+        const was = new Map<string, Entitlement | null>(w.names().map((u) => [u, null]));
+        const handed = new Map(w.names().map((u) => [u, new Set<string>()]));
+        let at = 0;
+        for (let c = 0; at < log.length; c++) {
+          const batch = log.slice(at, at + (cuts[c % cuts.length] ?? 1));
+          at += batch.length;
+          ix.add(batch);
+          for (const u of w.names()) {
+            const e = ix.entitlement(u);
+            for (const r of ix.owedSince(e, was.get(u) ?? null, batch)) {
+              if (!target.get(u)?.has(r.id)) return false;
+              handed.get(u)?.add(r.id);
+            }
+            was.set(u, e);
+          }
+        }
+        return w.names().every((u) => handed.get(u)?.size === target.get(u)?.size);
+      },
+      { seed: 20261217, runs: 40 },
+    );
+    expect(runs).toBe(40);
+  },
+);
