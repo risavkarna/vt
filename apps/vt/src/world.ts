@@ -32,6 +32,7 @@ import type { FinalBody } from './election/vote';
 import { Keyholder } from './election/keys';
 import { VoterDevice } from './election/vote';
 import { sha256 } from './records';
+import { ancestorsOf, signedFor, wants } from './interest';
 import { Directory, Signer, signatureRefusal, type Signed } from './signing';
 import { validate, type Doorway } from './validation';
 
@@ -42,11 +43,15 @@ export interface PartySpec {
   readonly name: string;
   readonly role: Role;
   readonly agent?: boolean;
+  /** An auditor: receives every shared record whatever its role (ADR-0010, interest sets). */
+  readonly full?: boolean;
 }
 
 export interface Party {
   readonly name: string;
   readonly role: Role;
+  /** Receives every shared record, as an officer does. */
+  readonly full: boolean;
   readonly store: StorageBox;
   readonly courier: CourierBox;
   /** Every record the party takes from the courier enters its store by this door. */
@@ -77,6 +82,8 @@ export class World {
   private readonly doorway: Doorway;
   /** Every party's public key and kind, as the network's founding declares them. */
   readonly directory = new Directory();
+  /** The ancestors each party has been sent outside its interest, so each goes to it once. */
+  private readonly sent = new Map<string, Set<string>>();
   /** Final votes handed to the pool, by election. Ephemeral: never written to a store. */
   readonly pool = new Map<string, Rec<FinalBody>[]>();
   /** The world's time: the stamp the next record gets unless a step names one. */
@@ -102,6 +109,7 @@ export class World {
       this.parties.set(p.name, {
         name: p.name,
         role: p.role,
+        full: p.full === true,
         signer,
         store,
         courier: this.hub.join(addressOf(p.name), (r) => void handed.push(r)),
@@ -167,15 +175,34 @@ export class World {
     if (v !== 'valid') throw new Error(`refused: ${'refused' in v ? v.refused : v.pending}`);
     const out = await p.store.append(r);
     if (typeof out === 'object') throw new Error(`refused: another record holds id ${r.id}`);
-    this.logs.set(from, held.append(r));
+    const log = held.append(r);
+    this.logs.set(from, log);
     this.views.delete(from);
-    for (const other of this.parties.keys()) {
-      if (other === from) continue;
-      const to = addressOf(other);
-      if ((await p.courier.send(to, r)) === 'unreachable') {
-        const left = await p.courier.deposit(to, r);
-        if (left !== 'deposited') throw new Error(`refused: ${other}'s mailbox is full`);
+    // Each party receives what its interest names, and before a record a device signed, the
+    // signing registrant's paperwork its door checks the signature against (ADR-0010, interest sets).
+    const members = new Set(signedFor(r));
+    const ancestors = members.size === 0 ? [] : ancestorsOf(r, log);
+    for (const [other, o] of this.parties) {
+      if (other === from || !wants(o, r, log, members)) continue;
+      if (ancestors.length > 0) {
+        const sent = this.sent.get(other) ?? new Set<string>();
+        this.sent.set(other, sent);
+        for (const a of ancestors) {
+          // One it receives anyway has reached it; another goes once.
+          if (sent.has(a.id) || wants(o, a, log)) continue;
+          sent.add(a.id);
+          await this.send(p, other, a);
+        }
       }
+      await this.send(p, other, r);
+    }
+  }
+
+  private async send(p: Party, other: string, r: Rec): Promise<void> {
+    const to = addressOf(other);
+    if ((await p.courier.send(to, r)) === 'unreachable') {
+      const left = await p.courier.deposit(to, r);
+      if (left !== 'deposited') throw new Error(`refused: ${other}'s mailbox is full`);
     }
   }
 
@@ -201,9 +228,7 @@ export class World {
     const view = this.views.get(name);
     if (view) return view;
     const held = this.logs.get(name);
-    const snapshot = held
-      ? held.snapshot()
-      : PenLog.of(await this.party(name).store.log());
+    const snapshot = held ? held.snapshot() : PenLog.of(await this.party(name).store.log());
     this.views.set(name, snapshot);
     return snapshot;
   }

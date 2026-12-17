@@ -519,6 +519,17 @@ signature tasks, elections and election.
       `peer-sync`). Stated slice limits now also say which verbs answer differently because
       of them.)*
 
+- [ ] **7.6 Join cost.** Each party holds what its views read (ADR-0010, interest sets), a re-ask is
+      answered by range, and the door verifies on OpenSSL (ADR-0002). *C6, X12.*
+      *(2026-12-17, landed: `src/interest.ts` routes the world's publishes and an officer peer's
+      join transfer and replication by interest; `join --audit true` asks for everything;
+      `src/ranges.ts` answers a re-ask with the differing ranges; `src/ed25519.ts` verifies.
+      Measured with `scripts/join-bench.ts`: a join at 64 voters sends 17 records instead of 647
+      and the join verb takes 11 ms instead of 165 ms. Open: once casting starts, every consent a
+      device signs makes its registrant's chain an ancestor for every voter, so replication after
+      casting grows again; next is consents to officers and auditors only, measured on a daemon
+      sweep through casting.)*
+
 7.1 and 7.2 can start as soon as track 0 is done; the in-process boxes carry tracks 1 to 6 until then.
 
 ## Proofs, alongside every track

@@ -132,7 +132,7 @@ export const ADMISSION_TIMEOUT_MIN_MS = 1_000;
 export const ADMISSION_TIMEOUT_MAX_MS = 120_000;
 export const CODE_FILE_MAX_BYTES = 16_384;
 
-const JOIN_ARGS = ['codeFile', 'expectFingerprintFile', 'timeoutMs', 'admissionTimeoutMs'];
+const JOIN_ARGS = ['codeFile', 'expectFingerprintFile', 'timeoutMs', 'admissionTimeoutMs', 'audit'];
 const APPROVAL_ARGS = ['tokenFile', 'approvalToken'];
 const REASON = /^[a-z0-9-]{1,40}$/;
 
@@ -214,10 +214,13 @@ async function join(peer: Peer, args: Answer): Promise<Answer> {
       steps,
       ms: Math.round(performance.now() - began),
     });
-    if (await holds(peer, code)) return answer('already-joined', 'already-member', 3);
+    // An auditor asks for every shared record, other registrants' paperwork included (ADR-0010,
+    // interest sets), so a held network is asked for again.
+    const audit = args.audit === true || args.audit === 'true';
+    if (!audit && (await holds(peer, code))) return answer('already-joined', 'already-member', 3);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const joined = await Promise.race([
-      peer.cadre.join(code, userIdOf(pub), Math.min(admissionMs, timeoutMs)),
+      peer.cadre.join(code, userIdOf(pub), Math.min(admissionMs, timeoutMs), { audit }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(voterRefusal('join-timeout')), timeoutMs);
       }),

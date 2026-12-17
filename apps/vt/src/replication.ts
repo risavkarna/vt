@@ -18,13 +18,14 @@
  * @module
  */
 
-import type { Rec, Registry as Concepts } from '@cosys/meta';
+import { PenLog, type Rec, type Registry as Concepts } from '@cosys/meta';
 
 import { bundled } from './bundles';
 import type { CourierBox } from './boxes/courier';
 import type { StorageBox } from './boxes/storage';
 import type { Cadre } from './cadre';
 import { INVITATION_ANSWER, USER_KEY, key } from './concepts';
+import { membersOf } from './interest';
 
 export class Replicator {
   /** Ids handed to each party this boot. */
@@ -67,10 +68,16 @@ export class Replicator {
       .map((r, i) => ({ r, i }))
       .sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i)
       .map(({ r }) => r);
+    // A member this peer admitted receives its interest; a party this peer joined through, an
+    // officer's, receives everything (ADR-0010, interest sets).
+    const users = this.cadre.memberUsers();
+    const owedTo = users.size === 0 ? null : membersOf(PenLog.of(records));
     for (const party of parties) {
       let handed = this.handed.get(party);
       if (!handed) this.handed.set(party, (handed = new Set()));
-      const pending = records.filter((r) => !handed.has(r.id));
+      const user = users.get(party);
+      const owed = user === undefined || !owedTo ? records : owedTo(user, records);
+      const pending = owed.filter((r) => !handed.has(r.id));
       if (pending.length === 0) continue;
       // Several records travel in each courier message; a batch that does not arrive leaves its
       // records unhanded for a later push.
