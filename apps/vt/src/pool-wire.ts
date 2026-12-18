@@ -112,6 +112,11 @@ export class PoolWire {
         resolve(b);
       });
     });
+    // The wait starts before the send, and a send slower than the wait (a relay slow to take it)
+    // rejected the answer before anything awaited it: the rejection went unhandled and took the
+    // process down (2026-12-18, four thousand voters on a loaded laptop). It is handled here and
+    // still reaches the caller through the promise returned below.
+    answered.catch(() => undefined);
     const sent = await courier
       .send(
         to,

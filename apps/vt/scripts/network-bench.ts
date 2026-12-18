@@ -13,7 +13,11 @@
  * does. It stops at `--max` voters, when the resident memory of everything it started passes
  * `--budget-mb`, or at the first failed step, and prints a line at each power of two (and every `--every` voters), with the milliseconds a voter each verb took.
  *
- * It covers joining and registration, the phase that grows with the voter count; it casts no votes.
+ * It covers joining and registration, the phase that grows with the voter count. With `--vote`,
+ * two keyholders run the key ceremony before voters join, and once voting opens each registered
+ * voter comes back online, casts and sends, four at a time through each officer so a pool forms;
+ * it prints each window's voters a second and the median, 95th percentile and longest wait one
+ * voter had from coming online to its vote being sent.
  * A benchmark script, not a test.
  *
  * @module
@@ -51,6 +55,10 @@ const { values } = parseArgs({
     officers: { type: 'string', default: '1' },
     parallel: { type: 'string', default: '1' },
     'officer-procs': { type: 'boolean', default: false },
+    vote: { type: 'boolean', default: false },
+    /** How long registration runs before voting opens; by default 400 ms a voter and ten minutes. */
+    'vote-lead-ms': { type: 'string', default: '' },
+    'vote-window-ms': { type: 'string', default: '7200000' },
   },
 });
 const MODE = values.mode;
@@ -73,6 +81,10 @@ const INSIDE = values.inside === true;
 const PROFILE_AT = new Set(values['profile-at'] ? values['profile-at'].split(',').map(Number) : []);
 /** Also print a line every this many voters (0: powers of two only). */
 const EVERY = Number(values.every);
+/** Voters cast and send once voting opens (`--vote`). */
+const VOTE = values.vote === true;
+/** Voters sending together through one officer: a pool needs three. */
+const POOL_GROUP = 4;
 const VT_DIR = fileURLToPath(new URL('../', import.meta.url));
 const PARTY = 'cosys-net-bench';
 const base = process.env.TMPDIR ?? '/tmp';
@@ -180,19 +192,25 @@ async function boot(role: Role, label: string): Promise<void> {
     if (code !== null) throw new Error(`${label} exited ${String(code)}`);
     return;
   }
-  const d = await runDaemon(
-    {
-      role,
-      label,
-      party: PARTY,
-      peerDir: dir,
-      relayEnv,
-      posture: 'test',
-      acceptTokenAttestations: true,
-      relayReadyMs: 10_000,
-    },
-    { out: () => {}, exit: () => {} },
-  );
+  // A daemon that cannot reach the relay within its ten seconds tries again, as a phone would: the
+  // laptop is shared, and one slow start ended a run (2026-12-18).
+  let d: Daemon | null = null;
+  for (let attempt = 0; attempt < 3 && !d; attempt++) {
+    d =
+      (await runDaemon(
+        {
+          role,
+          label,
+          party: PARTY,
+          peerDir: dir,
+          relayEnv,
+          posture: 'test',
+          acceptTokenAttestations: true,
+          relayReadyMs: 10_000,
+        },
+        { out: () => {}, exit: () => {} },
+      )) ?? null;
+  }
   if (!d) throw new Error(`${label} did not boot`);
   daemons.set(dir, d);
 }
@@ -331,6 +349,91 @@ async function retried(what: string, call: () => Promise<Answer>, ms = 60_000): 
   }
 }
 
+/**
+ * Voting: once the window opens, each registered voter comes back online, casts and sends, four at
+ * a time through each officer, every officer's group at once. A voter's wait is from coming online
+ * to its send answering.
+ */
+async function vote(
+  byOfficer: ReadonlyMap<string, readonly string[]>,
+  opens: number,
+  n: readonly string[],
+  e: readonly string[],
+): Promise<void> {
+  const wait = opens + 2000 - Date.now();
+  if (wait > 0) {
+    console.log(`vote: waiting ${(wait / 1000).toFixed(0)} s for voting to open`);
+    await sleep(wait);
+  }
+  console.log(' voted   elapsed s   voters a second   wait ms: median    p95    max   not sent');
+  const queues = [...byOfficer.values()].map((vs) => {
+    const groups: string[][] = [];
+    for (let i = 0; i < vs.length; i += POOL_GROUP) groups.push(vs.slice(i, i + POOL_GROUP));
+    return groups;
+  });
+  const total = queues.reduce((k, q) => k + q.reduce((m, g) => m + g.length, 0), 0);
+  const began = performance.now();
+  let windowStart = began;
+  let windowFrom = 0;
+  let voted = 0;
+  let notSent = 0;
+  let waits: number[] = [];
+  const report = (): void => {
+    if (voted === windowFrom) return;
+    if (
+      (voted & (voted - 1)) !== 0 &&
+      !(EVERY > 0 && voted % EVERY < POOL_GROUP && voted - windowFrom >= EVERY) &&
+      voted !== total
+    )
+      return;
+    const now = performance.now();
+    const w = [...waits].sort((a, b) => a - b);
+    const q = (p: number): number => w[Math.min(w.length - 1, Math.floor(p * w.length))] ?? 0;
+    console.log(
+      [
+        String(voted).padStart(6),
+        ((now - began) / 1000).toFixed(1).padStart(11),
+        ((voted - windowFrom) / ((now - windowStart) / 1000)).toFixed(1).padStart(17),
+        q(0.5).toFixed(0).padStart(18),
+        q(0.95).toFixed(0).padStart(6),
+        (w.at(-1) ?? 0).toFixed(0).padStart(6),
+        String(notSent).padStart(10),
+      ].join(' '),
+    );
+    waits = [];
+    windowStart = now;
+    windowFrom = voted;
+  };
+  const tokenOf = (label: string): string => join(root, 'secrets', `${label}.token`);
+  const send = ['--probe-budget-ms', '5000', '--pool-quiet-ms', '1000'];
+  const one = async (label: string): Promise<void> => {
+    const t0 = performance.now();
+    if (!daemons.has(dirOf(label)) && !procs.has(label)) await boot('voter', label);
+    const vt = ['--token-file', tokenOf(label)];
+    await cli('voter', label, 'cast', ...n, ...e, ...vt);
+    const out = await cli('voter', label, 'send', ...n, ...e, ...vt, ...send);
+    // Each ballot of the election answers with its phase.
+    const ballots = Array.isArray(out.ballots) ? (out.ballots as { phase?: unknown }[]) : [];
+    if (ballots.length === 0 || ballots.some((b) => b.phase !== 'sent')) {
+      if (notSent === 0)
+        console.log(`vote: ${label} not sent: ${JSON.stringify(out).slice(0, 300)}`);
+      notSent++;
+    }
+    waits.push(performance.now() - t0);
+    voted++;
+  };
+  await Promise.all(
+    queues.map(async (groups) => {
+      for (const g of groups) {
+        await Promise.all(g.map(one));
+        if (OFFLINE) for (const label of g) await stopVoter(label);
+        report();
+      }
+    }),
+  );
+  console.log(`vote: ${String(voted)} voters cast and sent, ${String(notSent)} not sent`);
+}
+
 async function main(): Promise<void> {
   mkdirSync(join(root, 'snaps'), { recursive: true });
   await startRelay();
@@ -345,10 +448,82 @@ async function main(): Promise<void> {
   );
   const n = ['--network', net];
   const at = [...n, '--authority', authority];
+  // Registration ends a step before voting opens, so with --vote the lead covers every join.
+  const leadMs = VOTE ? Number(values['vote-lead-ms'] || String(MAX * 400 + 600_000)) : 86_400_000;
+  const created = Date.now();
+  const timeline = VOTE
+    ? ['--lead-ms', String(leadMs), '--window-ms', String(values['vote-window-ms'])]
+    : ['--lead-ms', String(leadMs)];
   const election = String(
-    (await cli('officer', 'officer', 'create-election', ...n, ...t, '--lead-ms', '86400000'))
-      .electionId,
+    (await cli('officer', 'officer', 'create-election', ...n, ...t, ...timeline)).electionId,
   );
+  const e = ['--election', election];
+  if (VOTE) {
+    // A ballot, signed off, and two keyholders who run the key ceremony, as the pooled script does.
+    const ballot = String(
+      (await cli('officer', 'officer', 'ballot-submit', ...n, ...e, ...t)).ballotId,
+    );
+    await cli('officer', 'officer', 'task-sign', ...n, ...e, '--ballot', ballot, ...t);
+    const shares: string[] = [];
+    for (const kh of ['kh-a', 'kh-b'])
+      shares.push(
+        String(
+          (await cli('officer', 'officer', 'invite-keyholder', ...n, ...e, ...t, '--name', kh))
+            .shareFile,
+        ),
+      );
+    const khCode = join(root, 'secrets', 'kh-code');
+    const khFp = join(root, 'secrets', 'kh-fp');
+    await cli(
+      'officer',
+      'officer',
+      'mint',
+      '--network-hash',
+      net,
+      '--code-file',
+      khCode,
+      '--fingerprint-file',
+      khFp,
+    );
+    const kht = ['--token-file', file('kh.token', bytesToHex(new Uint8Array(32).fill(5)))];
+    for (const [k, kh] of ['kh-a', 'kh-b'].entries()) {
+      await boot('keyholder', kh);
+      await cli(
+        'keyholder',
+        kh,
+        'join',
+        '--code-file',
+        khCode,
+        '--expect-fingerprint-file',
+        khFp,
+        '--network-hash',
+        net,
+        '--expect-name',
+        'River Town',
+        ...kht,
+      );
+      await retried(`${kh} accept`, () =>
+        cli('keyholder', kh, 'accept', ...n, '--share-file', String(shares[k]), ...kht),
+      );
+    }
+    const kh = [...n, ...e, ...kht, '--bound-ms', '1000'];
+    // Each turn of the key ceremony waits a second for the other keyholder's part; a turn that
+    // times out is one more turn. The key is made when the status says complete.
+    for (let turn = 0; ; turn++) {
+      for (const k of ['kh-a', 'kh-b'])
+        await cli('keyholder', k, 'dkg', ...kh).catch((err: unknown) => {
+          if (!String(err).includes('dkg-timeout')) throw err;
+          return {};
+        });
+      const status = await cli('keyholder', 'kh-a', 'dkg-status', ...n, ...e);
+      if (status.phase === 'complete') break;
+      if (status.phase === 'failed' || status.phase === 'blocked' || turn > 30)
+        throw new Error(`the key ceremony did not complete: ${String(status.phase)}`);
+    }
+    console.log(
+      `vote: keyholders seated and the key made; voting opens ${((created + leadMs - Date.now()) / 1000).toFixed(0)} s from now`,
+    );
+  }
   await cli('officer', 'officer', 'enable-intake', ...at, ...t);
   // A voter code admits `VOTER_INVITE_USES` joins: each officer mints another for each thousand.
   const mint = async (
@@ -465,6 +640,8 @@ async function main(): Promise<void> {
   );
   // One voter joins through its officer and is registered by it, end to end.
   const admitted = new Map<string, number>();
+  /** Each officer's registered voters, for the vote. */
+  const byOfficer = new Map<string, string[]>();
   const one = async (i: number): Promise<void> => {
     const label = `v${String(i)}`;
     const officer = officers[i % officers.length] ?? 'officer';
@@ -528,6 +705,9 @@ async function main(): Promise<void> {
       '--wait-ms',
       '60000',
     );
+    const mine = byOfficer.get(officer) ?? [];
+    mine.push(label);
+    byOfficer.set(officer, mine);
   };
   const began = performance.now();
   let windowStart = began;
@@ -535,6 +715,7 @@ async function main(): Promise<void> {
   let joined = 0;
   let next = 0;
   let stop: string | null = null;
+  let closed = false;
   const report = async (): Promise<void> => {
     const total = totalRss();
     if (joined === windowFrom) return;
@@ -576,6 +757,12 @@ async function main(): Promise<void> {
       try {
         await one(i);
       } catch (e) {
+        // With --vote, registration closing ends registration: the voters registered so far vote.
+        if (VOTE && String(e).includes('registration-closed')) {
+          closed = true;
+          stop ??= `registration closed after ${String(joined)} voters`;
+          return;
+        }
         stop ??= `step failed after ${String(joined)} voters: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
         return;
       }
@@ -590,6 +777,7 @@ async function main(): Promise<void> {
   console.log(
     `stopped: ${stop ?? `reached --max ${String(MAX)}`}; ${String(joined)} voters joined and registered`,
   );
+  if (VOTE && (stop === null || closed)) await vote(byOfficer, created + leadMs, n, e);
   const settle = Number(values['settle-ms']);
   if (settle > 0) await new Promise((r) => setTimeout(r, settle));
   await stopAll();
