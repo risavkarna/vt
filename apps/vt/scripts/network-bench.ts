@@ -365,7 +365,10 @@ async function vote(
     console.log(`vote: waiting ${(wait / 1000).toFixed(0)} s for voting to open`);
     await sleep(wait);
   }
-  console.log(' voted   elapsed s   voters a second   wait ms: median    p95    max   not sent');
+  spent.clear();
+  console.log(
+    ' voted   elapsed s   voters a second   wait ms: median    p95    max   not sent   resent',
+  );
   const queues = [...byOfficer.values()].map((vs) => {
     const groups: string[][] = [];
     for (let i = 0; i < vs.length; i += POOL_GROUP) groups.push(vs.slice(i, i + POOL_GROUP));
@@ -377,6 +380,7 @@ async function vote(
   let windowFrom = 0;
   let voted = 0;
   let notSent = 0;
+  let resent = 0;
   let waits: number[] = [];
   const report = (): void => {
     if (voted === windowFrom) return;
@@ -398,40 +402,79 @@ async function vote(
         q(0.95).toFixed(0).padStart(6),
         (w.at(-1) ?? 0).toFixed(0).padStart(6),
         String(notSent).padStart(10),
+        String(resent).padStart(8),
       ].join(' '),
     );
+    const per = voted - windowFrom;
+    console.log(
+      '         ' +
+        [...spent]
+          .sort((x, y) => y[1] - x[1])
+          .map(([k, v]) => `${k} ${(v / per).toFixed(0)}`)
+          .join(', '),
+    );
+    spent.clear();
     waits = [];
     windowStart = now;
     windowFrom = voted;
   };
   const tokenOf = (label: string): string => join(root, 'secrets', `${label}.token`);
-  const send = ['--probe-budget-ms', '5000', '--pool-quiet-ms', '1000'];
-  const one = async (label: string): Promise<void> => {
-    const t0 = performance.now();
-    if (!daemons.has(dirOf(label)) && !procs.has(label)) await boot('voter', label);
+  // A voter's send: upstream's probe budget, and a one-second quiet before a pool closes.
+  const send = ['--pool-quiet-ms', '1000'];
+  // A voter comes online and casts once; each send is one try. A vote not sent stays saved, and
+  // the voter sends it again with the officer's next group, as a returning phone pools with whoever
+  // else is sending. A voter's wait runs from coming online to its vote being sent, retries included.
+  const began0 = new Map<string, number>();
+  const tries = new Map<string, number>();
+  const attempt = async (label: string): Promise<boolean> => {
     const vt = ['--token-file', tokenOf(label)];
-    await cli('voter', label, 'cast', ...n, ...e, ...vt);
-    const out = await cli('voter', label, 'send', ...n, ...e, ...vt, ...send);
-    // Each ballot of the election answers with its phase.
-    const ballots = Array.isArray(out.ballots) ? (out.ballots as { phase?: unknown }[]) : [];
-    if (ballots.length === 0 || ballots.some((b) => b.phase !== 'sent')) {
-      if (notSent === 0)
-        console.log(`vote: ${label} not sent: ${JSON.stringify(out).slice(0, 300)}`);
-      notSent++;
+    if (!began0.has(label)) {
+      const t0 = performance.now();
+      began0.set(label, t0);
+      if (!daemons.has(dirOf(label)) && !procs.has(label)) {
+        await boot('voter', label);
+        charge('voter boot', t0);
+      }
+      await cli('voter', label, 'cast', ...n, ...e, ...vt);
+    } else resent++;
+    tries.set(label, (tries.get(label) ?? 0) + 1);
+    let sent = false;
+    let last = '';
+    try {
+      const out = await cli('voter', label, 'send', ...n, ...e, ...vt, ...send);
+      // Each ballot of the election answers with its phase.
+      const ballots = Array.isArray(out.ballots) ? (out.ballots as { phase?: unknown }[]) : [];
+      sent = ballots.length > 0 && ballots.every((b) => b.phase === 'sent');
+      last = JSON.stringify(out).slice(0, 200);
+    } catch (err) {
+      last = String(err).slice(0, 200);
     }
-    waits.push(performance.now() - t0);
-    voted++;
+    const done = sent || (tries.get(label) ?? 0) >= 3;
+    if (done) {
+      if (!sent) {
+        if (notSent === 0) console.log(`vote: ${label} not sent: ${last}`);
+        notSent++;
+      }
+      waits.push(performance.now() - (began0.get(label) ?? 0));
+      voted++;
+    }
+    return done;
   };
   await Promise.all(
     queues.map(async (groups) => {
-      for (const g of groups) {
-        await Promise.all(g.map(one));
-        if (OFFLINE) for (const label of g) await stopVoter(label);
+      let carry: string[] = [];
+      for (let k = 0; k < groups.length || carry.length > 0; k++) {
+        const g = [...carry, ...(groups[k] ?? [])];
+        const done = await Promise.all(g.map(attempt));
+        carry = g.filter((_, x) => !done[x]);
+        if (OFFLINE) for (const label of g.filter((_, x) => done[x])) await stopVoter(label);
         report();
       }
     }),
   );
-  console.log(`vote: ${String(voted)} voters cast and sent, ${String(notSent)} not sent`);
+  console.log(
+    `vote: ${String(voted)} voters cast, ${String(voted - notSent)} sent, ${String(notSent)} not sent after three tries, ${String(resent)} sends tried again`,
+  );
 }
 
 async function main(): Promise<void> {
