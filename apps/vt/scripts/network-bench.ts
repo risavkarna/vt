@@ -351,7 +351,10 @@ async function main(): Promise<void> {
   );
   await cli('officer', 'officer', 'enable-intake', ...at, ...t);
   // A voter code admits `VOTER_INVITE_USES` joins: each officer mints another for each thousand.
-  const mint = async (officer: string, k: number): Promise<{ code: string; fp: string }> => {
+  const mint = async (
+    officer: string,
+    k: number | string,
+  ): Promise<{ code: string; fp: string }> => {
     const code = join(root, 'secrets', `code-${officer}-${String(k)}`);
     const fp = join(root, 'secrets', `fp-${officer}-${String(k)}`);
     await cli(
@@ -368,9 +371,13 @@ async function main(): Promise<void> {
     return { code, fp };
   };
   const officers = ['officer'];
-  const codes = new Map<string, { code: string; fp: string; minted: number }>();
-  const first = await mint('officer', 0);
-  codes.set('officer', { ...first, minted: 0 });
+  // The other officers join with a code of their own, so the founder's first voter code admits a
+  // thousand voters (2026-12-18: three officers' joins took three of its uses, and the founder's
+  // 997th voter was refused).
+  const first = await mint('officer', 'officers');
+  const codes = new Map<string, Promise<{ code: string; fp: string }>>();
+  codes.set('officer', mint('officer', 0));
+  await codes.get('officer');
   // Each further officer joins with the founder's code, accepts an officer invitation, is added to
   // the administration with the `vrg` scope, publishes its intake key and mints its own code.
   for (let k = 1; k < OFFICERS; k++) {
@@ -432,7 +439,8 @@ async function main(): Promise<void> {
     );
     await retried(`${label} intake`, () => cli('officer', label, 'enable-intake', ...at, ...t));
     officers.push(label);
-    codes.set(label, { ...(await mint(label, 0)), minted: 0 });
+    codes.set(label, mint(label, 0));
+    await codes.get(label);
   }
   const registrant = (i: number): string =>
     file(
@@ -460,16 +468,14 @@ async function main(): Promise<void> {
   const one = async (i: number): Promise<void> => {
     const label = `v${String(i)}`;
     const officer = officers[i % officers.length] ?? 'officer';
-    const c = codes.get(officer);
-    if (!c) throw new Error(`no code for ${officer}`);
-    // A code admits a thousand; the officer mints the next before the thousandth's turn.
+    // A code admits a thousand; the officer mints the next before the thousandth's turn, and a
+    // voter after it waits for that mint rather than taking the spent code.
     const nth = admitted.get(officer) ?? 0;
     admitted.set(officer, nth + 1);
-    if (nth > 0 && nth % 1000 === 0) {
-      const next = await mint(officer, nth / 1000);
-      codes.set(officer, { ...next, minted: nth / 1000 });
-    }
-    const code = (codes.get(officer) ?? c).code;
+    if (nth > 0 && nth % 1000 === 0) codes.set(officer, mint(officer, nth / 1000));
+    const pending = codes.get(officer);
+    if (!pending) throw new Error(`no code for ${officer}`);
+    const { code } = await pending;
     const b0 = performance.now();
     await boot('voter', label);
     charge('voter boot', b0);
@@ -508,7 +514,9 @@ async function main(): Promise<void> {
       );
     });
     await cli('officer', officer, 'peer-sync', ...o, ...t);
-    await cli('voter', label, 'answer-challenge', ...n, ...vt, '--wait-ms', '10000');
+    // The decision waits are a minute: the laptop is shared, and a ten-second wait ended whole runs
+    // when another job took every core for a while (2026-12-18). A slow window shows it instead.
+    await cli('voter', label, 'answer-challenge', ...n, ...vt, '--wait-ms', '60000');
     await cli('officer', officer, 'peer-sync', ...o, ...t);
     await cli(
       'voter',
@@ -518,7 +526,7 @@ async function main(): Promise<void> {
       '--wait-for',
       'registered',
       '--wait-ms',
-      '10000',
+      '60000',
     );
   };
   const began = performance.now();

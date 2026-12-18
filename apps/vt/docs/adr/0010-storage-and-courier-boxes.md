@@ -587,6 +587,28 @@ only to schedule), and a hub waits only on a member's push. And a failed send wa
 by a later push, so a peer with nothing more to write left the party without it: the replicator
 now pushes when the soonest wait is over.
 
+With those in, four officers still slowed to two seconds a voter by 256 voters, and a profile put
+nearly all of it in the arrival door's recheck. Three more causes. A record whose author the door
+did not know yet was refused for good, and with several senders that happens in setup: an
+officer's acceptance arrives from the new officer before the founder's invitation does, the
+acceptance is set aside, and that officer never learns the new officer's key, so every one of its
+voters' requests waits at the door. An arrival door now keeps such a record waiting for its author's
+key and checks it in full once the key is held; a replicator also sends invitations before
+acceptances, and a join's door admits a test party's short administration delay, as the arrival
+door already did. The door's state of what it holds took a record cheaply only when it followed
+every held record in canonical order, and with several senders almost none does: each arrival
+rebuilt the state from the whole log. Order matters there only where two records key the same
+name, since a name keeps its first key, so a record that keys only new names is now taken in any
+order. And an officer acknowledged a join request only after sending the joiner everything it is
+owed, so a transfer past the relay's ten seconds read as unreachable although the joiner was
+admitted; the request is now acknowledged as it arrives, and the joiner waits for the answer under
+its own deadline.
+
+*Rejected.* Sending to every party of a push at once, sixteen at a time: on the bench each officer
+then had sixteen sends in flight to voters whose daemons share one thread, their acknowledgements
+fell past the relay's ten seconds, and the senders backed off. On phones each voter has its own
+device; the bench cannot show that, so pushes stay one party at a time until a run can.
+
 *Rejected.* A tree of relaying peers below the officers, before cohorts: cohorts split the work that
 was serialised (intake) without a new replication shape. Sharding by a hash of the voter alone:
 requests would cross officers through the founder for every step. Keeping upstream's founding-only

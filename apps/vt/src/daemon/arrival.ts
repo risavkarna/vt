@@ -85,6 +85,8 @@ interface HeldState {
   /** The keys of the held requests `foreign` admits, and plain plus them; built when first read. */
   foreignKeys: { name: string; key: string }[];
   foreignDir: Directory | null;
+  /** Every name a held record gives a key to, in any of the directories above. */
+  keyed: Set<string>;
 }
 
 const addKey = (dir: Directory, name: string, k: string): void => {
@@ -129,8 +131,44 @@ function addPlain(st: HeldState, name: string, k: string): void {
   addKey(st.plain, name, k);
 }
 
+/**
+ * The names a record gives a key to, in whichever of the state's directories: the order two records
+ * are taken in matters only when they key the same name, since a name keeps its first key.
+ */
+function keyedBy(r: Rec): string[] {
+  const b = bodyOf(r);
+  if (r.concept === key(USER_KEY)) return [String(b.user)];
+  if (r.concept === key(ELECTION_WITNESS)) return [String(b.tsa)];
+  if (r.concept === key(INVITATION)) return [inviteeOf(String(b.inviteKey))];
+  if (r.concept === key(ASSOCIATION) && targets(r, 'supersedes').length === 0)
+    return [userIdOf(String(b.deviceKey))];
+  if (
+    (isCeremonyRequest(r) || isReassociation(r)) &&
+    typeof b.key === 'string' &&
+    r.author === userIdOf(b.key)
+  )
+    return [r.author];
+  return [];
+}
+
+/**
+ * Whether records taken out of canonical order leave the state a rebuild would: none keys a name a
+ * held record or another of them keys (2026-12-18: with several officers, records arrive out of
+ * order all the time, and each arrival rebuilt the state from the whole log).
+ */
+function takenInAnyOrder(st: HeldState, records: readonly Rec[]): boolean {
+  const names = new Set<string>();
+  for (const r of records)
+    for (const n of keyedBy(r)) {
+      if (st.keyed.has(n) || names.has(n)) return false;
+      names.add(n);
+    }
+  return true;
+}
+
 /** Adds one record to the held state, in canonical order, as `directoryOf` reads the log. */
 function addRecord(st: HeldState, held: PenLog, r: Rec): void {
+  for (const n of keyedBy(r)) st.keyed.add(n);
   const b = bodyOf(r);
   if (r.concept === key(NETWORK)) st.hasNetwork = true;
   if (r.concept === key(USER_KEY)) {
@@ -213,6 +251,7 @@ function rebuild(st: HeldState, held: PenLog): void {
   st.selfKeys = [];
   st.foreignKeys = [];
   st.foreignDir = null;
+  st.keyed = new Set();
   st.deviceKeys = [];
   st.named = new Set();
   st.answersByInv = new Map();
@@ -225,10 +264,10 @@ function rebuild(st: HeldState, held: PenLog): void {
   if (st.member !== null) rebuildMember(st, held);
 }
 
-/** Takes one record that follows every held one in canonical order into the state. */
+/** Takes one record into the state: one that follows every held one, or one `takenInAnyOrder`. */
 function take(st: HeldState, held: PenLog, added: Rec): void {
   addRecord(st, held, added);
-  st.last = added;
+  if (st.last === null || canonical(st.last, added) < 0) st.last = added;
   if (st.member === null) return;
   if (st.memberDirty) {
     rebuildMember(st, held);
@@ -256,7 +295,7 @@ function advance(st: HeldState, held: PenLog, added: readonly Rec[]): void {
   if (
     first === undefined ||
     st.size + sorted.length !== held.size ||
-    (st.last !== null && canonical(st.last, first) > 0)
+    (st.last !== null && canonical(st.last, first) > 0 && !takenInAnyOrder(st, sorted))
   ) {
     rebuild(st, held);
     return;
@@ -272,7 +311,10 @@ function stateOf(st: HeldState, held: PenLog, added: Rec | null): HeldState {
   }
   if (added !== null) {
     if (st.size === held.size) return st; // already taken
-    if (st.size !== held.size - 1 || (st.last !== null && canonical(st.last, added) > 0)) {
+    if (
+      st.size !== held.size - 1 ||
+      (st.last !== null && canonical(st.last, added) > 0 && !takenInAnyOrder(st, [added]))
+    ) {
       rebuild(st, held);
       return st;
     }
@@ -297,8 +339,8 @@ export function arrivalDoor(
   /**
    * The peer also knows each voter by the key its own registration or re-association request
    * carries, as the officer's `peer-sync` does, and each associated device: so it can check the vote
-   * blocks and consents it counts (track 5). A daemon sets it for every role: an officer that shares
-   * intake takes the other officers' voters' paperwork through this door (2026-12-18).
+   * blocks and consents it counts (track 5). A daemon sets it for every role but an officer, which
+   * knows only the other officers' voters here (`foreign`) and its own at peer-sync.
    */
   asMember = false,
   /**
@@ -316,9 +358,16 @@ export function arrivalDoor(
   /** For an officer's door: whether a request is another officer's to read (`HeldState.foreign`). */
   foreign?: (r: Rec) => boolean,
 ): ArrivalDoor {
-  const at: { concepts: Concepts; directory: Directory | null; adminDelayMs?: number } = {
+  const at: {
+    concepts: Concepts;
+    directory: Directory | null;
+    adminDelayMs?: number;
+    awaitAuthors: boolean;
+  } = {
     concepts,
     directory: null,
+    // Records come here from several senders, in no order between them (`Doorway.awaitAuthors`).
+    awaitAuthors: true,
     ...(adminDelayMs === undefined ? {} : { adminDelayMs }),
   };
   const door = new Door(storage, at);
@@ -334,6 +383,7 @@ export function arrivalDoor(
     foreign: foreign ?? null,
     foreignKeys: [],
     foreignDir: null,
+    keyed: new Set(),
     deviceKeys: [],
     named: new Set(),
     answersByInv: new Map(),

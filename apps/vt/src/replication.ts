@@ -24,7 +24,7 @@ import { bundled } from './bundles';
 import type { CourierBox } from './boxes/courier';
 import type { StorageBox } from './boxes/storage';
 import type { Cadre } from './cadre';
-import { INVITATION_ANSWER, USER_KEY, key } from './concepts';
+import { INVITATION, INVITATION_ANSWER, USER_KEY, key } from './concepts';
 import { Interests, type Entitlement } from './interest';
 
 /** How many caught-up parties each push checks in full, in turn: a safety net. */
@@ -143,10 +143,18 @@ export class Replicator {
     this.seen = this.cadre.partyCount();
     if (this.seen === 0) return;
     const shared = this.shared();
-    // Acceptances first, then user keys: a receiver takes a user's first key once an acceptance
-    // vouches for the user, and the user's records once it holds the key.
+    // Invitations, then acceptances, then user keys: a receiver takes an acceptance once it holds
+    // the invitation (an acceptance before it is refused, its author unknown: 2026-12-18, an officer
+    // invited and accepted between two pushes), a user's first key once an acceptance vouches for
+    // the user, and the user's records once it holds the key.
     const rank = (r: Rec): number =>
-      r.concept === key(INVITATION_ANSWER) ? 0 : r.concept === key(USER_KEY) ? 1 : 2;
+      r.concept === key(INVITATION)
+        ? 0
+        : r.concept === key(INVITATION_ANSWER)
+          ? 1
+          : r.concept === key(USER_KEY)
+            ? 2
+            : 3;
     // What is new since the last push: from the store's own account of what it added, or, the
     // first time and for a store that keeps none, the whole log less what was already routed.
     let fresh: readonly Rec[];
@@ -189,10 +197,9 @@ export class Replicator {
     }
     for (const p of whole) visit.add(p);
     const users = this.cadre.memberUsers();
-    for (const party of visit) {
-      if (party === courier.party) continue;
+    const sendTo = async (party: string): Promise<void> => {
       const back = this.retry.get(party);
-      if (back && now < back.at) continue;
+      if (back && now < back.at) return;
       let handed = this.handed.get(party);
       if (!handed) this.handed.set(party, (handed = new Set()));
       const user = users.get(party);
@@ -236,7 +243,11 @@ export class Replicator {
         this.retry.set(party, { at: now + wait, wait });
         pushWait(this.waits, { at: now + wait, party });
       }
-    }
+    };
+    // One party at a time. Sixteen at once were tried (2026-12-18): each officer then had sixteen
+    // sends in flight, the bench's in-process voters fell more than the relay's ten seconds behind
+    // acknowledging them, and their senders backed off.
+    for (const party of visit) if (party !== courier.party) await sendTo(party);
   }
 }
 

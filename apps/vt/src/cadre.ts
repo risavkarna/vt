@@ -184,6 +184,12 @@ export class Cadre {
    */
   feed: (() => readonly Rec[]) | null = null;
   private interests: Interests | null = null;
+  /**
+   * The shortest administration-change delay a join's door admits, as the arrival door's: a peer
+   * run for a test party admits the short delays its officers propose (2026-12-18: an officer
+   * joining after another was added set the change aside at its join).
+   */
+  adminDelayMs: number | undefined = undefined;
   private readonly waiting = new Map<string, Waiting>();
   /** A member's fetches waiting on the officer's answer, by nonce. */
   private readonly fetching = new Map<string, (answer: Body) => void>();
@@ -435,7 +441,11 @@ export class Cadre {
   /** Takes a join message, if `r` is one; a record of a network is not taken. */
   async take(r: Rec): Promise<boolean> {
     if (r.concept === JOIN_REQUEST) {
-      await this.admit(r);
+      // The request is acknowledged as it arrives; the transfer and the answer follow it. The joiner
+      // waits for the answer under its own deadline, and an acknowledgement held for the whole
+      // transfer read as unreachable once the transfer passed the relay's ten seconds, though the
+      // officer admitted the joiner (2026-12-18, four officers at 1,359 voters).
+      void this.admit(r).catch(() => undefined);
       return true;
     }
     if (r.concept === FETCH_REQUEST) {
@@ -811,7 +821,11 @@ export class Cadre {
           }
         },
       };
-      const door = new Door(storage, { concepts: this.shared(), directory });
+      const door = new Door(storage, {
+        concepts: this.shared(),
+        directory,
+        ...(this.adminDelayMs === undefined ? {} : { adminDelayMs: this.adminDelayMs }),
+      });
       const doorBegan = performance.now();
       await door.arriveMany(records);
       const doorMs = performance.now() - doorBegan;

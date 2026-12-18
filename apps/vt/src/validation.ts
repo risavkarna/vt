@@ -199,6 +199,13 @@ export interface Doorway {
    * D4): 300 s, unless the holder runs for a test party, where upstream lets a run shorten it.
    */
   readonly adminDelayMs?: number;
+  /**
+   * Whether a record by an author this holder does not know yet waits for the author's key rather
+   * than being refused. A peer replicated to by several others can take a record before the one
+   * that names its author (an acceptance before its invitation, from two senders); refused, it was
+   * set aside for good (2026-12-18, four officers). It is still checked in full once the key is held.
+   */
+  readonly awaitAuthors?: boolean;
 }
 
 type Validator = (r: Rec, held: PenLog, at: Doorway) => Verdict;
@@ -2456,6 +2463,12 @@ export function validate(r: Rec, held: PenLog, at: Doorway): Verdict {
   const undeclared = at.concepts.refusal(r);
   if (undeclared !== null) return refused(undeclared);
   if (at.directory === null) return refused(NO_NETWORK);
+  if (
+    at.awaitAuthors &&
+    typeof (r as { sig?: unknown }).sig === 'string' &&
+    !at.directory.get(r.author)
+  )
+    return { pending: `author ${r.author} is not held yet` };
   const unsigned = signatureRefusal(at.directory, r);
   if (unsigned !== null) return refused(unsigned);
   const v = VALIDATORS[r.concept];

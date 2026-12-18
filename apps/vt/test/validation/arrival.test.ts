@@ -17,6 +17,7 @@ import { PenLog, gen, mulberry32, type Gen, type Rec } from '@cosys/meta';
 import { expect, test } from 'vitest';
 
 import { memoryStorage, type StorageBox } from '../../src/boxes/storage';
+import { watched } from '../../src/boxes/watched';
 import {
   ADMIN,
   AUTHORITY,
@@ -816,4 +817,42 @@ test('a batch through arrivalDoor leaves the same store as one record at a time'
   expect(batch).toEqual(oneByOne);
   expect(batch.log).toHaveLength(held.length + accepted.length);
   expect(batch.log.some((r) => r.id === accepted.at(-1)!.id)).toBe(true);
+});
+
+test('an arrival door fed by its store keeps the state a rebuild gives, in any arrival order', async () => {
+  // A door fed by its store takes each record into its held state as it enters, and rebuilds only
+  // when the order could change a name's key; with several senders records arrive out of canonical
+  // order all the time (2026-12-18). Whatever the order, it ends where a door that rebuilds its
+  // state from the store at every arrival ends, for an officer and for a member.
+  const valid = await election();
+  const held = valid.slice(0, 6);
+  const rest = valid.slice(6);
+  const feed = async (order: readonly Rec[], fed: boolean, asMember: boolean) => {
+    const inner = memoryStorage(() => 0);
+    for (const r of held) await inner.append(r);
+    const w = watched(inner);
+    const door = arrivalDoor(
+      w.box,
+      CONCEPTS_FOR[asMember ? 'voter' : 'officer'](),
+      () => false,
+      asMember,
+      undefined,
+      fed ? w.tap() : undefined,
+    );
+    for (const r of order) await door(r);
+    return { log: await w.box.log(), aside: await w.box.quarantined() };
+  };
+  for (let seed = 1; seed <= 12; seed++) {
+    const rand = mulberry32(seed);
+    const order: Rec[] = [...rest];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [order[i], order[j]] = [order[j] as Rec, order[i] as Rec];
+    }
+    for (const asMember of [false, true]) {
+      const rebuilt = await feed(order, false, asMember);
+      expect(rebuilt.log.length).toBeGreaterThan(held.length);
+      expect(await feed(order, true, asMember)).toEqual(rebuilt);
+    }
+  }
 });

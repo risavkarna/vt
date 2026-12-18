@@ -13,18 +13,21 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { bytesToHex, randomBytes, x25519KeyPair } from '@cosys/crypto';
 
 /** Upstream's `MAX_OFFICER_KEY_GENERATIONS`. */
 export const MAX_GENERATIONS = 8;
 
+/** Generations minted in this process, by intake folder: a reader of the keys knows to read again. */
+const minted = new Map<string, number>();
+
 export class IntakeKeys {
   private readonly dir: string;
   /** `vaultDir` is the peer's vault directory (`Vault.dir`). */
   constructor(vaultDir: string) {
-    this.dir = join(vaultDir, 'intake');
+    this.dir = resolve(vaultDir, 'intake');
   }
 
   /** The generations held, oldest first. */
@@ -42,6 +45,11 @@ export class IntakeKeys {
     const gens = this.held();
     const g = gens[gens.length - 1];
     return g === undefined ? null : readFileSync(join(this.dir, `${g}.pub`), 'utf8').trim();
+  }
+
+  /** How many generations this process has minted in the folder. */
+  mintedHere(): number {
+    return minted.get(this.dir) ?? 0;
   }
 
   /** When the folder last changed (a generation was added), or 0 when there is none. */
@@ -80,6 +88,7 @@ export class IntakeKeys {
       writeFileSync(join(this.dir, `${g}.key`), pair.secretKey, once);
       const pub = bytesToHex(pair.publicKey);
       writeFileSync(join(this.dir, `${g}.pub`), `${pub}\n`, once);
+      minted.set(this.dir, (minted.get(this.dir) ?? 0) + 1);
       return pub;
     } finally {
       seed.fill(0);

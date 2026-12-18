@@ -174,14 +174,24 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   const storage = watching.box;
   const cadre = new Cadre(join(peerDir, 'cadre'), storage, sharedRegistry);
   cadre.feed = watching.tap();
+  if (opts.posture === 'test') cadre.adminDelayMs = 0;
   // The intake public keys this officer holds, read again when its intake folder changes.
   const intake = new IntakeKeys(new Vault(peerDir).dir);
-  let mine = { at: -1, keys: new Set<string>() };
+  // Read again when this process mints a key, and otherwise at most every half second: a stat for
+  // every request the door checked cost a fifth of its time (2026-12-18).
+  let mine = { at: -1, here: -1, checked: 0, keys: new Set<string>() };
   const sealedToMe = (pub: string): boolean => {
-    const at = intake.changedAt();
-    if (at !== mine.at) mine = { at, keys: new Set(intake.publics()) };
+    const now = Date.now();
+    const here = intake.mintedHere();
+    if (here !== mine.here || now - mine.checked >= 500) {
+      const at = intake.changedAt();
+      if (at !== mine.at || here !== mine.here)
+        mine = { at, here, checked: now, keys: new Set(intake.publics()) };
+      else mine.checked = now;
+    }
     return mine.keys.has(pub);
   };
+
   const door: ArrivalDoor = arrivalDoor(
     storage,
     CONCEPTS_FOR[role](),
