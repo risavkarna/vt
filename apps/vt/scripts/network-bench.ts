@@ -236,7 +236,7 @@ async function cliOnce(
     daemons.has(dirOf(label)) ? { call: inproc } : {},
   );
   if (exit !== 0)
-    throw new Error(`${role} ${verb}: exit ${String(exit)} ${err.trim()} ${out.trim()}`);
+    throw new Error(`${role} ${label} ${verb}: exit ${String(exit)} ${err.trim()} ${out.trim()}`);
   const line = out.trim().split('\n').pop() ?? '{}';
   return ((JSON.parse(line) as { result?: Answer }).result ?? {}) as Answer;
 }

@@ -93,6 +93,14 @@ const bodyOf = (r: Rec): Body => (r.body ?? {}) as Body;
 
 /** Records a sync could not take yet, kept for this peer's next sync. */
 const waiting = new WeakMap<Peer, Rec[]>();
+/**
+ * Each peer's syncs run one at a time. Two at once (an officer with two voters in flight) each read
+ * the index before the other stored what it collected: one took a voter's registration request from
+ * the mailbox while the other, holding the same voter's association request, could not know the
+ * voter's key and refused it for good; and each set the waiting records to its own, dropping the
+ * other's (2026-12-18, four officers on the network bench).
+ */
+const syncTurns = new WeakMap<Peer, Promise<unknown>>();
 
 /** The election proposals of an authority, by record id. */
 function proposalsOf(all: PenLog, authority: string): Map<string, Rec<ElectionProposalBody>> {
@@ -309,11 +317,7 @@ async function peerSync(peer: Peer, args: Answer): Promise<Answer> {
     }
     const door = new Door(peer.storage, { concepts: peer.concepts, directory });
     // One log for every arrival, not the whole store read again for each (2026-12-18).
-    const verdicts: Verdict[] = await door.arriveMany(
-      arrived,
-      undefined,
-      await doorLog(peer),
-    );
+    const verdicts: Verdict[] = await door.arriveMany(arrived, undefined, await doorLog(peer));
     const errors = verdicts.filter((v) => typeof v === 'object' && 'refused' in v).length;
     // Imported: what this sync newly holds, including a record that waited and then went in.
     const pending = door.pending();
@@ -637,7 +641,14 @@ async function refuse(peer: Peer, args: Answer): Promise<Answer> {
 export const INTAKE_CEREMONY_VERBS: Registry = {
   approve,
   refuse,
-  'peer-sync': peerSync,
+  'peer-sync': (peer, args) => {
+    const next = (syncTurns.get(peer) ?? Promise.resolve()).then(() => peerSync(peer, args));
+    syncTurns.set(
+      peer,
+      next.catch(() => undefined),
+    );
+    return next;
+  },
   registrations,
   'association-requests': associationRequests,
 };

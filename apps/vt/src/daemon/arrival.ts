@@ -85,8 +85,8 @@ interface HeldState {
   /** The keys of the held requests `foreign` admits, and plain plus them; built when first read. */
   foreignKeys: { name: string; key: string }[];
   foreignDir: Directory | null;
-  /** Every name a held record gives a key to, in any of the directories above. */
-  keyed: Set<string>;
+  /** Every name a held record gives a key to, in any of the directories above, and the first key. */
+  keyed: Map<string, string>;
 }
 
 const addKey = (dir: Directory, name: string, k: string): void => {
@@ -132,43 +132,52 @@ function addPlain(st: HeldState, name: string, k: string): void {
 }
 
 /**
- * The names a record gives a key to, in whichever of the state's directories: the order two records
- * are taken in matters only when they key the same name, since a name keeps its first key.
+ * The name a record gives a key to, in whichever of the state's directories, and the key: the order
+ * two records are taken in matters only when they give one name different keys, since a name keeps
+ * its first key.
  */
-function keyedBy(r: Rec): string[] {
+function keyedBy(r: Rec): [string, string] | null {
   const b = bodyOf(r);
-  if (r.concept === key(USER_KEY)) return [String(b.user)];
-  if (r.concept === key(ELECTION_WITNESS)) return [String(b.tsa)];
-  if (r.concept === key(INVITATION)) return [inviteeOf(String(b.inviteKey))];
-  if (r.concept === key(ASSOCIATION) && targets(r, 'supersedes').length === 0)
-    return [userIdOf(String(b.deviceKey))];
+  if (r.concept === key(USER_KEY)) return [String(b.user), String(b.key)];
+  if (r.concept === key(ELECTION_WITNESS)) return [String(b.tsa), String(b.key)];
+  if (r.concept === key(INVITATION)) {
+    const k = String(b.inviteKey);
+    return [inviteeOf(k), k];
+  }
+  if (r.concept === key(ASSOCIATION) && targets(r, 'supersedes').length === 0) {
+    const k = String(b.deviceKey);
+    return [userIdOf(k), k];
+  }
   if (
     (isCeremonyRequest(r) || isReassociation(r)) &&
     typeof b.key === 'string' &&
     r.author === userIdOf(b.key)
   )
-    return [r.author];
-  return [];
+    return [r.author, b.key];
+  return null;
 }
 
 /**
- * Whether records taken out of canonical order leave the state a rebuild would: none keys a name a
- * held record or another of them keys (2026-12-18: with several officers, records arrive out of
+ * Whether records taken out of canonical order leave the state a rebuild would: none gives a name a
+ * key other than the one a held record or another of them gives it (2026-12-18: with several officers, records arrive out of
  * order all the time, and each arrival rebuilt the state from the whole log).
  */
 function takenInAnyOrder(st: HeldState, records: readonly Rec[]): boolean {
-  const names = new Set<string>();
-  for (const r of records)
-    for (const n of keyedBy(r)) {
-      if (st.keyed.has(n) || names.has(n)) return false;
-      names.add(n);
-    }
+  const names = new Map<string, string>();
+  for (const r of records) {
+    const k = keyedBy(r);
+    if (k === null) continue;
+    const had = st.keyed.get(k[0]) ?? names.get(k[0]);
+    if (had !== undefined && had !== k[1]) return false;
+    names.set(k[0], k[1]);
+  }
   return true;
 }
 
 /** Adds one record to the held state, in canonical order, as `directoryOf` reads the log. */
 function addRecord(st: HeldState, held: PenLog, r: Rec): void {
-  for (const n of keyedBy(r)) st.keyed.add(n);
+  const keyed = keyedBy(r);
+  if (keyed !== null && !st.keyed.has(keyed[0])) st.keyed.set(keyed[0], keyed[1]);
   const b = bodyOf(r);
   if (r.concept === key(NETWORK)) st.hasNetwork = true;
   if (r.concept === key(USER_KEY)) {
@@ -251,7 +260,7 @@ function rebuild(st: HeldState, held: PenLog): void {
   st.selfKeys = [];
   st.foreignKeys = [];
   st.foreignDir = null;
-  st.keyed = new Set();
+  st.keyed = new Map();
   st.deviceKeys = [];
   st.named = new Set();
   st.answersByInv = new Map();
@@ -383,7 +392,7 @@ export function arrivalDoor(
     foreign: foreign ?? null,
     foreignKeys: [],
     foreignDir: null,
-    keyed: new Set(),
+    keyed: new Map(),
     deviceKeys: [],
     named: new Set(),
     answersByInv: new Map(),

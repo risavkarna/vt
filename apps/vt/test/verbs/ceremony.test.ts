@@ -390,3 +390,85 @@ test('an association request synced after its registration request still passes 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('two syncs at once take one voter’s requests in turn, refusing neither', async () => {
+  // An officer with two voters in flight runs two syncs at once. Here the first takes the
+  // registration request from the mailbox and stores it slowly, and the second takes the same
+  // voter's association request. Run together, the second read the index before the first stored
+  // the voter's key and refused the request for good (2026-12-18); in turn, it passes.
+  const root = mkdtempSync(join(tmpdir(), 'vt-ceremony-'));
+  const secrets = join(root, 'secrets');
+  mkdirSync(secrets, { mode: 0o700 });
+  const token = privately(join(root, 'a.token'), bytesToHex(new Uint8Array(32).fill(7)));
+  const voterToken = privately(join(root, 'v.token'), bytesToHex(new Uint8Array(32).fill(9)));
+  const hub = new MemoryHub();
+  const officer = await daemon(hub, 'officer', join(root, 'officer'));
+  const voter = await daemon(hub, 'voter', join(root, 'v1'));
+  try {
+    const network = String(
+      (await result(officer, 'found', { name: 'River Town', tokenFile: token })).networkHash,
+    );
+    const authority = String(
+      (await result(officer, 'authority-id', { networkHash: network })).authorityId8,
+    );
+    const election = String(
+      (await result(officer, 'create-election', { network, tokenFile: token })).electionId,
+    );
+    const at = { network, authority };
+    await result(officer, 'enable-intake', { ...at, tokenFile: token });
+    const codeFile = join(secrets, 'code');
+    await result(officer, 'mint', {
+      networkHash: network,
+      codeFile,
+      fingerprintFile: join(secrets, 'fp'),
+    });
+    await result(voter, 'join', { codeFile, tokenFile: voterToken });
+    const full = privately(
+      join(secrets, 'full.json'),
+      JSON.stringify({
+        firstName: 'Asha',
+        lastName: 'Rai',
+        dob: '1990-01-01',
+        email: 'asha@example.org',
+        phone: '9800000000',
+        addressLine1: 'Ward 4',
+      }),
+    );
+    await result(voter, 'register', {
+      network,
+      registrantFile: full,
+      election,
+      tokenFile: voterToken,
+    });
+    await result(voter, 'stage-association', { network, tokenFile: voterToken });
+    // The mailbox hands the registration request to the first sync and the rest to the second, and
+    // the store takes the registration request slowly.
+    const courier = officer.peer.courier as { collect: () => Promise<readonly Rec[]> };
+    const collect = courier.collect.bind(courier);
+    let later: readonly Rec[] = [];
+    let calls = 0;
+    courier.collect = async () => {
+      calls += 1;
+      if (calls === 1) {
+        const all = await collect();
+        later = all.filter((r) => r.concept !== 'registration_request@1');
+        return all.filter((r) => r.concept === 'registration_request@1');
+      }
+      return [...later, ...(await collect())];
+    };
+    const storage = officer.peer.storage as { append: (r: Rec) => Promise<unknown> };
+    const append = storage.append.bind(storage);
+    storage.append = async (r) => {
+      if (r.concept === 'registration_request@1') await new Promise((ok) => setTimeout(ok, 50));
+      return append(r);
+    };
+    await Promise.all([result(officer, 'peer-sync', at), result(officer, 'peer-sync', at)]);
+    expect(await officer.peer.storage.quarantined()).toEqual([]);
+    const log = PenLog.of(await officer.peer.storage.log());
+    expect(log.records().some((r) => r.concept === 'association_request@1')).toBe(true);
+  } finally {
+    await voter.stop('test');
+    await officer.stop('test');
+    rmSync(root, { recursive: true, force: true });
+  }
+});

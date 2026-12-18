@@ -604,6 +604,14 @@ owed, so a transfer past the relay's ten seconds read as unreachable although th
 admitted; the request is now acknowledged as it arrives, and the joiner waits for the answer under
 its own deadline.
 
+At two thousand voters a voter now and then waited a full minute for a challenge that never came.
+An officer with two voters in flight ran two syncs at once; one took a voter's registration request
+from the mailbox while the other, holding the same voter's association request, read the index
+before the first stored the voter's key, and refused the request for good. A peer's syncs now run
+one at a time, which also keeps one sync from overwriting the records another left waiting. The
+door's any-order rule compares keys, not names: a voter's registration and association requests
+give its name the same key, and treating that as a conflict rebuilt the state for every voter.
+
 *Rejected.* Sending to every party of a push at once, sixteen at a time: on the bench each officer
 then had sixteen sends in flight to voters whose daemons share one thread, their acknowledgements
 fell past the relay's ten seconds, and the senders backed off. On phones each voter has its own
