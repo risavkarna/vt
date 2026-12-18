@@ -611,6 +611,10 @@ before the first stored the voter's key, and refused the request for good. A pee
 one at a time, which also keeps one sync from overwriting the records another left waiting. The
 door's any-order rule compares keys, not names: a voter's registration and association requests
 give its name the same key, and treating that as a conflict rebuilt the state for every voter.
+The door told its caller of each record it appended at the caller's next check, so the last record
+of each turn went untold; the next turn found the log one record longer than its account and rebuilt
+the account from the whole log, a few times for every voter. The door now tells the caller of that
+last record as the turn ends, and the account is built once per daemon.
 
 *Rejected.* Sending to every party of a push at once, sixteen at a time: on the bench each officer
 then had sixteen sends in flight to voters whose daemons share one thread, their acknowledgements

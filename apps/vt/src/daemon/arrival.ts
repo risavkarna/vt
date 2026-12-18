@@ -460,6 +460,7 @@ export function arrivalDoor(
     selfKeyedRecords(dir, offered);
     at.directory = dir;
   };
+  prepare.settle = (held, added) => void stateOf(st, held, added);
   // The log the door checks against, kept across arrivals when a feed says what the store added.
   let kept: PenLog | null = null;
   const current = async (): Promise<PenLog | undefined> => {

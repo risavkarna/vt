@@ -38,12 +38,19 @@ const sigOf = (r: Rec): unknown => (r as { readonly sig?: unknown }).sig;
  * caller refresh a doorway (a directory that grows with each stored record) without reading the
  * store again.
  */
-export type Prepare = (
+export type Prepare = ((
   held: PenLog,
   record: Rec,
   /** The record the door appended since the previous call, if any. */
   added: Rec | null,
-) => void;
+) => void) & {
+  /**
+   * Told the record the door appended after its last call in a turn, as the turn ends. Without it a
+   * caller that keeps its own account of the log learned of a turn's last record only by finding
+   * the log one record longer than it knew, and rebuilt its account (2026-12-18).
+   */
+  settle?: (held: PenLog, added: Rec) => void;
+};
 
 export class Door {
   /** Waiting records, by their whole text: copies of one id that differ wait apart. */
@@ -90,6 +97,7 @@ export class Door {
           added = rechecked.added;
         }
       }
+      if (added !== null) prepare?.settle?.(held, added);
       return out;
     });
     this.turn = next.catch(() => undefined);
