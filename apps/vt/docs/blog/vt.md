@@ -336,6 +336,25 @@ Four officers, eight voters joining at once, each figure the average over the wi
 
 Before the fixes the same run took 2,240 ms a voter at 256 voters. The four officers registered 4,096 voters in 1,111 s, about 3.7 a second, where one officer working one voter at a time manages about 2.2. Each voter's own path takes about 2.7 s with eight in flight. The officer's sync is the cost that grows, from 0.8 s a call early on to 1.3 s at 4,096 voters, and each officer's process held 510 MB at the end. Other builds were running on the laptop during some windows, which is why 3,584 voters came out slower than 4,096.
 
+## Two more faults, and a flat line for four officers (18 December 2026)
+
+The four-officer run above slowed from 143 ms a voter at 256 voters to 333 ms at 4,096, and now and then a voter waited a full minute for a challenge that never came. Two more faults explained both.
+
+- **Two syncs at once.** An officer with two voters in flight ran two syncs together. One took a voter's registration request from the mailbox while the other, holding the same voter's association request, read the index before the first had stored the voter's key, and refused the request for good. A peer's syncs now run one at a time, which also stops one sync from dropping the records another left waiting.
+- **The last record of each turn.** The door tells the code that keeps its account of the log about each record it adds, at that code's next check. The last record of every turn went untold, so the next turn found the log one record longer than its account and rebuilt the account from the whole log, a few times for every voter. On four officers to 2,048 voters that was 121 s of the 280 s they were busy. The door now reports that record as the turn ends, and each daemon builds its account once.
+
+Four officers, eight voters joining at once, each officer in its own process, each figure the average over the window that ends at that size:
+
+| Voters | ms a voter |
+| ---: | ---: |
+| 512 | 151 |
+| 1,024 | 153 |
+| 2,048 | 149 |
+| 3,072 | 156 |
+| 4,096 | 162 |
+
+The four officers registered 4,096 voters in 710 s, about 5.8 a second. The officers' processors are idle most of the run, so each voter's path is mostly the daemons waiting on one another's messages.
+
 ## Conclusion
 
 Dropping cluster-wide consensus on ordinary log appends cuts out the heaviest coordination overhead in the election flow: active call time on the 16 December sweep dropped from `240.3–864.7 s` (and `125.5–444.3 s` after upstream's fixes) down to `17.4–50.1 s` on risav.dev vt, pool send inside the daemon fell from `4.9–5.9 s` to `2.1–2.7 s` (median), `PenLog.of` over 8,000 records fell from `2,270 ms` to about `1 ms`, and `PenLog.asOf` dropped from `470 ms` to `0.7 ms`.
@@ -349,6 +368,8 @@ Two more changes came out of the comparison. Each party receives what its own vi
 On one laptop the simulation holds an 8,192-voter election in one process, and 500 networked daemons online at once in 1.2 GB. Profiling a join found the officer filtering its whole log for every member on every write. Handing each member only what is new took a join at 256 voters from `1.77 s` to `0.72 s`.
 
 One officer now registers a voter in about 0.47 s whether the network holds 4 voters or 4,096. Four officers sharing the work registered 4,096 voters on one laptop in 18.5 minutes.
+
+Two more fixes made that line flat: four officers held about 0.16 s a voter from 512 voters to 4,096 and registered all of them in under 12 minutes.
 
 ## References
 
