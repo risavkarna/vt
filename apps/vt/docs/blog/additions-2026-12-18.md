@@ -64,8 +64,28 @@ Four officers, eight voters joining at once, each officer in its own process, ea
 
 The four officers registered 4,096 voters in 710 s, about 5.8 a second. The officers' processors are idle most of the run, so each voter's path is mostly the daemons waiting on one another's messages.
 
-<!-- The last two paragraphs of the Conclusion: -->
+<!-- Then the section below, also before "## Conclusion". -->
+
+## How long a voter waits to vote (18 December 2026)
+
+What a voter feels is the wait to join and the wait to vote. Officers run storage nodes of their own, so an officer's memory is a separate question.
+
+The network bench now runs a vote. Two keyholders make the election key before voters join. Once voting opens, each registered voter's daemon comes back online, casts and sends, four at a time through each officer, because a pool needs three voters to form a block. A voter's wait runs from coming online to its vote being sent. One second of it is the quiet a pool waits for before it closes, so the voters who send together land in one block.
+
+| Registered voters | Voted | Median wait | 95th percentile | Longest | Not sent |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 | 128 | 2.0 s | 2.6 s | 2.8 s | 0 |
+| 1,024 | 128 | 2.1 s | 3.3 s | 3.7 s | 0 |
+| 1,024 | 385 | 1.8 s | 5.6 s | 7.7 s | 0 |
+
+The 1,024-voter run shared the laptop with other builds, which put the load average near 50 at times. That shows in the 95th percentile, and the median held at about two seconds. Past 385 votes in that run, one voter's probe of its officer's rendezvous went unanswered within the five seconds the bench gave it, and a vote in its pool was not sent. A phone gives the probe twenty seconds, upstream's default, and the bench now does too. The officers were idle 97% of the time while voters voted. Nothing a returning voter takes in grows with the electorate: it receives the election's public records, its own paperwork and the paperwork of the voters in its pool.
+
+The vote runs found one fault. A pool request starts its wait before its send, and on a loaded machine a send took longer than the wait. The wait then rejected the answer before anything awaited it, and the unhandled rejection ended the process, which in the bench held every voter's daemon. The rejection is now handled where it is made and reaches the voter as an unanswered request, and a voter whose vote is not sent sends it again with the next group, since the vote stays saved on the phone.
+
+<!-- The last three paragraphs of the Conclusion: -->
 
 One officer now registers a voter in about 0.47 s whether the network holds 4 voters or 4,096. Four officers sharing the work registered 4,096 voters on one laptop in 18.5 minutes.
 
 Two more fixes made that line flat: four officers held about 0.16 s a voter from 512 voters to 4,096 and registered all of them in under 12 minutes.
+
+A voter waits about two seconds from coming online to its vote being sent, with 128 voters registered and with 1,024.
