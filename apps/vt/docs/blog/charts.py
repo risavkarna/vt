@@ -312,6 +312,88 @@ def body():
     render('vt-stacks', W, H, t, '\n'.join(b), scale=1.5)
 
 
+# Wait per voter over the network, 1 to 1,000,000 voters (18 December). One officer, voters join one at a
+# time, each a daemon with its own SQLite store over the TCP relay; ms a voter averaged over each window.
+JOIN_BEFORE = ([1, 2, 4, 8, 16, 32, 64, 128, 256, 470],
+               [0.456, 0.451, 0.452, 0.457, 0.469, 0.494, 0.567, 0.753, 1.381, 4.0])
+JOIN_AFTER = ([1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 1536, 2048, 2560, 3072, 3584, 4096],
+              [0.465, 0.426, 0.422, 0.432, 0.425, 0.424, 0.428, 0.617, 0.426, 0.463, 0.466, 0.444, 0.443,
+               0.446, 0.454, 0.469, 0.472])
+# Four officers, voters back online four at a time per officer: median from coming online to sent.
+VOTE_AFTER = ([128, 1024], [2.0, 2.1])
+# Extrapolations: the original join fitted as 0.45 s + c N^2 through its 470-voter point; the join after the
+# fixes as a least-squares line over every window; the vote held flat, since what a returning voter receives
+# does not grow with the electorate.
+JOIN_BEFORE_FIT = lambda n: 0.45 + 1.607e-5 * n * n
+JOIN_AFTER_FIT = lambda n: 0.4511 + 2.829e-6 * n
+VOTE_AFTER_FIT = lambda n: 2.05
+UNITS = [(1, '1 s'), (60, '1 min'), (3600, '1 hour'), (86400, '1 day'), (31557600, '1 year')]
+
+
+def human(v):
+    for limit, div, unit in ((60, 1, 's'), (3600, 60, 'min'), (86400, 3600, 'hours'), (31557600, 86400, 'days')):
+        if v < limit:
+            q = v / div
+            return f'{q:.1f} {unit}' if q < 10 else f'{q:,.0f} {unit}'
+    return f'{v / 31557600:.1f} years'
+
+
+def wait_panel(t, x0, y0, w, h, title, unit, lines, note=None):
+    """lines: (measured xs, measured ys, fit, color, name). Log x from 1 to 10^6, log y from 0.1 s to 10^8 s."""
+    out = [text(x0, y0 + 16, title, t, size=17, weight=600), text(x0, y0 + 38, unit, t, size=13, color=t['text2'])]
+    left, right, top, bottom = x0 + 64, x0 + w - 110, y0 + 60, y0 + h - 34
+    xmap = lambda n: left + math.log10(n) / 6 * (right - left)
+    ymap = lambda v: bottom - (math.log10(v) + 1) / 9 * (bottom - top)
+    for v, label in UNITS:
+        y = ymap(v)
+        out.append(f'<line x1="{left}" x2="{right}" y1="{y:.1f}" y2="{y:.1f}" stroke="{t["grid"]}" stroke-width="1"/>')
+        out.append(text(left - 8, y + 4, label, t, size=12, color=t['text2'], anchor='end'))
+    for k in range(7):
+        out.append(text(xmap(10 ** k), bottom + 20, f'{10 ** k:,}', t, size=12, color=t['text2'], anchor='middle'))
+    ends = []
+    for xs, ys, fit, color, name in lines:
+        if fit is not None:
+            grid = [xs[-1] * (1e6 / xs[-1]) ** (i / 60) for i in range(61)]
+            pts = ' '.join(f'{xmap(n):.1f},{ymap(fit(n)):.1f}' for n in grid)
+            out.append(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.5" '
+                       f'stroke-dasharray="6 5" stroke-linecap="round"/>')
+            ends.append([ymap(fit(1e6)), f'{name}: {human(fit(1e6))}', color])
+        pts = ' '.join(f'{xmap(n):.1f},{ymap(v):.1f}' for n, v in zip(xs, ys))
+        out.append(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.5" '
+                   f'stroke-linejoin="round" stroke-linecap="round"/>')
+        for n, v in zip(xs, ys):
+            out.append(f'<circle cx="{xmap(n):.1f}" cy="{ymap(v):.1f}" r="4.5" fill="{color}" '
+                       f'stroke="{t["surface"]}" stroke-width="2"/>')
+    ends.sort()
+    for i in range(1, len(ends)):
+        if ends[i][0] - ends[i - 1][0] < 17:
+            ends[i][0] = ends[i - 1][0] + 17
+    for y, s, color in ends:
+        out.append(text(right + 8, y + 4, s.split(': ')[1], t, size=13, weight=600))
+    if note:
+        out.append(text((left + right) / 2, (top + bottom) / 2 - 40, note, t, size=13, color=t['text2'],
+                        anchor='middle'))
+    return '\n'.join(out)
+
+
+def waits():
+    t = THEMES['light']
+    W, H = 1240, 520
+    before, after = t['canon'], t['target']
+    b = [legend(t, 40, 24, [('Before the fixes', before, False, False), ('After', after, False, False),
+                            ('Extrapolated', t['text2'], True, True)], size=13)]
+    b.append(wait_panel(t, 40, 52, 600, 430, 'Joining', 'wait for one join, by voters already in',
+                        [(*JOIN_BEFORE, JOIN_BEFORE_FIT, before, 'before'),
+                         (*JOIN_AFTER, JOIN_AFTER_FIT, after, 'after')]))
+    b.append(wait_panel(t, 640, 52, 600, 430, 'Voting', 'median wait to send a vote, by voters registered',
+                        [(*VOTE_AFTER, VOTE_AFTER_FIT, after, 'after')],
+                        note='Before the fixes, the wait to vote was not measured.'))
+    b.append(text(W - 40, H - 8, 'One laptop, voter daemons over a TCP relay, 17 and 18 December 2026. '
+                  'Both axes on log scales.', t, size=12, color=t['text2'], anchor='end'))
+    render('vt-waits', W, H, t, '\n'.join(b), scale=1.5)
+
+
 cover()
 body()
+waits()
 print('\n'.join(sorted(p.name for p in OUT.iterdir())))
