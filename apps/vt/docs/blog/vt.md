@@ -403,6 +403,10 @@ The wait stayed flat up to 4,096 voters and then grew, so something in voting gr
 
 ![Median wait to join and to vote, 1 to 1,000,000 voters: the canonical vt CLI measured at 3 and 6 voters, the risav.dev vt CLI's joins from 1 to 4,096 and its votes from 128 to 8,192, each extended as a dashed straight line](img/vt-waits-8192.png)
 
+## What changed in the code, the protocol and the schema (19 December 2026)
+
+I wrote up every change behind these numbers for my inspirions team, who are carrying them into the canonical vt CLI: [What changed in the risav.dev vt CLI: code, protocol and schema](https://github.com/risavkarna/vt/blob/main/apps/vt/docs/blog/vt-changes-2026-12-19.pdf). In the code, each whole-log read on a join's path works from an index kept up to date as records arrive, and signatures are checked on Node's OpenSSL. On the wire, each peer receives what its own views read, a join's answer carries a count and digest the joiner checks, and every officer takes intake for the voters it admits. Three record shapes changed: the registrant, the cadre's member file and the voter code. No SQL table changed, and every record goes through the door as before.
+
 ## Conclusion
 
 Dropping cluster-wide consensus on ordinary log appends cuts out the heaviest coordination overhead in the election flow: active call time on the 16 December sweep dropped from `240.3–864.7 s` (and `125.5–444.3 s` after upstream's fixes) down to `17.4–50.1 s` on risav.dev vt, pool send inside the daemon fell from `4.9–5.9 s` to `2.1–2.7 s` (median), `PenLog.of` over 8,000 records fell from `2,270 ms` to about `1 ms`, and `PenLog.asOf` dropped from `470 ms` to `0.7 ms`.
@@ -433,3 +437,4 @@ At a million voters, straight lines through what I measured give a voter about 3
 - [Towards A Compositional Data Architecture](https://risav.dev/databases), part 1; [Pens Without Erasers](https://risav.dev/pens), part 2; [Tables in Ink, Data in Tiles](https://risav.dev/db), part 3.
 - [Specs as Laws](https://risav.dev/specs-as-laws), risav.dev.
 - Head-to-head benchmark reports (16 Dec 2026): `vt-cli-benchmark-2026-12-16.pdf` and `vt-cli-benchmark-after-2026-12-16.pdf`.
+- Code, protocol and schema changes (19 Dec 2026): `vt-changes-2026-12-19.pdf`.

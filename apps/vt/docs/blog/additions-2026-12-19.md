@@ -41,3 +41,13 @@ The wait stayed flat up to 4,096 voters and then grew, so something in voting gr
 <!-- And this paragraph at the end of the Conclusion, after the one above: -->
 
 At a million voters, straight lines through what I measured give a voter about 3 s to join and five minutes to vote on the risav.dev vt CLI, against five months and twelve days on the canonical vt CLI.
+
+<!-- A third section, after the two above and before "## Conclusion": -->
+
+## What changed in the code, the protocol and the schema (19 December 2026)
+
+I wrote up every change behind these numbers for my inspirions team, who are carrying them into the canonical vt CLI: [What changed in the risav.dev vt CLI: code, protocol and schema](https://github.com/risavkarna/vt/blob/main/apps/vt/docs/blog/vt-changes-2026-12-19.pdf). In the code, each whole-log read on a join's path works from an index kept up to date as records arrive, and signatures are checked on Node's OpenSSL. On the wire, each peer receives what its own views read, a join's answer carries a count and digest the joiner checks, and every officer takes intake for the voters it admits. Three record shapes changed: the registrant, the cadre's member file and the voter code. No SQL table changed, and every record goes through the door as before.
+
+<!-- And this line at the end of the References: -->
+
+- Code, protocol and schema changes (19 Dec 2026): `vt-changes-2026-12-19.pdf`.
