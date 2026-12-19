@@ -393,7 +393,34 @@ def waits():
     render('vt-waits', W, H, t, '\n'.join(b), scale=1.5)
 
 
+# The canonical vt CLI (inspirions perf/vt-lessons, its own `vt run election`, its own loopback relay, this
+# laptop, 19 December): join from the join call to associated and eligible, vote from cast to the send's
+# answer, medians over the election's voters. Extended as a straight line through the two sizes measured.
+CANON_JOIN = ([3, 6], [26.6, 66.0])
+CANON_VOTE = ([3, 6], [20.6, 23.8])
+CANON_JOIN_FIT = lambda n: 26.6 + 13.13 * (n - 3)
+CANON_VOTE_FIT = lambda n: 20.6 + 1.067 * (n - 3)
+
+
+def canon():
+    t = THEMES['light']
+    W, H = 1240, 520
+    before, after = t['canon'], t['target']
+    b = [legend(t, 40, 24, [('Canonical vt CLI', before, False, False), ('risav.dev vt CLI', after, False, False),
+                            ('Extrapolated', t['text2'], True, True)], size=13)]
+    b.append(wait_panel(t, 40, 52, 600, 430, 'Joining', 'median wait for one join, by voters',
+                        [(*CANON_JOIN, CANON_JOIN_FIT, before, 'canonical'),
+                         (*JOIN_AFTER, JOIN_AFTER_FIT, after, 'risav.dev')]))
+    b.append(wait_panel(t, 640, 52, 600, 430, 'Voting', 'median wait to send a vote, by voters',
+                        [(*CANON_VOTE, CANON_VOTE_FIT, before, 'canonical'),
+                         (*VOTE_AFTER, VOTE_AFTER_FIT, after, 'risav.dev')]))
+    b.append(text(W - 40, H - 8, 'One laptop, local relays, 18 and 19 December 2026. Both axes on log scales.',
+                  t, size=12, color=t['text2'], anchor='end'))
+    render('vt-waits-canon', W, H, t, '\n'.join(b), scale=1.5)
+
+
 cover()
 body()
 waits()
+canon()
 print('\n'.join(sorted(p.name for p in OUT.iterdir())))
