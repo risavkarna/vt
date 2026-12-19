@@ -20,3 +20,24 @@ I also ran the canonical CLI through relay.sereus.org, which is about 280 ms fro
 <!-- And this paragraph at the end of the Conclusion: -->
 
 On the same laptop the canonical vt CLI made a voter wait 26.6 s to join and 20.6 s to vote at 3 voters, and 66.0 s and 23.8 s at 6; the fixes in this post are the ones my inspirions team is carrying across.
+
+<!-- A second section, after the one above and before "## Conclusion": -->
+
+## Voting at 4,096 and 8,192 voters (19 December 2026)
+
+I ran the same voting test at 4,096 and 8,192 registered voters on a quiet laptop. The voters register and go offline. When voting opens, they come back four at a time for each of four officers, cast and send. At 4,096 voters every vote was sent, none needed a second try, and the median wait was 2.3 s; by window the 95th percentile ran from 3.3 to 8.5 s, and the longest wait was 14.6 s. At 8,192 I stopped the run after 5,121 votes so the canonical CLI's nine-voter run could go first. Over those votes the median wait was 4.6 s and the longest 51 s, and none failed.
+
+| Registered voters | Median wait to vote |
+| ---: | ---: |
+| 128 | 2.0 s |
+| 1,024 | 2.1 s |
+| 4,096 | 2.3 s |
+| 8,192 (first 5,121 votes) | 4.6 s |
+
+The wait stayed flat up to 4,096 voters and then grew, so something in voting grows with the votes already cast. A straight line through these four sizes gives a voter at a million about five minutes. A straight line through the canonical CLI's two sizes gives twelve days. Joining held its shape: the officers took in all 8,192 voters at a steady 0.16 to 0.18 s each, eight joins at a time.
+
+![Median wait to join and to vote, 1 to 1,000,000 voters: the canonical vt CLI measured at 3 and 6 voters, the risav.dev vt CLI's joins from 1 to 4,096 and its votes from 128 to 8,192, each extended as a dashed straight line](img/vt-waits-8192.png)
+
+<!-- And this paragraph at the end of the Conclusion, after the one above: -->
+
+At a million voters, straight lines through what I measured give a voter about 3 s to join and five minutes to vote on the risav.dev vt CLI, against five months and twelve days on the canonical vt CLI.

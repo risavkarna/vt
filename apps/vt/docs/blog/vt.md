@@ -388,6 +388,21 @@ Between 3 and 6 voters, each voter added about 13 s to a canonical join and abou
 
 I also ran the canonical CLI through relay.sereus.org, which is about 280 ms from this laptop. Its keyholders took 94 and 121 s to join, against about 3 s on the local relay, and creating the election took 205 s against 3.4 s. The three voters' joins were refused after six to seven minutes, each voter failing to catch up from the other peers within the runner's time limits, so the election missed its voting window. A 1 MiB transfer between two of my own nodes through the same relay arrived whole, so the relay carries the data. What costs is the round trip: every write that waits for agreement pays the distance to the relay several times. A phone far from its relay pays the same.
 
+## Voting at 4,096 and 8,192 voters (19 December 2026)
+
+I ran the same voting test at 4,096 and 8,192 registered voters on a quiet laptop. The voters register and go offline. When voting opens, they come back four at a time for each of four officers, cast and send. At 4,096 voters every vote was sent, none needed a second try, and the median wait was 2.3 s; by window the 95th percentile ran from 3.3 to 8.5 s, and the longest wait was 14.6 s. At 8,192 I stopped the run after 5,121 votes so the canonical CLI's nine-voter run could go first. Over those votes the median wait was 4.6 s and the longest 51 s, and none failed.
+
+| Registered voters | Median wait to vote |
+| ---: | ---: |
+| 128 | 2.0 s |
+| 1,024 | 2.1 s |
+| 4,096 | 2.3 s |
+| 8,192 (first 5,121 votes) | 4.6 s |
+
+The wait stayed flat up to 4,096 voters and then grew, so something in voting grows with the votes already cast. A straight line through these four sizes gives a voter at a million about five minutes. A straight line through the canonical CLI's two sizes gives twelve days. Joining held its shape: the officers took in all 8,192 voters at a steady 0.16 to 0.18 s each, eight joins at a time.
+
+![Median wait to join and to vote, 1 to 1,000,000 voters: the canonical vt CLI measured at 3 and 6 voters, the risav.dev vt CLI's joins from 1 to 4,096 and its votes from 128 to 8,192, each extended as a dashed straight line](img/vt-waits-8192.png)
+
 ## Conclusion
 
 Dropping cluster-wide consensus on ordinary log appends cuts out the heaviest coordination overhead in the election flow: active call time on the 16 December sweep dropped from `240.3–864.7 s` (and `125.5–444.3 s` after upstream's fixes) down to `17.4–50.1 s` on risav.dev vt, pool send inside the daemon fell from `4.9–5.9 s` to `2.1–2.7 s` (median), `PenLog.of` over 8,000 records fell from `2,270 ms` to about `1 ms`, and `PenLog.asOf` dropped from `470 ms` to `0.7 ms`.
@@ -407,6 +422,8 @@ Two more fixes made that line flat: four officers held about 0.16 s a voter from
 A voter waits about two seconds from coming online to its vote being sent, with 128 voters registered and with 1,024.
 
 On the same laptop the canonical vt CLI made a voter wait 26.6 s to join and 20.6 s to vote at 3 voters, and 66.0 s and 23.8 s at 6; the fixes in this post are the ones my inspirions team is carrying across.
+
+At a million voters, straight lines through what I measured give a voter about 3 s to join and five minutes to vote on the risav.dev vt CLI, against five months and twelve days on the canonical vt CLI.
 
 ## References
 

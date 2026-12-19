@@ -419,8 +419,32 @@ def canon():
     render('vt-waits-canon', W, H, t, '\n'.join(b), scale=1.5)
 
 
+# The vote wait at 4,096 and 8,192 voters (19 December, a quiet laptop): the median over each run's votes, read
+# from its windows' medians. The 8,192 run was stopped after 5,121 votes, so its figure covers those votes.
+VOTE_AFTER_8K = ([128, 1024, 4096, 8192], [2.0, 2.1, 2.3, 4.6])
+VOTE_AFTER_8K_FIT = lambda n: 1.690 + 3.154e-4 * n
+
+
+def waits8k():
+    t = THEMES['light']
+    W, H = 1240, 520
+    before, after = t['canon'], t['target']
+    b = [legend(t, 40, 24, [('Canonical vt CLI', before, False, False), ('risav.dev vt CLI', after, False, False),
+                            ('Extrapolated', t['text2'], True, True)], size=13)]
+    b.append(wait_panel(t, 40, 52, 600, 430, 'Joining', 'median wait for one join, by voters',
+                        [(*CANON_JOIN, CANON_JOIN_FIT, before, 'canonical'),
+                         (*JOIN_AFTER, JOIN_AFTER_FIT, after, 'risav.dev')]))
+    b.append(wait_panel(t, 640, 52, 600, 430, 'Voting', 'median wait to send a vote, by voters',
+                        [(*CANON_VOTE, CANON_VOTE_FIT, before, 'canonical'),
+                         (*VOTE_AFTER_8K, VOTE_AFTER_8K_FIT, after, 'risav.dev')]))
+    b.append(text(W - 40, H - 8, 'One laptop, local relays, 18 and 19 December 2026. Straight lines through the sizes '
+                  'measured. Both axes on log scales.', t, size=12, color=t['text2'], anchor='end'))
+    render('vt-waits-8192', W, H, t, '\n'.join(b), scale=1.5)
+
+
 cover()
 body()
 waits()
 canon()
+waits8k()
 print('\n'.join(sorted(p.name for p in OUT.iterdir())))
