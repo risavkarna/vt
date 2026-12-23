@@ -1,5 +1,3 @@
-<!-- The whole post: the live article with its added sections before the Conclusion and the sentences appended to it. Cover: img/vt-cover.png (1600 x 840). Three body images already point at their Hashnode uploads; img/vt-stacks.png is new and needs uploading, as does the cover. Charts are made by charts.py. -->
-
 # A new `vt` CLI that scopes consensus to seals
 
 When a group runs an election without a central clerk holding the ledger, the facts it depends on split in two. Some facts ask only for records to exist: a voter registered, a keyholder published a share, a ballot was cast. Anyone holding those records can settle them in any order, and no later message can take them back. Other facts ask for an absence: the roll is complete, the polls have closed, no second ballot was counted for the same voter, no objection remains open. No party can settle an absence from its own log alone, because the missing record might still be in flight.
@@ -44,13 +42,13 @@ In an election rehearsal, whole-election wall time is dominated by scheduled tim
 | 12 | Upstream `vt` (after fixes) | 1,565 | 1,540 | 444.3 | 0.363 | 0.001 | 12 (all expected probes) |
 | 12 | `risav.dev vt` | 1,542 | 1,540 | 50.1 | 0.015 | 0.000 | 48 (12 probes + `v6`, `v8`, `v12` not admitted) |
 
-*One run per cell ($n=1$); treat differences under \~20% as noise. Upstream "before" spawned a new Node process per call (\~1.7 s CLI startup); "after" and risav.dev vt called the CLI in-process. Upstream "after" ran commit* `084749ab` *plus* `perf/vt-lessons` *(thin client, incremental officer sync, in-process bench caller); risav.dev vt numbers are from the morning run.*
+*One run per cell ($n=1$); treat differences under ~20% as noise. Upstream "before" spawned a new Node process per call (~1.7 s CLI startup); "after" and risav.dev vt called the CLI in-process. Upstream "after" ran commit* `084749ab` *plus* `perf/vt-lessons` *(thin client, incremental officer sync, in-process bench caller); risav.dev vt numbers are from the morning run.*
 
 A few numbers from that sweep stand out:
 
 - The "160x" figure is a single-hop micro-benchmark comparing one 1 KB message send over an in-process hub (`0.0043 ms`) against libp2p (`0.69 ms`), with no election work involved.
 - On active work time, risav.dev vt is 7–9× faster after upstream's fixes, down from 14–17× before upstream cut its 1.7 s per-call process start.
-- On the closest like-for-like networked step (pool send), upstream is 2–3× slower inside the daemon: `4.9–5.9 s` after fixes against risav.dev vt's `2.1–2.7 s` (median). Profiling showed a fixed \~2.0 s waste at the end of every upstream send where the agent waits for an open long poll to time out after commit.
+- On the closest like-for-like networked step (pool send), upstream is 2–3× slower inside the daemon: `4.9–5.9 s` after fixes against risav.dev vt's `2.1–2.7 s` (median). Profiling showed a fixed ~2.0 s waste at the end of every upstream send where the agent waits for an open long poll to time out after commit.
 - Both implementations slow down as elections grow. In upstream's 12-voter run, voter ceremonies still climb from `28 s` for the first joiner to `49–51 s` for the last two, and incremental officer sync spends 92–95% of its time in cohort writes rather than reads. In risav.dev vt, ceremonies climb from `0.67 s` to `2.19 s` at 12 voters because `admit()` sends the entire shared log to each new joiner, making total work roughly quadratic in voter count.
 
 ### 2\. `risav.dev vt CLI` internal stacks (15 December 2026, default vs. Sereus bridge)
@@ -59,13 +57,13 @@ Everything above the storage and courier boxes is identical code. Comparing the 
 
 | Measurement | Default stack | Bridge (Sereus) stack | Difference |
 | --- | --- | --- | --- |
-| Daemon election wall (`pooled`, 99 steps) | 671.8 s | 673.8 s | +2.0 s (+0.3%, hidden by \~670 s wait floor) |
-| In-process election, median `run()` (66 steps) | 0.83 s memory, 0.82 s SQLite | 1.38 s | +66% (\~1.7× per step) |
-| Slowest verb group, DKG | 346–349 ms | 554 ms | \~1.6× |
-| Approve steps | 83–85 ms | 152 ms | \~1.8× |
-| Register steps | 54 ms | 103 ms | \~1.9× |
-| Courier send, 1 KB, sequential | 0.0043 ms (in-process hub) | 0.69 ms (libp2p) | \~160× per hop |
-| End to end through CLI (with \~0.5 s `tsx` start) | 2.2 s | 3.0 s | +0.8 s |
+| Daemon election wall (`pooled`, 99 steps) | 671.8 s | 673.8 s | +2.0 s (+0.3%, hidden by ~670 s wait floor) |
+| In-process election, median `run()` (66 steps) | 0.83 s memory, 0.82 s SQLite | 1.38 s | +66% (~1.7× per step) |
+| Slowest verb group, DKG | 346–349 ms | 554 ms | ~1.6× |
+| Approve steps | 83–85 ms | 152 ms | ~1.8× |
+| Register steps | 54 ms | 103 ms | ~1.9× |
+| Courier send, 1 KB, sequential | 0.0043 ms (in-process hub) | 0.69 ms (libp2p) | ~160× per hop |
+| End to end through CLI (with ~0.5 s `tsx` start) | 2.2 s | 3.0 s | +0.8 s |
 
 At 3-voter rehearsal scale, the 1.7× Quereus box overhead is masked by the scripted clock. In larger elections or heavier workloads, that per-step penalty compounds on top of the quadratic log-shipping cost.
 
@@ -99,10 +97,10 @@ At the record-log level, reading and projecting `PenLog` and storage boxes dropp
 
 | Operation | Before | Now |
 | --- | --- | --- |
-| `PenLog.of` over 8,000 records | 2,270 ms (14 Dec) | \~1 ms (0.74–1.32 ms, 15 Dec) |
+| `PenLog.of` over 8,000 records | 2,270 ms (14 Dec) | ~1 ms (0.74–1.32 ms, 15 Dec) |
 | `PenLog.asOf` over 8,000 records | 470 ms | 0.7 ms |
-| Storage `log()` over 8,000 records (200 B bodies) | \~1,950 ms (both boxes) | 11 ms (memory), 9 ms (SQLite) |
-| Storage `view()` over 8,000 records | \~1,930 ms (both boxes) | 11 ms (memory), 8 ms (SQLite) |
+| Storage `log()` over 8,000 records (200 B bodies) | ~1,950 ms (both boxes) | 11 ms (memory), 9 ms (SQLite) |
+| Storage `view()` over 8,000 records | ~1,930 ms (both boxes) | 11 ms (memory), 8 ms (SQLite) |
 | Courier `send`, 1 KB, 200 sequential sends | 0.0056 ms hub / 0.74 ms libp2p | 0.0043 ms hub / 0.69 ms libp2p |
 | CLI cold start (`vt --help`) | Upstream: 1.75 s; risav.dev vt (`tsx`): 1.01 s | Upstream (thin client): 0.046 s |
 
@@ -157,7 +155,7 @@ The replicator also marks records as handed over only once a batch has arrived, 
 We ran the widened script from section 3 twice on one laptop on 17 December: once on the code the reviewer ran, and once with the changes above. Both runs used one Node 24 process, in-memory storage and the in-process hub, with one run per size.
 
 | Voters | Steps | Before (s) | After (s) | Speed-up |
-| ---: | ---: | ---: | ---: | ---: |
+| --: | --: | --: | --: | --: |
 | 3 | 60 | 0.85 | 0.35 | 2.4× |
 | 16 | 138 | 2.89 | 0.68 | 4.3× |
 | 32 | 234 | 7.25 | 1.21 | 6.0× |
@@ -165,7 +163,7 @@ We ran the widened script from section 3 twice on one laptop on 17 December: onc
 | 128 | 810 | 90.21 | 4.98 | 18.1× |
 | 256 | 1,578 | 420.20 | 12.28 | 34.2× |
 
-![risav.dev vt CLI, whole election in one process, before and after the fix, 3 to 256 voters on log scales](https://cdn.hashnode.com/uploads/covers/5e12c7f4490269cb3022a50c/393f4497-da15-4213-af43-b31d8f16fb06.png)
+![risav.dev vt CLI, whole election in one process, before and after the fix, 3 to 256 voters on log scales](https://cdn.hashnode.com/uploads/covers/5e12c7f4490269cb3022a50c/393f4497-da15-4213-af43-b31d8f16fb06.png align="center")
 
 The before column runs 6 to 15% faster on this laptop than the reviewer's Mac did in section 3, so the two machines agree on the shape. From 16 voters on, each doubling of voters costs 1.8 to 2.5 times after the change, against 2.5 to 4.7 times before. The curve keeps a quadratic term, because every voter's records reach every party. Each size has one refused step, the script's own probe of a keyholder releasing before polls close.
 
@@ -175,11 +173,11 @@ I asked my inspirions team to take the 16 December findings back to the canonica
 
 The median call fell from 2.0–2.2 s to 0.30–0.36 s. Summed call time fell from 240, 412 and 865 s to 126, 223 and 444 s at 3, 6 and 12 voters, and the pool phase from 26, 53 and 110 s to 5.9, 6.7 and 10.8 s. Whole-election time stayed at 748, 1,022 and 1,565 s, because both CLIs wait on the same scripted windows.
 
-![Summed call time and pool phase at 3, 6 and 12 voters: canonical vt CLI before and after, against risav.dev vt CLI default](https://cdn.hashnode.com/uploads/covers/5e12c7f4490269cb3022a50c/d34c69a7-715b-4f49-93d9-652f9bf97bcd.png)
-
-![Mean voter ceremony and pool send inside the daemon at 3, 6 and 12 voters: canonical vt CLI before and after, against risav.dev vt CLI default](https://cdn.hashnode.com/uploads/covers/5e12c7f4490269cb3022a50c/bcf63dc1-b2f7-4601-9c18-f0b9f77d2c89.png)
+![Summed call time and pool phase at 3, 6 and 12 voters: canonical vt CLI before and after, against risav.dev vt CLI default](https://cdn.hashnode.com/uploads/covers/5e12c7f4490269cb3022a50c/d34c69a7-715b-4f49-93d9-652f9bf97bcd.png align="center")
 
 Their profile also shows where the remaining time goes. Officer sync spends 92 to 95% of its time on cohort writes, each of which waits on every cohort member, and at 12 voters the last joiners' ceremonies take about twice as long as the first (49 to 51 s against 28 s). One approve makes about nine commits at about 0.25 s each, and agreement is paid on every write whether or not the write could conflict. The team's audit lists five writes that could move off agreement, the smallest being a shared ID counter at about three commits per approve. It keeps agreement for one vote per registrant, decision changes, the keyholder set and election key, and tally and certification. Those are the facts this post puts behind seals.
+
+![Mean voter ceremony and pool send inside the daemon at 3, 6 and 12 voters: canonical vt CLI before and after, against risav.dev vt CLI default](https://cdn.hashnode.com/uploads/covers/5e12c7f4490269cb3022a50c/bcf63dc1-b2f7-4601-9c18-f0b9f77d2c89.png align="center")
 
 ## A note on the pool send figures
 
@@ -193,16 +191,15 @@ Timing every storage call put nearly all of that in appends. Every record lands 
 
 The bridge box keeps the set of ids it has written, including those replayed from its SQLite file, so a new id goes straight to the insert. An id it has seen reads its row as before, to answer `held` or `id-held`. The insert and the lookup are prepared once per box. On the same script the bridge takes 0.46 s at 3 voters and 21.21 s at 256, against 0.35 s and 12.40 s on the default, and an append costs about 0.04 ms. What remains at 256 voters is almost all Quereus inserts.
 
-![risav.dev vt CLI default and Sereus bridge stacks, whole election in one process, 3 to 256 voters on log scales, the bridge before and after its append fix](img/vt-stacks.png)
+![risav.dev vt CLI default and Sereus bridge stacks, whole election in one process, 3 to 256 voters on log scales, the bridge before and after its append fix](https://cdn.hashnode.com/uploads/covers/5e12c7f4490269cb3022a50c/fd85231c-8905-4157-82d0-d974f8648204.png align="center")
 
 ## One SQLite seam behind the bridge stack
 
 The bridge stack keeps a local SQLite mirror under Quereus. It opens through `openSqliteMirror` in `boxes/sqlite.ts`, beside the default stack's SQLite box, and prepares its statements through the same `penGuard`. `bridge/quereus-storage.ts` does not import `better-sqlite3` itself, so every SQLite file in risav.dev vt CLI is opened in that one module.
 
+## Joins that stay flat (17 and 18 December 2026)
 
-## Joins that stay flat (17 December 2026)
-
-A joining voter used to be sent every shared record the officer held, and the officer pushed every later record to every member. At 64 voters, 12,288 of the 14,656 records in the voters' stores were other voters' registration requests and the officers' decisions on them. No voter view reads those records, and each join carried more of them than the one before.
+After the fix above, a join sent the joiner every shared record the officer held, and the officer pushed every later record to every member. At 64 voters, 12,288 of the 14,656 records in the voters' stores were other voters' registration requests and the officers' decisions on them. No voter view reads those records, and each join carried more of them than the one before.
 
 Each party now receives what its own views read, plus the records its door needs to check them:
 
@@ -212,9 +209,7 @@ Each party now receives what its own views read, plus the records its door needs
 
 Every record that arrives passes the door as before. The rule that decides who receives a record reads only records and grows with the sender's log, so it needs no coordination.
 
-A voter that asks again for missing records sends a summary by id range, a count and a digest for each range, and the officer resends only the ranges that differ. In a test where a joiner lost 66 of 322 records, it was resent 129 instead of 322.
-
-The door's signature check runs on Node's OpenSSL, at 89 µs per record against 990 µs on the noble library. OpenSSL checks Ed25519 by RFC 8032, which is stricter than the ZIP 215 rule noble uses, so every signature OpenSSL accepts, noble accepts too. A law test checks both directions on honest and tampered signatures.
+A voter that asks again for missing records sends a count and a digest for each range of ids, and the officer resends only the ranges that differ. In a test where a joiner lost 66 of 322 records, the officer resent 129 instead of 322. The door's signature check moved to Node's OpenSSL, at 89 µs a record against 990 µs on the noble library. OpenSSL checks Ed25519 by RFC 8032, which is stricter than the ZIP 215 rule noble uses, so every signature OpenSSL accepts, noble accepts too. A law test checks that on honest and tampered signatures.
 
 One join at 64 voters, with in-process daemons over one hub:
 
@@ -225,22 +220,43 @@ One join at 64 voters, with in-process daemons over one hub:
 | Door checks | 8.0 ms | 0.4 ms |
 | Join verb | 165 ms | 11 ms |
 
-These daemons share one process and its signature cache, and the hub is in memory, so the figures leave out connection setup. On a real network, setup is likely most of a join's time.
+*These daemons share one process and its signature cache, and the hub is in memory, so the figures leave out connection setup.*
 
-## Toward millions of voters (17 December 2026)
+Over a network, joins grew again. With each voter a daemon with its own SQLite store, reaching the officer through our relay over TCP, a join took 0.45 s with one voter and about 4 s with 470 online. A profile of one join at 256 voters put 1.7 s of 2.2 s in the officer's replicator, which after every write went through every member it had admitted and filtered the whole log for each one. The officer's sync, its registrations list, its approvals and its arrival door each made a whole-log pass of their own. We gave each of them a structure that grows as records arrive:
 
-Our elections need millions of participants, so we ran the whole election with the widened script at 256, 512 and 1,024 voters. With joins flat, two costs grew with the electorate.
+- **The store** keeps the log beside its table and hands out the same frozen records until the next write.
+- **The replicator** hands each member what is new since the last push, visits only the members a batch touches, and backs off an unreachable member from one second to a minute. A law checks that, for any split of the log into batches, this hands each party exactly its interest in the whole log.
+- **A ceremony index** keeps each request's decision, each association's latest step, each challenge and its answer, and the key each request carries. Sync, the registrations list and approval read it. A law test checks that it answers as a pass over the log would, for any order of the same records.
+- **One log per door.** The store tells its readers what it added, so the arrival door and the officer's verbs advance one copy instead of reading the store again.
+- **Records by concept.** The log keeps an index by concept, and 83 reads that filtered the whole log for one kind of record use it.
 
-Every read that needed the count counted from the start. Publishing, certifying and reading results each opened every vote again with the released election key, and found each block's time-stamps with a pass over the whole log. At 1,024 voters one publish took 3.9 s, about 3.8 ms per voter.
+One officer, one voter joining at a time, voters going offline once registered:
 
-Every voter also held every vote block. A block holds up to sixteen votes, so a voter's store grew by one block for every sixteen voters, about 62,500 blocks per voter at a million.
+| Voters | ms a join |
+| ---: | ---: |
+| 4 | 422 |
+| 1,024 | 466 |
+| 2,048 | 443 |
+| 4,096 | 472 |
+
+*Each figure is the average over the window that ends at that size, one run, one laptop.*
+
+A join takes about the same time at 4 voters as at 4,096. The officer's processor is busy for about 80 ms of it, and the rest is two daemons waiting on each other's messages.
+
+## Counting once, and a voter that holds its own block (17 December 2026)
+
+Our elections need millions of participants, so we ran the whole election at 256, 512 and 1,024 voters. With joins flat, two costs grew with the electorate.
+
+Every read that needed the count counted from the start. Publishing, certifying and reading results each opened every vote again with the released election key, and found each block's time-stamps with a pass over the whole log. At 1,024 voters one publish took 3.9 s, about 3.8 ms a voter.
+
+Every voter also held every vote block. A block holds up to sixteen votes, so a voter's store grew by one block for every sixteen voters, about 62,500 blocks a voter at a million.
 
 We changed both:
 
 - **Count once.** A block's votes are opened once, and every later read reuses them. The reuse is keyed on a digest of the election secret, the votes, the election and the ballot, so a reused answer is exactly what opening again would give. A tally reads all block time-stamps in one pass. Opening a vote does its curve step on OpenSSL, 313 µs against 1.85 ms, and any key or point OpenSSL refuses goes to the original code unchanged.
-- **Voter blocks.** A voter receives its own vote block, its consent and the time-stamps on its block, and no other voter's. Its results read recounts, as the canonical CLI's does, so it first fetches the election's blocks, consents and time-stamps from an officer, and each one passes its door. The officer answers only the party it admitted that member from, and a member that already holds the whole set is sent only a count and a digest. Keyholders and time-stamping authorities receive every block, because they check and stamp them.
+- **Voter blocks.** A voter receives its own vote block, its consent and the time-stamps on its block, and no other voter's. Its results read recounts, as the canonical CLI's does, so it first fetches the election's blocks, consents and time-stamps from an officer, and each one passes its door. Keyholders and time-stamping authorities receive every block, because they check and stamp them.
 
-Whole election in one Node process, in-memory storage, the same laptop, one run per size:
+Whole election in one Node process, in-memory storage, one laptop, one run per size:
 
 | Voters | Before (s) | After (s) | A voter's store (records) |
 | ---: | ---: | ---: | ---: |
@@ -248,15 +264,11 @@ Whole election in one Node process, in-memory storage, the same laptop, one run 
 | 512 | 16.2 | 5.1 | 68 → 37 |
 | 1,024 | 38.2 | 15.0 | 100 → 37 |
 
-The before column includes the join changes above. At 256 voters the run took 12.28 s without them and 2.4 s with both. One publish went from 967 ms to 10.5 ms at 256 voters and from 3,887 ms to 29 ms at 1,024. A voter's store holds the same 37 records at every size, and a voter that never reads results never holds another voter's block.
+One publish went from 967 ms to 10.5 ms at 256 voters and from 3,887 ms to 29 ms at 1,024. A voter's store holds the same 37 records at every size, and a voter that never reads results never holds another voter's block.
 
-Two costs grow with the electorate after this. Approving a voter reads the log for that voter's paperwork, at 1.0 ms per call at 256 voters and 3.3 ms at 1,024; indexed reads fix that. And one officer peer relays every record to every member, which a tree of peers has to replace at a million members. Optimystic's cohorts are built for that.
+## How many voters one laptop holds (17 December 2026)
 
-## How many nodes one laptop simulates (17 December 2026)
-
-Our elections need millions of participants, and a simulation is where we find what breaks before an election does. So we measured how many voters one laptop with 32 GB holds, in one process and over a network.
-
-**In one process.** The whole widened election, every party in one Node process with in-memory storage:
+We measured how many voters one laptop with 32 GB holds. With every party in one Node process and in-memory storage:
 
 | Voters | Time | Live heap | Resident memory |
 | ---: | ---: | ---: | ---: |
@@ -266,168 +278,161 @@ Our elections need millions of participants, and a simulation is where we find w
 | 4,096 | 179 s | 599 MB | 1.3 GB |
 | 8,192 | 861 s | 1.97 GB | 3.8 GB |
 
-Every size counted every vote. A voter costs 150 to 250 KB. Between heap snapshots at 256 and 512 voters, 53% of the growth is strings, 28% arrays and 13% plain objects: the records themselves, about 600 bytes each as JSON. The simulation keeps two copies of each party's log, its store and a working copy, and 80% of all records are the voters' own, because every simulated phone lives in the one process. The officer holds about three records per voter. Time sets the limit here, not memory: each doubling costs four to five times more.
+Every size counted every vote. A voter costs 150 to 250 KB, mostly the records themselves at about 600 bytes each as JSON, and 80% of all records are the voters' own, because every simulated phone lives in the one process. Over a network, a daemon in its own process takes about 300 MB, mostly Node itself, so a laptop holds a few dozen. Daemons that share one process take about 2 MB each, and 500 voters were online at once in 1.2 GB.
 
-**Over a network.** Each voter is a daemon with its own SQLite store, and every daemon reaches the others through our relay over TCP. Each voter joins, registers, runs the association ceremony and is approved. A daemon in its own process takes about 300 MB, mostly Node itself, so a laptop holds a few dozen. Daemons that share one process take about 2 MB each, and 500 voters were online at once in 1.2 GB.
+## Officers that share the work (18 and 19 December 2026)
 
-Memory was not the limit there either. A join took 0.45 s with one voter and about 4 s with 470 online. A profile of one join at 256 voters showed where the time went: 1.7 s of 2.2 s was the officer's replicator. After every write it went through every member it had ever admitted and filtered the whole log for each one, so the cost of a join grew with the square of the network. The officer's sync did the same for each association request, the registrations list checked every request for every row, and every read of the store parsed every SQLite row again.
+One officer handles one voter's paperwork at a time, so a network that registers millions has several. Each officer mints its own voter code and reads the requests sealed to its own intake key, and every officer holds every shared record. Our first run with four officers, each in its own process and eight voters joining at once, was slower than one officer and stopped past 500 voters. Profiles of the officers found eight faults:
 
-We changed all four:
-
-- **The store reads its table once.** It keeps the log beside the table as it appends, and hands out the same frozen records until the next write.
-- **Sync and the list read an index.** One pass over the log gives each request's decision, each association's latest step and each challenge's answer.
-- **The replicator hands what is new.** It keeps an interest index that grows with the log. A member that holds everything its interest names is checked against the records new since the last push, plus those a grown entitlement reaches, such as a new name it goes by or a new signer of its blocks. A law checks that this hands each party exactly its interest in the whole log, for any split of the log into batches.
-- **An unreachable member waits.** The officer tries a member it cannot reach again after a second, doubling to a minute, rather than on every push.
-
-Milliseconds per join with voters going offline once registered, each figure the average over the window that ends at that size:
-
-| Voters | Before | After |
-| ---: | ---: | ---: |
-| 64 | 557 | 447 |
-| 128 | 739 | 845 |
-| 256 | 1,767 | 717 |
-| 512 | | 598 |
-| 768 | | 877 |
-
-The before run has the store and index changes already, so the difference is the replicator's. The laptop was running other work during both runs, and a window can be off by a third, as at 128.
-
-A join now costs about 0.6 ms more for each voter already in the network. At a million voters that adds up to minutes per join, so the officer's sync and approval go to indexes that grow as records arrive, as the replicator's did, and a push stops walking every member.
-
-## Officers that share the work (18 December 2026)
-
-With joins flat, the officer's side of each new voter grew with the network: about 0.6 ms more for each voter already in it, and 770 ms a join at 2,048 voters. A profile of the officer put the growth in reads that went over the whole log. Its sync listed every request to find the unanswered ones, approval scanned the log for one voter's paperwork, and each arrival rebuilt the door's account of what the store holds.
-
-Those reads now use indexes that grow as records arrive:
-
-- **A ceremony index per peer.** It keeps each request's decision, each association's latest step, each challenge and its answer, and the key each request carries. Sync, the registrations list and approval read it. A law test checks that it gives the same answers as a pass over the log, for any order of the same records.
-- **One log per door.** The store tells its readers what it added, so the arrival door, the officer's sync and the verbs that read the held log advance one copy instead of reading the store again.
-- **Records by concept.** The log keeps an index by concept, and 84 reads that filtered the whole log for one kind of record use it.
-
-One officer, one voter at a time, voters going offline once registered, each figure the average over the window that ends at that size:
-
-| Voters | ms a join |
-| ---: | ---: |
-| 4 | 422 |
-| 1,024 | 466 |
-| 2,048 | 443 |
-| 4,096 | 472 |
-
-A join now takes about the same time at 4 voters as at 4,096. The officer's processor is busy for about 80 ms of it, and the rest is the two daemons waiting for each other's messages. The officer's process grew from 310 MB to 487 MB over the run, about 43 KB a voter, which would come to about 43 GB at a million.
-
-One officer handles one voter's paperwork at a time, so a network that registers millions has several. Each officer mints its own voter code and reads the requests sealed to its own intake key, and every officer holds every shared record. Our first run with four officers, each in its own process and eight voters joining at once, was slower than one officer and stopped past 500 voters. We found and fixed six faults:
-
-- An officer's door did not know the other officers' voters by the key their requests carry, so their paperwork waited at the door and every arrival checked the whole wait again. A request sealed to another officer's key is now known by its key; one sealed to the officer's own key waits for its sync, as the canonical CLI reads it.
-- Two officers waited on each other. An officer passes a voter's records on before it acknowledges them, and each treated the other as a voter, until the relay gave up after ten seconds. The courier now says who sent a record, and an officer waits only on a voter's records.
+- An officer's door did not know the other officers' voters by the key their requests carry, so their paperwork waited at the door and every arrival checked the whole wait again.
+- Two officers waited on each other. An officer passes a voter's records on before it acknowledges them, and each treated the other as a voter until the relay gave up after ten seconds. The courier now says who sent a record, and an officer waits only on a voter's records.
 - A send that failed was tried again only when the sender wrote something else. The replicator now tries again when the wait is over.
-- A record that arrived before the record naming its author was refused for good. With several senders that happens during setup, when an officer's acceptance arrives before the founder's invitation does. Such a record now waits for its author's key and passes every check when the key arrives.
-- The door's account of what it holds was rebuilt from the whole log whenever a record arrived out of order, and with four senders most do. Order matters there only when two records give the same name a key, so a record that keys only new names is taken in any order.
-- An officer acknowledged a join request only after sending the joiner every record its interest names. A transfer longer than the relay's ten seconds read as unreachable although the voter was admitted. The request is now acknowledged on arrival, and the joiner waits for the answer under its own deadline.
+- A record that arrived before the record naming its author was refused for good. With several senders that happens during setup, when an officer's acceptance arrives before the founder's invitation. Such a record now waits for its author's key and passes every check when the key arrives.
+- The door's account of what it holds was rebuilt from the whole log whenever a record arrived out of order, and with four senders most do. Order matters there only when two records give the same name different keys, so a record that keys only new names, or the same name with the same key, is taken in any order.
+- An officer acknowledged a join request only after sending the joiner every record its interest names, so a transfer longer than the relay's ten seconds read as unreachable although the voter was admitted. The request is acknowledged on arrival.
+- An officer with two voters in flight ran two syncs together, and one refused a voter's association request for good because the other had not stored the voter's key. A peer's syncs run one at a time.
+- The door reported each record it added at the next check, so the last record of every turn went unreported and the next turn rebuilt its account of the log from scratch, a few times for every voter. On four officers to 2,048 voters that was 121 s of the 280 s they were busy. The door reports that record as the turn ends.
 
-Four officers, eight voters joining at once, each figure the average over the window that ends at that size:
-
-| Voters | ms a voter |
-| ---: | ---: |
-| 256 | 143 |
-| 1,024 | 196 |
-| 2,048 | 269 |
-| 3,072 | 304 |
-| 3,584 | 430 |
-| 4,096 | 333 |
-
-Before the fixes the same run took 2,240 ms a voter at 256 voters. The four officers registered 4,096 voters in 1,111 s, about 3.7 a second, where one officer working one voter at a time manages about 2.2. Each voter's own path takes about 2.7 s with eight in flight. The officer's sync is the cost that grows, from 0.8 s a call early on to 1.3 s at 4,096 voters, and each officer's process held 510 MB at the end. Other builds were running on the laptop during some windows, which is why 3,584 voters came out slower than 4,096.
-
-## Two more faults, and a flat line for four officers (18 December 2026)
-
-The four-officer run above slowed from 143 ms a voter at 256 voters to 333 ms at 4,096, and now and then a voter waited a full minute for a challenge that never came. Two more faults explained both.
-
-- **Two syncs at once.** An officer with two voters in flight ran two syncs together. One took a voter's registration request from the mailbox while the other, holding the same voter's association request, read the index before the first had stored the voter's key, and refused the request for good. A peer's syncs now run one at a time, which also stops one sync from dropping the records another left waiting.
-- **The last record of each turn.** The door tells the code that keeps its account of the log about each record it adds, at that code's next check. The last record of every turn went untold, so the next turn found the log one record longer than its account and rebuilt the account from the whole log, a few times for every voter. On four officers to 2,048 voters that was 121 s of the 280 s they were busy. The door now reports that record as the turn ends, and each daemon builds its account once.
-
-Four officers, eight voters joining at once, each officer in its own process, each figure the average over the window that ends at that size:
+Four officers, eight voters joining at once, each officer in its own process, one run to 8,192 voters on a quiet laptop:
 
 | Voters | ms a voter |
 | ---: | ---: |
-| 512 | 151 |
-| 1,024 | 153 |
-| 2,048 | 149 |
-| 3,072 | 156 |
-| 4,096 | 162 |
+| 512 | 159 |
+| 1,024 | 159 |
+| 2,048 | 162 |
+| 4,096 | 168 |
+| 8,192 | 176 |
 
-The four officers registered 4,096 voters in 710 s, about 5.8 a second. The officers' processors are idle most of the run, so each voter's path is mostly the daemons waiting on one another's messages.
+*Each figure is the average over the window that ends at that size. Before the fixes the same run took 2,240 ms a voter at 256 voters.*
 
-## How long a voter waits to vote (18 December 2026)
+The four officers registered 8,192 voters in 1,389 s, about 5.9 a second. Their processors are idle most of the run, so most of a voter's path is time on the wire. Each officer's process held about 660 MB at the end. Officers run storage nodes of their own, so an officer's memory is a separate question from a voter's wait.
 
-What a voter feels is the wait to join and the wait to vote. Officers run storage nodes of their own, so an officer's memory is a separate question.
+## How long a voter waits to vote (18 and 19 December 2026)
 
-The network bench now runs a vote. Two keyholders make the election key before voters join. Once voting opens, each registered voter's daemon comes back online, casts and sends, four at a time through each officer, because a pool needs three voters to form a block. A voter's wait runs from coming online to its vote being sent. One second of it is the quiet a pool waits for before it closes, so the voters who send together land in one block.
+The network bench also times the wait to vote: two keyholders make the election key before voters join, and once voting opens each registered voter's daemon comes back online, casts and sends, four at a time through each of four officers, because a pool needs three voters to form a block. A voter's wait runs from coming online to its vote being sent, and it includes starting the daemon. One second of it is the quiet a pool waits for before it closes, so the voters who send together land in one block.
 
-| Registered voters | Voted | Median wait | 95th percentile | Longest | Not sent |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 128 | 128 | 2.0 s | 2.6 s | 2.8 s | 0 |
-| 1,024 | 128 | 2.1 s | 3.3 s | 3.7 s | 0 |
-| 1,024 | 385 | 1.8 s | 5.6 s | 7.7 s | 0 |
+| Registered voters | Voted | Median wait | 95th percentile | Longest |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 128 | 2.0 s | 2.6 s | 2.8 s |
+| 1,024 | 128 | 2.1 s | 3.3 s | 3.7 s |
+| 4,096 | 4,096 | 2.3 s | 3.3 to 8.5 s | 14.6 s |
+| 8,192 | 5,121 | 4.6 s | 2.8 to 15.8 s | 51.5 s |
 
-The 1,024-voter run shared the laptop with other builds, which put the load average near 50 at times. That shows in the 95th percentile, and the median held at about two seconds. Past 385 votes in that run, one voter's probe of its officer's rendezvous went unanswered within the five seconds the bench gave it, and a vote in its pool was not sent. A phone gives the probe twenty seconds, upstream's default, and the bench now does too. The officers were idle 97% of the time while voters voted. Nothing a returning voter takes in grows with the electorate: it receives the election's public records, its own paperwork and the paperwork of the voters in its pool.
+*One run per size. The 95th percentile at 4,096 and 8,192 is the range over the run's windows. The 8,192 run stopped after 5,121 votes to give the laptop to the canonical CLI's run below.*
 
-The vote runs found one fault. A pool request starts its wait before its send, and on a loaded machine a send took longer than the wait. The wait then rejected the answer before anything awaited it, and the unhandled rejection ended the process, which in the bench held every voter's daemon. The rejection is now handled where it is made and reaches the voter as an unanswered request, and a voter whose vote is not sent sends it again with the next group, since the vote stays saved on the phone.
+Every vote in these runs was sent. The wait held at about two seconds up to 4,096 voters and then grew, on a quiet laptop, so something in voting grows with the votes already cast. A straight line through these four sizes gives a voter at a million about five minutes.
+
+The vote runs found one fault. A pool request starts its wait before its send, and on a loaded machine a send took longer than the wait. The wait then rejected the answer before anything awaited it, and the unhandled rejection ended the process, which in the bench held every voter's daemon. The rejection is handled where it is made and reaches the voter as an unanswered request, and a voter whose vote was not sent sends it with the next group, since the vote stays saved on the phone.
 
 ## The same waits in the canonical vt CLI (19 December 2026)
 
-My inspirions team is bringing these fixes to the canonical vt CLI. To set its waits beside mine, I ran the canonical CLI on the same laptop with its own election runner, `vt run election`, on its own loopback relay. It ran from the team's `perf/vt-lessons` branch, which carries their 16 December speedups. A voter's join wait runs from its join call to its being associated and eligible. A vote runs from its cast to its send's answer, with the voter's daemon already online. Each figure is the median over the election's voters, with the range beside it.
+To set the canonical CLI's waits beside these, I ran it on the same laptop with its own election runner, `vt run election`, on its own loopback relay, from the team's `perf/vt-lessons` branch, which carries their 16 December speedups. A join runs from the join call to the voter being associated and eligible. A vote runs from its cast to its send's answer, with the voter's daemon already online. Each figure is the median over the election's voters, with the range beside it.
 
 | Voters | Canonical join | Canonical vote |
 | ---: | ---: | ---: |
 | 3 | 26.6 s (21.4 to 26.9 s) | 20.6 s (20.4 to 20.7 s) |
 | 6 | 66.0 s (14.6 to 87.7 s) | 23.8 s (23.7 to 24.1 s) |
 
-On the risav.dev vt CLI on the same laptop, a join took 0.42 to 0.47 s from 1 voter to 4,096, and a vote 2.0 s at 128 registered voters and 2.1 s at 1,024. That vote time includes starting the voter's daemon.
+Between 3 and 6 voters, each voter added about 13 s to a canonical join and about 1 s to a canonical vote. A straight line through those two sizes reaches about five months to join and twelve days to vote at a million voters. Two sizes make a thin base for a line that long, and the runner takes at most nine voters, so those figures show the direction more than the size.
 
-Between 3 and 6 voters, each voter added about 13 s to a canonical join and about 1 s to a canonical vote. A straight line through those two sizes reaches about five months to join and twelve days to vote at a million voters. Two sizes make a thin base for a line that long, so those two figures show the direction more than the size. The runner takes at most nine voters.
+![Median wait to join and to vote, 1 to 1,000,000 voters on log scales: the canonical vt CLI measured at 3 and 6 voters, the risav.dev vt CLI's joins from 1 to 4,096 and its votes from 128 to 8,192, each extended as a dashed straight line](https://raw.githubusercontent.com/risavkarna/vt/main/apps/vt/docs/blog/img/vt-waits-8192.png align="center")
 
-![Median wait to join and to vote, 1 to 1,000,000 voters: the canonical vt CLI measured at 3 and 6 voters, the risav.dev vt CLI measured from 1 to 4,096, each extended as a dashed line](img/vt-waits-canon.png)
-
-I also ran the canonical CLI through relay.sereus.org, which is about 280 ms from this laptop. Its keyholders took 94 and 121 s to join, against about 3 s on the local relay, and creating the election took 205 s against 3.4 s. The three voters' joins were refused after six to seven minutes, each voter failing to catch up from the other peers within the runner's time limits, so the election missed its voting window. A 1 MiB transfer between two of my own nodes through the same relay arrived whole, so the relay carries the data. What costs is the round trip: every write that waits for agreement pays the distance to the relay several times. A phone far from its relay pays the same.
-
-## Voting at 4,096 and 8,192 voters (19 December 2026)
-
-I ran the same voting test at 4,096 and 8,192 registered voters on a quiet laptop. The voters register and go offline. When voting opens, they come back four at a time for each of four officers, cast and send. At 4,096 voters every vote was sent, none needed a second try, and the median wait was 2.3 s; by window the 95th percentile ran from 3.3 to 8.5 s, and the longest wait was 14.6 s. At 8,192 I stopped the run after 5,121 votes so the canonical CLI's nine-voter run could go first. Over those votes the median wait was 4.6 s and the longest 51 s, and none failed.
-
-| Registered voters | Median wait to vote |
-| ---: | ---: |
-| 128 | 2.0 s |
-| 1,024 | 2.1 s |
-| 4,096 | 2.3 s |
-| 8,192 (first 5,121 votes) | 4.6 s |
-
-The wait stayed flat up to 4,096 voters and then grew, so something in voting grows with the votes already cast. A straight line through these four sizes gives a voter at a million about five minutes. A straight line through the canonical CLI's two sizes gives twelve days. Joining held its shape: the officers took in all 8,192 voters at a steady 0.16 to 0.18 s each, eight joins at a time.
-
-![Median wait to join and to vote, 1 to 1,000,000 voters: the canonical vt CLI measured at 3 and 6 voters, the risav.dev vt CLI's joins from 1 to 4,096 and its votes from 128 to 8,192, each extended as a dashed straight line](img/vt-waits-8192.png)
+I also ran the canonical CLI through relay.sereus.org, about 280 ms from this laptop. Its keyholders took 94 and 121 s to join, against about 3 s on the local relay, and creating the election took 205 s against 3.4 s. The three voters' joins were refused after six to seven minutes, each failing to catch up from the other peers within the runner's limits, so the election missed its voting window. A 1 MiB transfer between two of my own nodes through the same relay arrived whole, so the relay carries the data. The time goes in round trips: every write that waits for agreement crosses the distance to the relay several times, and a phone far from its relay pays the same.
 
 ## What changed in the code, the protocol and the schema (19 December 2026)
 
-I wrote up every change behind these numbers for my inspirions team, who are carrying them into the canonical vt CLI: [What changed in the risav.dev vt CLI: code, protocol and schema](https://github.com/risavkarna/vt/blob/main/apps/vt/docs/blog/vt-changes-2026-12-19.pdf). In the code, each whole-log read on a join's path works from an index kept up to date as records arrive, and signatures are checked on Node's OpenSSL. On the wire, each peer receives what its own views read, a join's answer carries a count and digest the joiner checks, and every officer takes intake for the voters it admits. Three record shapes changed: the registrant, the cadre's member file and the voter code. No SQL table changed, and every record goes through the door as before.
+I wrote up every change behind these numbers for my inspirions team: [What changed in the risav.dev vt CLI: code, protocol and schema](https://github.com/risavkarna/vt/blob/main/apps/vt/docs/blog/vt-changes-2026-12-19.pdf). In the code, each whole-log read on a join's path works from an index kept up to date as records arrive, and signatures are checked on Node's OpenSSL. On the wire, each peer receives what its own views read, a join's answer carries a count and digest the joiner checks, and every officer takes intake for the voters it admits. Three record shapes changed: the registrant, the cadre's member file and the voter code. No SQL table changed, and every record goes through the door as before.
+
+## What the canonical vt CLI took from the fixes (21 December 2026)
+
+My inspirions team ported these fixes to the canonical vt CLI's engine and to both of its apps, on their `scaling-optimization` branch, and reported the results on 21 December. Signatures are checked on OpenSSL in the CLI and on quick-crypto in the apps, through one shared copy of the code, and the new check refuses every case the old one refused, 2,400 a curve:
+
+| Check | Before (µs) | After (µs) |
+| --- | ---: | ---: |
+| secp256k1 | 1,364 | 198 |
+| P-256 | 2,015 | 65 |
+| Ed25519 | 1,435 | 142 |
+| Vote ECDH | 2,280 | 771 |
+
+Each vote block is opened once and reused, and the officer's reads go through indexes. One read at 5,000 rows:
+
+| Read | Before (ms) | After (ms) |
+| --- | ---: | ---: |
+| Officer's intake list | 209 | 9 |
+| Its next page | 208 | 8 |
+| A voter's own requests | 36 | 6 |
+| A user's open tasks | 31 | 5 |
+
+An approval takes one commit with leased ids, where it took nine. Compiled SQL statements are released after use, so the database holds 7 to 10 in all, where it held about 250 a voter. A second officer can mint voter codes, and the CLI and the Authority app send that officer's owner access inside its invitation. Tests and benches can run on a virtual election clock, and at 3, 6 and 12 voters the whole election went from 748, 1,022 and 1,565 s to 108, 173 and 440 s. The engine's suite passes 4,379 tests with none failing, the Authority app's 6,211 and the Voter app's 3,752.
+
+Whole elections in one process on their engine, with no network, counted every vote:
+
+| Voters | Time | Heap at end |
+| ---: | ---: | ---: |
+| 256 | 304 s | 279 MB |
+| 512 | 678 s | 427 MB |
+| 1,024 | 1,446 s | 975 MB |
+| 2,048 | 3,567 s | 3,061 MB |
+
+*Their Mac and script; the risav.dev vt CLI's own widened script took 44 s at 2,048 voters on my laptop, so the ratio between the two is rough.*
+
+## A join at 1,000 voters (21 December 2026)
+
+On the canonical CLI, on a Mac with the relay on the same machine, a voter joining a network of 1,000 waited three minutes and received 225 MB:
+
+| Voters | Join | Blocks | Data received | On disk |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 4.8 s | 513 | 7 MB | 15 MB |
+| 100 | 8.7 s | 876 | 25 MB | 36 MB |
+| 300 | 22.5 s | 1,663 | 66 MB | 97 MB |
+| 600 | 68.0 s | 2,925 | 131 MB | 196 MB |
+| 1,000 | 181 s | 4,544 | 225 MB | 320 MB |
+
+*One run per size; no one voted, and none of it ran on a phone.*
+
+Two things made the joiner take in the whole network. The team's patch to cadre-core switches off two storage services for voters but leaves block transfer on, so the officer pushes its whole store to each new voter. And Optimystic asks for every version of a block from the newest back to the first, so the file store tried about 3,900 names a block. The team trialled two changes: block transfer off for voters, which keeps a voter's disk at 1.4 MB, and a list of the versions that exist, which brings the join to 24 s. With both:
+
+| At 1,000 voters | Before | Both changes |
+| --- | ---: | ---: |
+| Join | 181 s | 24 s |
+| Officer approves one voter | 9 min 1 s | 84.3 s |
+| Invitation code to registered | 14 min 55 s | 2 min 18 s |
+
+The risav.dev vt CLI hit the same cost and fixed it with the interest sets above, and one of its voters holds 37 records whatever the size of the electorate.
+
+## Five phone elections (15 to 18 December 2026)
+
+The team ran five elections on phones over the inspiringlab relays, with an iPhone 13 as officer, a Samsung A08 as keyholder, a Redmi 8 as voter, and a Mac as the second keyholder and four more voters. Four were certified, and on 18 December every vote was counted, the Redmi's included.
+
+| Run | Result | What it showed |
+| --- | --- | --- |
+| 15 Dec | 4 of 5 counted | The Mac's send gate opened before the Redmi's voter tapped Send, so its vote was saved and never sent |
+| 16 Dec | Stopped at registration | The relay box went down when its host's nginx crashed |
+| 17 Dec | 4 of 5 counted | The Redmi's home reads stalled for minutes, and after a restart it reconnected only after voting closed |
+| 17 Dec | 4 of 5 counted | The Redmi's vote waited 77 s for the database lock, held by a 30 s background query fetching from a sleeping Samsung |
+| 18 Dec | 5 of 5 counted | No phone slept and no relay was lost; the Redmi was in its pool 10 s after Send |
+
+In the 18 December run the Redmi joined in 4 min 25 s on its first try, cast in 12.0 s, and its vote was sent in 2 min 30 s and counted. The Mac's voters joined in 86.5 to 105.1 s and waited 703 to 906 s from registration to association. In the profile, one Ed25519 check took 21 ms on the iPhone, 50 ms on the Samsung and 170 ms on the Redmi, against 1.6 ms on the Mac. Officer actions (approve, sign, certify, propose) spent 75 to 98% of their time in cluster consensus, the agreement the risav.dev vt CLI keeps for seals. And 2 min 37 s of the Redmi's join went to building strand runtimes in cadre-core. These phone runs came before the port to native checks above.
+
+## Witnessed time on vote blocks (16 to 21 December 2026)
+
+In the canonical CLI each vote block takes RFC 3161 time-stamp tokens, and when a network requires k authorities, a block counts only if k of them saw it before voting closed. That is the witness rule this post puts behind closing the polls. The officer daemons and the Authority app stamp every block, and the voter asks through each authority's proxy. A network with k = 0 behaves as before. A voter who votes from two devices is reported as disputed: a pool refuses both of the voter's two different votes, a device refused at commit records the dispute, and the results show a disputed count for each ballot.
+
+The runs found that moving to a new device during voting deletes the voter's old association, so at the tally the earlier block, with the other votes pooled in it, is excluded. A deletion is the one write a set of records cannot settle by union, because a later reader cannot tell a deleted association from one that never existed.
 
 ## Conclusion
 
 Dropping cluster-wide consensus on ordinary log appends cuts out the heaviest coordination overhead in the election flow: active call time on the 16 December sweep dropped from `240.3–864.7 s` (and `125.5–444.3 s` after upstream's fixes) down to `17.4–50.1 s` on risav.dev vt, pool send inside the daemon fell from `4.9–5.9 s` to `2.1–2.7 s` (median), `PenLog.of` over 8,000 records fell from `2,270 ms` to about `1 ms`, and `PenLog.asOf` dropped from `470 ms` to `0.7 ms`.
 
-*Collaboration Is Composition* gives the composable Mealy-machine and bisimulation model that lets peers exchange signed records over mailboxes and swap implementations or storage boxes without breaking behavior, while *What Absence Costs*, grounded in CALMness, separates monotone existence facts (which converge locally by set union without agreement rounds) from non-monotone absence and quorum facts (closing windows, enforcing one vote per registrant, and releasing threshold keys), which earn explicit seals and scoped coordination instead of paying a global consensus tax on every write.
-
 The lost voters came from a join that checked its anchor before the transfer had finished. After the fix, a join arrives in bundles checked against a count and digest, arrivals pass the door as batches with the same per-record checks, and on one laptop the widened 256-voter election went from `420.20 s` to `12.28 s`, with each doubling of voters costing 1.8 to 2.5 times instead of 2.5 to 4.7. On the canonical vt CLI, our inspirions team's audit keeps agreement for those same facts and lists the writes that could leave it. On the bridge stack, skipping a lookup per append and preparing its statements brought the 256-voter run from `104.50 s` to `21.21 s`, against `12.40 s` on the default.
 
-Two more changes came out of the comparison. Each party receives what its own views read, which keeps a join at 64 voters to 17 records and `11 ms`, and the election counts its votes once while each voter holds only its own block. On one laptop a 1,024-voter election runs in `15 s` in one process, and a voter's store holds 37 records whatever the size of the electorate.
+*Collaboration Is Composition* gives the composable Mealy-machine and bisimulation model that lets peers exchange signed records over mailboxes and swap implementations or storage boxes without breaking behavior, while *What Absence Costs*, grounded in CALMness, separates monotone existence facts (which converge locally by set union without agreement rounds) from non-monotone absence and quorum facts (closing windows, enforcing one vote per registrant, and releasing threshold keys), which earn explicit seals and scoped coordination instead of paying a global consensus tax on every write.
 
-On one laptop the simulation holds an 8,192-voter election in one process, and 500 networked daemons online at once in 1.2 GB. Profiling a join found the officer filtering its whole log for every member on every write. Handing each member only what is new took a join at 256 voters from `1.77 s` to `0.72 s`.
+Each party receiving what its own views read keeps a join at 64 voters to 17 records and `11 ms`, and the election counts its votes once while each voter holds only its own block. A 1,024-voter election runs in `15 s` in one process, and a voter's store holds 37 records whatever the size of the electorate.
 
-One officer now registers a voter in about 0.47 s whether the network holds 4 voters or 4,096. Four officers sharing the work registered 4,096 voters on one laptop in 18.5 minutes.
+Over a network, one officer registers a voter in about `0.47 s` whether the network holds 4 voters or 4,096, and four officers sharing the work registered 8,192 voters in `1,389 s`. A voter waits about `2 s` to vote with up to 4,096 registered and `4.6 s` at 8,192. Straight lines through what I measured give a voter at a million about `3 s` to join and five minutes to vote on the risav.dev vt CLI, against five months and twelve days on the canonical vt CLI measured at 3 and 6 voters.
 
-Two more fixes made that line flat: four officers held about 0.16 s a voter from 512 voters to 4,096 and registered all of them in under 12 minutes.
-
-A voter waits about two seconds from coming online to its vote being sent, with 128 voters registered and with 1,024.
-
-On the same laptop the canonical vt CLI made a voter wait 26.6 s to join and 20.6 s to vote at 3 voters, and 66.0 s and 23.8 s at 6; the fixes in this post are the ones my inspirions team is carrying across.
-
-At a million voters, straight lines through what I measured give a voter about 3 s to join and five minutes to vote on the risav.dev vt CLI, against five months and twelve days on the canonical vt CLI.
+My inspirions team ported the checks, the counting and the indexes into the canonical vt CLI, and two trial changes there took a join at 1,000 voters from `181 s` to `24 s`. On their phones one Ed25519 check took up to `170 ms`, and officer actions spent 75 to 98% of their time in cluster consensus.
 
 ## References
 
@@ -437,4 +442,4 @@ At a million voters, straight lines through what I measured give a voter about 3
 - [Towards A Compositional Data Architecture](https://risav.dev/databases), part 1; [Pens Without Erasers](https://risav.dev/pens), part 2; [Tables in Ink, Data in Tiles](https://risav.dev/db), part 3.
 - [Specs as Laws](https://risav.dev/specs-as-laws), risav.dev.
 - Head-to-head benchmark reports (16 Dec 2026): `vt-cli-benchmark-2026-12-16.pdf` and `vt-cli-benchmark-after-2026-12-16.pdf`.
-- Code, protocol and schema changes (19 Dec 2026): `vt-changes-2026-12-19.pdf`.
+- [What changed in the risav.dev vt CLI: code, protocol and schema](https://github.com/risavkarna/vt/blob/main/apps/vt/docs/blog/vt-changes-2026-12-19.pdf) (19 Dec 2026).
