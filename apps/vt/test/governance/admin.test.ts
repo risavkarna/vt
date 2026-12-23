@@ -2,7 +2,7 @@
  * The laws of an administration change (plan 2.1, second slice), on the records and validators
  * alone: a replica admits the next administration only with the `rad` quorum of the administration
  * current when its session opened (D2's AdminSignature facade), more signatures never undo that
- * (E6, and `docs/spec/lean/Quorum.lean`), and a change takes effect no sooner than 300 s after it
+ * (E6, and `spec/lean/Quorum.lean`), and a change takes effect no sooner than 300 s after it
  * is made on a holder outside a test run (D4). The verbs that write these records are compared with upstream's
  * by the differential runner.
  */

@@ -1,6 +1,6 @@
 /**
- * Reads the two catalogues the ratchet keeps honest: the verbs (`docs/spec/verbs.md`, one row per
- * upstream verb with its status) and the laws (`docs/spec/laws.md`, one row per law, and the
+ * Reads the two catalogues the ratchet keeps honest: the verbs (`spec/verbs.md`, one row per
+ * upstream verb with its status) and the laws (`spec/laws.md`, one row per law, and the
  * `ratchet` block listing the laws vt does not keep yet).
  *
  * @module
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import type { Role } from '../../src/ctl/protocol';
 
 const doc = (name: string): string =>
-  readFileSync(fileURLToPath(new URL(`../../docs/spec/${name}`, import.meta.url)), 'utf8');
+  readFileSync(fileURLToPath(new URL(`../../spec/${name}`, import.meta.url)), 'utf8');
 
 export type VerbStatus = 'todo' | 'built' | 'bisimilar' | 'deviation';
 
@@ -104,7 +104,7 @@ export const builtVerbs = (role: Role, rows = verbRows()): string[] =>
  * The verbs a differential script may call: built verbs except registered deviations.
  *
  * A deviation answer differs from upstream's by registration, so drawing it would make every
- * seeded script fail for a reason already recorded in `docs/spec/deviations.md` (for example
+ * seeded script fail for a reason already recorded in `spec/deviations.md` (for example
  * `replace-signing-key`, X11). Deviation verbs are still served, still listed by `verbs`, and
  * still covered by their own verb tests; they are simply not drawn here. Built (not yet
  * bisimilar) verbs are drawn, so their refusals and successes compare until the ratchet moves.

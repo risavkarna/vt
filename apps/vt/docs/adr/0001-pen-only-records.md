@@ -43,7 +43,7 @@ so vt starts without that split and takes it when it lands (plan task 3.6).
 
 ## Laws
 
-A4, T1 (`docs/spec/laws.md`). Fenced by the write path; proved on the model (`log_mono`).
+A4, T1 (`spec/laws.md`). Fenced by the write path; proved on the model (`log_mono`).
 
 ## Rejected
 

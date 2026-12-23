@@ -1,14 +1,14 @@
 /**
  * The ratchet (plan 0.4, ADR-0008 §4): what vt keeps only grows.
  *
- * - The laws in the `ratchet` block of `docs/spec/laws.md` are the ones vt does not keep yet.
+ * - The laws in the `ratchet` block of `spec/laws.md` are the ones vt does not keep yet.
  *   Every other law has a test that keeps it (`keeps('<id>', ...)`), and that test runs in this
  *   same run, so a kept law with a failing test fails the run.
  * - A law on the list whose test already passes comes off it.
  * - A law kept on the base (`origin/main`, or `VT_RATCHET_BASE` for a stacked branch) never goes
  *   back on the list. A law new to the catalogue joins it, unkept, until its test passes: a flaw
  *   found while formalising is fixed with a new law, never by weakening an old one (ADR-0000).
- * - Each role serves exactly the built rows of `docs/spec/verbs.md`, a `bisimilar` row has an
+ * - Each role serves exactly the built rows of `spec/verbs.md`, a `bisimilar` row has an
  *   answer in the recorded upstream transcript that vt is compared with, and a row that was
  *   `bisimilar` on the base stays so.
  */
@@ -50,17 +50,23 @@ const tested = new Set(
 
 const BASE = ratchetBase(process.env.VT_RATCHET_BASE, () => mergeBase(HERE));
 
-/** A spec file as the base has it, or `null` where git or the base is not at hand. */
+/**
+ * A spec file as the base has it, or `null` where git or the base is not at hand. A base from before
+ * the specs left `docs/` (23 December 2026) has them at `apps/vt/docs/spec/`.
+ */
 function onMain(name: string): string | null {
-  try {
-    return execFileSync('git', ['show', `${BASE}:apps/vt/docs/spec/${name}`], {
-      cwd: HERE,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-  } catch {
-    return null;
+  for (const dir of ['apps/vt/spec', 'apps/vt/docs/spec']) {
+    try {
+      return execFileSync('git', ['show', `${BASE}:${dir}/${name}`], {
+        cwd: HERE,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+    } catch {
+      // not at this path in the base; try the next
+    }
   }
+  return null;
 }
 
 describe('ratchet: laws', () => {

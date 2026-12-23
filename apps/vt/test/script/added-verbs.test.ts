@@ -1,6 +1,6 @@
 /**
  * Bisimilar unless registered (ADR-0009): every verb the script runner offers is one of upstream's
- * for that role, or is named in `ADDED_VERBS` under a deviation row of `docs/spec/deviations.md` that
+ * for that role, or is named in `ADDED_VERBS` under a deviation row of `spec/deviations.md` that
  * mentions it.
  */
 
@@ -14,7 +14,7 @@ import { VERBS } from '../../src/script/verbs';
 import { verbRows } from '../support/catalogue';
 
 const deviations = readFileSync(
-  fileURLToPath(new URL('../../docs/spec/deviations.md', import.meta.url)),
+  fileURLToPath(new URL('../../spec/deviations.md', import.meta.url)),
   'utf8',
 );
 

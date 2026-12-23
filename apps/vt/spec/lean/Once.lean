@@ -1,7 +1,7 @@
 /-
   Once per registrant and ballot (law E3): the model and its law.
   `npm run vt:lean` compiles every model in this directory with warnings as errors, so a `sorry`
-  fails it. E3 is kept in `docs/spec/laws.md` by the seeded tests in
+  fails it. E3 is kept in `spec/laws.md` by the seeded tests in
   `test/laws/counted-votes.test.ts`; this is the law of the counting model.
 -/
 

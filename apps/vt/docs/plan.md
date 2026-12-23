@@ -1,8 +1,8 @@
 # Plan
 
 Build CoSys `vt` (ADR-0000), bisimilar to upstream `vt` (ADR-0009), keeping the laws in
-`docs/spec/laws.md`. Each task names the laws it closes, and is done when those laws pass, the verbs
-it builds are `bisimilar` in `docs/spec/verbs.md` (or covered by a deviation row), and the ratchet
+`spec/laws.md`. Each task names the laws it closes, and is done when those laws pass, the verbs
+it builds are `bisimilar` in `spec/verbs.md` (or covered by a deviation row), and the ratchet
 test shows the laws off the "not yet" list.
 
 Verbs call engines and engines call the storage and courier boxes, as upstream's verbs call its
@@ -43,7 +43,7 @@ so the meeting plans from results. The order after that follows the election's o
       and prints every normalisation exemption as a row.)*
 - [x] **0.4 The ratchet test.** Fails if a law marked kept has no passing test, if the "not yet" list
       grows, or if a verb marked `bisimilar` stops passing. *(2026-12-10: `test/ratchet.test.ts`,
-      against the list in `docs/spec/laws.md` and the statuses in `docs/spec/verbs.md`.)*
+      against the list in `spec/laws.md` and the statuses in `spec/verbs.md`.)*
       *(2026-12-15: a `keeps` test that checks nothing now fails. `test/support/law.ts` counts
       assertions and `forAll`/`forAllAsync` runs, and refuses a `[<id>]` test that has neither
       after it passes; `test/support/law.test.ts` covers the rule. H5, F4 and G2 came off the
@@ -479,9 +479,9 @@ signature tasks, elections and election.
       addon (`native/parquet`, Arrow and Parquet 59.3) behind the same adapter, with `RowFilter`
       row-group pruning and a committed fixture; a live table joins a snapshot table in one database
       in `test/bridge/parquet-addon.test.ts`. Step 2, the compaction manifest, is designed in
-      `docs/spec/compaction-manifest.md` with its pure signing and chain module landed; anchoring
+      `spec/compaction-manifest.md` with its pure signing and chain module landed; anchoring
       waits on this task's persistence and finality. Steps 3 (bulk sync) and 4 (Flight SQL) are
-      requirement specs in `docs/spec/bulk-sync.md` and `docs/spec/flight-sql.md`, no code yet.)*
+      requirement specs in `spec/bulk-sync.md` and `spec/flight-sql.md`, no code yet.)*
 - [ ] **7.4 Bridge courier box.** Sereus networking with FRET over libp2p. *K2.*
       *(2026-12-11, first slice: `src/bridge/libp2p-courier.ts`, a courier over the client node
       `@optimystic/db-p2p` 1.32.0 builds (libp2p 3 with TCP, Noise and yamux, FRET beside it), on
@@ -541,12 +541,12 @@ signature tasks, elections and election.
 
 ## Proofs, alongside every track
 
-- [x] **P.1** `live_perm` and `live_stable_after_seal` in `docs/spec/lean/VoteTime.lean` (needs a
+- [x] **P.1** `live_perm` and `live_stable_after_seal` in `spec/lean/VoteTime.lean` (needs a
       session that can reach `release.lean-lang.org`). *Done 2026-12-11:* both proved, resting on
       Lean's own axioms only; `npm run vt:lean` compiles the model with warnings as errors and runs
       in `prepush`. These are laws of the model; each leaves the ratchet when a `keeps` test holds vt's code to it.
 - [ ] **P.2** One Lean model per state machine, as each track builds it.
-      *(2026-12-15: `docs/spec/lean/Seals.lean`: the roll and result quorum seals (payload fixed by
+      *(2026-12-15: `spec/lean/Seals.lean`: the roll and result quorum seals (payload fixed by
       the first signature, never moved by later steps), the ballot seal (casting never widens the
       sealed ballot set), and the polls-closed witness seal (need-th earliest declared stamp,
       unique, unwitnessed by undeclared stamps alone). The other state machines are still open.)*

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * `npm run vt:lean` (plan P.1 and P.2): every Lean model in `docs/spec/lean/` compiles, with
- * warnings as errors, on the toolchain `spec/lean-toolchain` pins. A `sorry` is a warning, so a law
+ * `npm run vt:lean` (plan P.1 and P.2): every Lean model in `spec/lean/` compiles, with
+ * warnings as errors, on the toolchain `spec/lean/lean-toolchain` pins. A `sorry` is a warning, so a law
  * left unproved fails the check.
  *
  * Then each model is compiled again with a probe after it, which asks Lean, as `#print axioms`
@@ -22,8 +22,8 @@ import { join, relative, resolve } from 'node:path';
 
 const vt = resolve(import.meta.dirname, '..');
 const root = resolve(vt, '..', '..');
-const models = join(vt, 'docs', 'spec', 'lean');
-const toolchain = readFileSync(join(root, 'spec', 'lean-toolchain'), 'utf8').trim();
+const models = join(vt, 'spec', 'lean');
+const toolchain = readFileSync(join(models, 'lean-toolchain'), 'utf8').trim();
 
 /** Lean's own axioms: the only ones a law here may rest on. */
 export const ALLOWED = ['propext', 'Classical.choice', 'Quot.sound'];

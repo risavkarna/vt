@@ -1,7 +1,7 @@
 /-
   Correctness of an opened vote (law F9): the model and its law.
   `npm run vt:lean` compiles every model in this directory with warnings as errors, so a `sorry`
-  fails it. F9 is kept in `docs/spec/laws.md` by the seeded tests in `test/laws/tally.test.ts`;
+  fails it. F9 is kept in `spec/laws.md` by the seeded tests in `test/laws/tally.test.ts`;
   this is the law of the entry count.
 -/
 

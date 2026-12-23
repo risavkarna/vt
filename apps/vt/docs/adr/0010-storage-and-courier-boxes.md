@@ -166,7 +166,7 @@ and never send close code 1006), is in the published 10.1.29, which the latest r
 The bridge applies no patch: a patched package is upstream source changed in place, and the bridge
 copies none (§3). Before the bridge relies on one of the patched behaviours, its conformance suite
 shows whether the unpatched release changes a verdict, and any difference that remains is
-registered in `docs/spec/deviations.md`, with its ADR, before code depends on it. Whether to raise
+registered in `spec/deviations.md`, with its ADR, before code depends on it. Whether to raise
 the missing patches with their projects is Risav's call; nothing goes to GotChoices from vt's work.
 
 ## Amendment, 2026-12-11: CouchDB mailboxes, and iroh through tda's own addon
@@ -349,17 +349,17 @@ one before:
 2. **Compaction manifest design before compaction code**: schema version, strand and block range,
    content hash, who signs the manifest, the rollback horizon after which blocks may compact,
    and what retention means once originals are gone. Designed in
-   `docs/spec/compaction-manifest.md`; the pure signing, chain and eligibility module
+   `spec/compaction-manifest.md`; the pure signing, chain and eligibility module
    (`src/bridge/compaction-manifest.ts`) landed with it. Anchoring as a record and dropping
    originals wait on plan 7.3's persistent bridge store and on the finality and retention
    answers recorded there.
 3. **Bulk sync protocol**, only after (2): authentication, genesis and schema binding, and CID
    verification before ingest are requirements, not follow-ups. A stream that ingests first and
    verifies later would let a peer rewrite history by sending it. Requirements are written in
-   `docs/spec/bulk-sync.md`; no code until (2) has a store to compact.
+   `spec/bulk-sync.md`; no code until (2) has a store to compact.
 4. **Flight SQL**, desktop sidecar only, never in a vt daemon or a health app: signed, expiring
    tickets (never the raw SQL unsigned), a streaming executor with cancellation and limits, and
-   no token returned to the client. Requirements are written in `docs/spec/flight-sql.md`.
+   no token returned to the client. Requirements are written in `spec/flight-sql.md`.
 
 *Decided the same day, after this amendment was written.* The bridge store's backend is SQLite
 (a per-peer file beside the peer directory, mirrored and replayed by the Quereus box; when

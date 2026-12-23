@@ -348,7 +348,7 @@ export const DEVICE_CONCEPTS: readonly Concept[] = [TASK];
 
 /**
  * vt's own concepts, which no upstream table holds, each under the deviation row that brings it
- * (`docs/spec/deviations.md`): witnessed deadlines (X3), quorum seals (X4), and the time-based vote
+ * (`spec/deviations.md`): witnessed deadlines (X3), quorum seals (X4), and the time-based vote
  * (X5).
  */
 export const VT_OWN: Readonly<Record<string, 'X3' | 'X4' | 'X5'>> = {

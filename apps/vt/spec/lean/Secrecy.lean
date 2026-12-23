@@ -1,7 +1,7 @@
 /-
   Secrecy and the private draft (laws F2 and T9): the model and its laws.
   `npm run vt:lean` compiles every model in this directory with warnings as errors, so a `sorry`
-  fails it. These are laws of the model, not of the code: F2 and T9 are kept in `docs/spec/laws.md`
+  fails it. These are laws of the model, not of the code: F2 and T9 are kept in `spec/laws.md`
   by the seeded tests in `test/laws/secrecy.test.ts`.
 -/
 

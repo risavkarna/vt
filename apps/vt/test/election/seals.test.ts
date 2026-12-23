@@ -1,5 +1,5 @@
 /**
- * Law H5 (docs/spec/laws.md): never a seal that rests on the writer's clock alone.
+ * Law H5 (spec/laws.md): never a seal that rests on the writer's clock alone.
  *
  * Each seal reads its attestations through `@cosys/meta`'s `sealCounts`, never through a record's
  * own stamp: the polls-closed seal needs the need-th earliest stamp of distinct declared TSAs

@@ -146,7 +146,7 @@ change and whether this peer may cancel it. The records follow upstream's engine
    session's signers include as many `rad` holders of the administration current when the session
    opened as that administration's `rad` threshold asks (one when none is set). Until then it waits
    at the door, and a cosign that arrives is checked against the same quorum. Signatures only add,
-   so a sealed change stays sealed (E6), as `docs/spec/lean/Quorum.lean` proves of the model.
+   so a sealed change stays sealed (E6), as `spec/lean/Quorum.lean` proves of the model.
 3. **The delay is a lease to the `rad` holders (D4).** A change takes effect at the second its delay
    ends, and a holder admits no proposal that takes effect sooner than 300 s after it was made, to
    the second, as upstream compares times. Upstream lets a test run shorten the wait with
@@ -343,7 +343,7 @@ records cite is derived from the key, not stored beside it. A new signing key wo
 different user, and every record the old user wrote would name a user no peer holds.
 
 So `replace-signing-key` is refused with `signing-key-is-user-id` and changes nothing, registered
-as deviation X11 in `docs/spec/deviations.md`. The refusal is a presentation difference, not a
+as deviation X11 in `spec/deviations.md`. The refusal is a presentation difference, not a
 capability loan: the verb is served, its arguments are upstream's, and the test in
 `test/verbs/user-keys.test.ts` holds that a refusal rewrites neither the vault nor the user.
 

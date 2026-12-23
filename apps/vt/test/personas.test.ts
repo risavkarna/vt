@@ -1,5 +1,5 @@
 /**
- * The personas and TSA doubles behave as `docs/spec/laws.md` describes them (plan 0.5). These are
+ * The personas and TSA doubles behave as `spec/laws.md` describes them (plan 0.5). These are
  * checks of the harness, not laws vt keeps: the witness laws (E4, H5, T6) close with the windows
  * that use them.
  */

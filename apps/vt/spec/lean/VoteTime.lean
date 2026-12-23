@@ -1,10 +1,10 @@
 /-
   Time-based MACER for the vote (ADR-0005): the model and its laws.
   Written in the style of cosys-work/tda spec/Macer (Box.lean, AsOf.lean). `npm run vt:lean` compiles
-  it with the toolchain `spec/lean-toolchain` pins, warnings as errors, so a `sorry` fails it (plan P.1).
+  it with the toolchain `spec/lean/lean-toolchain` pins, warnings as errors, so a `sorry` fails it (plan P.1).
   These are laws of the model, each under the assumption its statement names: `live_perm` (T4)
   for a log whose version ids are distinct, as content ids make them, and the T5 theorems for an
-  extension outside the cut. A proof here does not move the ratchet (`docs/spec/laws.md`): T4 is kept
+  extension outside the cut. A proof here does not move the ratchet (`spec/laws.md`): T4 is kept
   there by the election core's seeded test, and T5 is not yet kept by a test of vt's code.
 -/
 

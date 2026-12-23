@@ -13,7 +13,7 @@ specs (`doc/election.md`, `doc/registration.md`, `doc/administration.md`, `doc/i
 improves them.
 
 Read, in order: `AGENTS.md`, `docs/adr/0000-what-vt-is.md`, `docs/adr/0009-bisimulation.md`, `docs/adr/0010-storage-and-courier-boxes.md`, the other
-ADRs, `docs/spec/deviations.md`, `docs/spec/verbs.md` (132 upstream verbs), `docs/spec/laws.md`, then
+ADRs, `spec/deviations.md`, `spec/verbs.md` (132 upstream verbs), `spec/laws.md`, then
 `docs/plan.md`. Work down the plan from track 0. Open a PR per task or small group of tasks into tda's
 `main`; keep each under about 1,500 changed lines and 40 files, as tda's `AGENTS.md` asks. tda's
 pre-push checks apply.

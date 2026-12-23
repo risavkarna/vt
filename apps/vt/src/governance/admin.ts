@@ -11,7 +11,7 @@
  * hold the `rad` quorum of the administration current when the session opened (law D2), the next
  * administration is written: the generation, `enacts` the proposal and `answers` the session, and
  * an officer record for each roster entry. Signatures only add, so a sealed change stays sealed
- * (law E6, `docs/spec/lean/Quorum.lean`). A `rad` officer of the current administration may stop
+ * (law E6, `spec/lean/Quorum.lean`). A `rad` officer of the current administration may stop
  * a change before it takes effect with one signed cancellation.
  *
  * Times are compared to the second, as upstream compares canonical datetime strings.

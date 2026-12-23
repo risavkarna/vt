@@ -1,6 +1,6 @@
 /**
  * Officer `mint` and voter `join` (track 3, deviation X8): a voter join code and its use, in
- * upstream's arguments, order of checks, refusals and answers (`docs/spec/verbs.md`).
+ * upstream's arguments, order of checks, refusals and answers (`spec/verbs.md`).
  *
  * `mint` checks both paths before anything else, then the identity and the network, mints a pass
  * on this peer (`src/cadre.ts`) and writes the code and its fingerprint once each, as 0600 files in

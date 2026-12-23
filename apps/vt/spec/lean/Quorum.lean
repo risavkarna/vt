@@ -1,9 +1,9 @@
 /-
   The officer quorum of an administration change (plan 2.1, law E6): the model and its law.
-  `npm run vt:lean` compiles it with the toolchain `spec/lean-toolchain` pins, warnings as errors, so a
+  `npm run vt:lean` compiles it with the toolchain `spec/lean/lean-toolchain` pins, warnings as errors, so a
   `sorry` fails it. The code's quorum (`quorumOf` in `src/governance/admin.ts`) counts the same thing:
   the distinct holders of a scope, in the administration current when the change was signed, among
-  the users who signed it. E6 is kept in `docs/spec/laws.md` by the seeded test of that code; this is
+  the users who signed it. E6 is kept in `spec/laws.md` by the seeded test of that code; this is
   the law of the model.
 -/
 

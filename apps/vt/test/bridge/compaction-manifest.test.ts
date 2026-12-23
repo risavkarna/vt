@@ -1,5 +1,5 @@
 /**
- * The compaction manifest module (docs/spec/compaction-manifest.md): canonical hashing, signing
+ * The compaction manifest module (spec/compaction-manifest.md): canonical hashing, signing
  * by a person key, chain continuity, and the hot-store eligibility check.
  */
 

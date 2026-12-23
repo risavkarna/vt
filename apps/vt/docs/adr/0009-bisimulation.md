@@ -25,7 +25,7 @@ their last 8 characters, as upstream already shows them. Times a person or scrip
 ## Deviations
 
 A deviation is a place where C fixes or improves the core specs, so U and C may disagree. Each one is
-a row in `docs/spec/deviations.md` with:
+a row in `spec/deviations.md` with:
 
 - its kind: **fix** (upstream breaks a law or its own spec), **improvement** (a new guarantee), or
   **presentation** (same meaning, different wording or shape);
@@ -41,7 +41,7 @@ and C lacks is never a deviation: it is a bug.
 
 A differential runner drives the same seeded script of verb calls through U and C, each over its own
 loopback setup, and compares normalised answers after every call. Scripts come from the personas and
-generators in `docs/spec/laws.md`. A failure prints the seed and the shortest failing prefix of the
+generators in `spec/laws.md`. A failure prints the seed and the shortest failing prefix of the
 script. The runner reads upstream at a pinned commit, built from a clone outside this repository.
 
 ## Laws
@@ -54,7 +54,7 @@ Written with the first slice of the checker, where it had to decide what this AD
 
 1. **Host measures keep only their kind**, as bookkeeping times do: memory figures (`rssMb`,
    `heapUsedMb`) depend on the host and the runtime, and neither side chooses them.
-2. **`verbs` is compared modulo the verbs still `todo`** in `docs/spec/verbs.md`. Both answers are
+2. **`verbs` is compared modulo the verbs still `todo`** in `spec/verbs.md`. Both answers are
    cut to the built verbs of the role, and the ratchet checks separately that C serves exactly its
    built verbs. A `todo` verb is still a capability C lacks, so still a bug; the ratchet keeps that
    list shrinking.

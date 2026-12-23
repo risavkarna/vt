@@ -109,7 +109,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | T1 | For every schema, every log L and every step, L ⊆ next(L). | never (no overwrite) | fenced by the engine, proved on the model |
 | T2 | Every strike-out names exactly one earlier version of the same entity, signed by the same party. | and | tested |
 | T3 | A strike-out is admitted only if its witnessed stamp is before the window's sealed close. | not | tested |
-| T4 | For every log, the live version of an entity is the latest unstruck admitted version, whatever the order the records arrived in. | and | proved for a log whose version ids are distinct, as content ids make them (`live_perm` in `docs/spec/lean/VoteTime.lean`) |
+| T4 | For every log, the live version of an entity is the latest unstruck admitted version, whatever the order the records arrived in. | and | proved for a log whose version ids are distinct, as content ids make them (`live_perm` in `spec/lean/VoteTime.lean`) |
 | T5 | After the window seal, the live version never changes, for every later extension of the log. | and | proved for every extension whose versions are outside the cut (`live_stable_after_seal`), and for every extension when version ids are distinct and the cut names only versions the log held at the seal (`live_stable_of_distinct_ids`) |
 | T6 | A window closes only with stamps from at least NumberRequiredTSAs of the TSAs the record declares. | and | tested |
 | T7 | One concept covers open and sealed states: state is a function of the records, the seals and the witnessed time, never a stored flag. | with | proved |
@@ -202,14 +202,14 @@ code test yet.
 
 Proved on the model, 2026-12-11 (plan P.1): T4 as `live_perm`, for a log whose version ids are
 distinct, and T5 as `live_stable_after_seal`, for an extension whose versions are outside the cut,
-beside T8's `one_final`, in `docs/spec/lean/VoteTime.lean`. `live_stable_of_distinct_ids` gives T5
+beside T8's `one_final`, in `spec/lean/VoteTime.lean`. `live_stable_of_distinct_ids` gives T5
 for every extension once ids are distinct and the cut names only versions the log held at the seal.
 Without distinct ids T5 is false: a later copy of a version in the cut, with another stamp, can
 change the live version, so the content ids that make ids distinct carry part of this law. `npm run vt:lean` compiles the model
 with warnings as errors, so a `sorry` fails it, and `prepush` runs it after `macer:check`. A proof
 on the model does not move the ratchet, which counts only `keeps` tests: each law leaves the list
 above when a seeded test holds vt's code to it. T4 left it with the election core below; T5 left it
-on 2026-12-14 with the tests named below. The four seals have their model in `docs/spec/lean/Seals.lean`
+on 2026-12-14 with the tests named below. The four seals have their model in `spec/lean/Seals.lean`
 (2026-12-15, plan P.2): the roll and result seals as one quorum machine whose payload never moves
 once a first signature fixes it, the ballot seal whose ballot set casting never widens, and the
 polls-closed seal characterised as the need-th earliest declared stamp, unique when it exists and
@@ -273,7 +273,7 @@ D4 and E6 are kept on administration changes (plan 2.1, second slice, 2026-12-11
 in `test/governance/admin.test.ts`. D4: outside a test run a replica admits no change that takes
 effect sooner than 300 s after it was made, to the second, and every change it admits leaves that
 gap. E6: a change sealed by the `rad` quorum of the administration its session opened under stays
-sealed as cosigns arrive, in any order; `docs/spec/lean/Quorum.lean` proves `quorum_monotone` of
+sealed as cosigns arrive, in any order; `spec/lean/Quorum.lean` proves `quorum_monotone` of
 the count the validators use. The other quorum seals (registration decisions, the roll) count
 signers the same way, as `need <= count`. The same file tests D2 for its AdminSignature facade: the
 next administration is admitted exactly when that quorum signed it. D2 stays on the list until its

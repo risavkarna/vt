@@ -36,7 +36,7 @@ full, after 20 s of quiet, or 60 s before close. A vote is final once its block 
 
 ## Laws
 
-E3, T2 to T9. `docs/spec/time-based-vote.md` has the state machine; `docs/spec/lean/VoteTime.lean` has the
+E3, T2 to T9. `spec/time-based-vote.md` has the state machine; `spec/lean/VoteTime.lean` has the
 statements to prove.
 
 ## Open

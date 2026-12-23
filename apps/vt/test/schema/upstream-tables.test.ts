@@ -32,7 +32,7 @@ const REGISTRATION_QSQL = fileURLToPath(
   ),
 );
 
-const DEVIATIONS = fileURLToPath(new URL('../../docs/spec/deviations.md', import.meta.url));
+const DEVIATIONS = fileURLToPath(new URL('../../spec/deviations.md', import.meta.url));
 
 const EVERY = [
   ...SHARED_CONCEPTS,

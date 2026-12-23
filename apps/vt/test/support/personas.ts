@@ -1,5 +1,5 @@
 /**
- * The personas of `docs/spec/laws.md` (plan 0.5): parties with their own keys, so the laws run
+ * The personas of `spec/laws.md` (plan 0.5): parties with their own keys, so the laws run
  * between people rather than between functions. Voters A to C (three is the smallest pool),
  * officers 1 to 3 at 2 of 3 per scope, keyholders 1 to 3 (one slow, one dissenting), one agent,
  * and two TSA doubles, one late and one silent.

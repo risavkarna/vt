@@ -2,7 +2,7 @@
  * The verbs every role serves: `readback` and `stop`. Each role's registry starts with these.
  *
  * `readback` answers in upstream's field names. Where upstream reports its libp2p and cadre state,
- * vt reports its own equivalent, as deviation X8 maps it (`docs/spec/deviations.md`): the link
+ * vt reports its own equivalent, as deviation X8 maps it (`spec/deviations.md`): the link
  * fields describe the peer's courier box and its link to the relay, and the owner fields describe the officer keys that own
  * the peer's networks.
  *

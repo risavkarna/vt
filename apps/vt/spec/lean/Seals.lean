@@ -1,6 +1,6 @@
 /-
   The four seals of an election (plan P.2): the model and their laws.
-  `npm run vt:lean` compiles it with the toolchain `spec/lean-toolchain` pins, warnings as errors, so a
+  `npm run vt:lean` compiles it with the toolchain `spec/lean/lean-toolchain` pins, warnings as errors, so a
   `sorry` fails it.
 
   A seal in vt's code is a fold: records arrive, and the seal is the first value a rule counts as

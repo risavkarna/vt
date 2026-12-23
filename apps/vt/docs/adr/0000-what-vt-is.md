@@ -13,13 +13,13 @@ or improving them."
    DataFusion, CouchDB on k3s for mailboxes, iroh), with a bridge to Sereus, Optimystic, Quereus and
    FRET, and the two stacks bisimilar. ADR-0010.)*
 2. **It is bisimilar to upstream `vt`** (`gotchoices/votetorrent`, `packages/vote-cli`, at
-   `feat/VoterConnectNetwork` `a8b3835`): for every verb in `docs/spec/verbs.md`, the same seeded
+   `feat/VoterConnectNetwork` `a8b3835`): for every verb in `spec/verbs.md`, the same seeded
    script through both gives related answers, and their views agree through a conversion of records.
    ADR-0009 defines the relation and how it is checked.
 3. **It follows VoteTorrent's core specs** (`doc/election.md`, `doc/registration.md`,
    `doc/administration.md`, `doc/invitations.md`, `doc/encryption-formats.md`, `doc/architecture.md`)
    except where a deviation fixes or improves them. Each deviation is an ADR here and a row in
-   `docs/spec/deviations.md`, and the bisimulation is stated modulo exactly those rows.
+   `spec/deviations.md`, and the bisimulation is stated modulo exactly those rows.
 4. **Its records are MACER records and its behaviour is MAVEN** (cosys-work/tda ADR-37, ADR-41):
    pen only, time-based, with seals named for every step that depends on an absence. `@cosys/meta`
    (tda ADR-42) is its law kit and the home of `PenLog`, the seals and `time`.
@@ -61,7 +61,7 @@ there."
    encodings, signatures, and where and how a record is checked. Decision 2 already compares states
    through the conversion, not row by row (X1, X2, X6); this makes that the rule rather than a
    list of exceptions. Where such a difference shows in a verb's answer it still gets a row in
-   `docs/spec/deviations.md`, because the row tells the checker what to compare instead, and the row
+   `spec/deviations.md`, because the row tells the checker what to compare instead, and the row
    needs no case beyond keeping the intent.
 4. **What stays:** the bisimulation of decision 2 over the verbs, modulo registered rows, and every
    capability upstream's verbs offer. A missing capability is still a bug (ADR-0009).
@@ -84,7 +84,7 @@ there."
 | I14 | No party can vote on behalf of a voter | H6, E3, H1 |
 | I15 | Voters may take part in validating the results, and the validation is available to stakeholders | E8 |
 
-A5, E8, F8, F9 and H6 were added to `docs/spec/laws.md` with this amendment, so that every intent row
+A5, E8, F8, F9 and H6 were added to `spec/laws.md` with this amendment, so that every intent row
 but I4 has a law; I4 waits for plan 1.5, where vt's keys are built.
 
 *Added 2026-12-11 (plan 1.5):* I4's law is **H7**: no verb answer, script line or record carries a

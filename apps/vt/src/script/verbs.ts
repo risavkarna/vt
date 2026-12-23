@@ -1,6 +1,6 @@
 /**
  * vt's verbs, by role. A verb's name and meaning follow upstream `vt` where upstream has one
- * (docs/spec/verbs.md); a verb upstream lacks belongs to a deviation (docs/spec/deviations.md):
+ * (spec/verbs.md); a verb upstream lacks belongs to a deviation (spec/deviations.md):
  * `officer roll-final`, `officer anchor` and `tsa stamp` (X3, X4, X5), `voter drafts` (X5).
  *
  * Every verb takes the world, the acting party and its arguments, and returns a JSON answer. The

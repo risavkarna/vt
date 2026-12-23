@@ -17,7 +17,7 @@ proving each step") and the specs-as-laws method.
 3. **Never-laws are fenced.** A forbidden path is made impossible to write: an append-only store API,
    a signing API that refuses agent keys for reserved kinds, a seal API that takes witnesses, a closed
    check of admitted concepts at every door.
-4. **The ratchet.** `docs/spec/laws.md` lists what does not hold yet. A task closes when its laws pass, and
+4. **The ratchet.** `spec/laws.md` lists what does not hold yet. A task closes when its laws pass, and
    the list only shrinks. A test is never skipped or weakened to make a law pass.
 
 ## Laws

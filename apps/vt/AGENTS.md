@@ -5,11 +5,11 @@ These are the rules for this repository (since 2026-12-17, when vt left `cosys-w
 
 1. **Pen only.** No `UPDATE`, `DELETE`, `REPLACE`, `INSERT OR REPLACE` or upsert on a fact record, in
    any store. A change is a new record that names what it changes (ADR-0001).
-2. **No step without its law.** Each change names the laws it keeps (`docs/spec/laws.md`): proved in
+2. **No step without its law.** Each change names the laws it keeps (`spec/laws.md`): proved in
    Lean, tested with seeded property tests, or fenced by an API that cannot express the forbidden
    path. Never skip, weaken or delete a test to make a law or the differential runner pass.
 3. **Bisimilar unless registered.** A difference from upstream `vt` that is not a row in
-   `docs/spec/deviations.md` is a bug. A new deviation needs its ADR first.
+   `spec/deviations.md` is a bug. A new deviation needs its ADR first.
 4. **GotChoices code only in the bridge.** Sereus, Quereus, Optimystic and FRET are imported only by
    the bridge boxes' package (ADR-0010), never elsewhere. No upstream source is copied in, except
    VoteTorrent's `.qsql` schemas, kept for reading at `upstream/gotchoices/votetorrent/` in this repository and never

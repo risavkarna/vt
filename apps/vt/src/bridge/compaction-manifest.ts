@@ -1,5 +1,5 @@
 /**
- * The compaction manifest (docs/spec/compaction-manifest.md, ADR-0010 amendment of 2026-12-15,
+ * The compaction manifest (spec/compaction-manifest.md, ADR-0010 amendment of 2026-12-15,
  * issue #852 step 2): a signed, hash-chained description of one Parquet snapshot of finalized
  * strand blocks. This module is the pure part: canonical form, signing, chain verification, and
  * the eligibility check for leaving the hot store. Anchoring a manifest as a store record and

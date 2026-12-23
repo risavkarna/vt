@@ -1,6 +1,6 @@
 /**
  * The officer verbs of plan 2.1's first slice: `found`, `authority-id`, `network` and `admin`, with
- * upstream's arguments, refusals and answers (`docs/spec/verbs.md`).
+ * upstream's arguments, refusals and answers (`spec/verbs.md`).
  *
  * `found` writes a network's founding records (`src/governance/found.ts`) signed with the
  * officer's key, which the person's approval token unseals (`src/vault.ts`); each record is

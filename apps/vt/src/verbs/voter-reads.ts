@@ -1,6 +1,6 @@
 /**
  * The voter's read verbs (track 3): `election`, `timeline`, `keyholders`, `registration-fields` and
- * `forget-networks`, in upstream's arguments, refusals and answers (`docs/spec/verbs.md`). They read
+ * `forget-networks`, in upstream's arguments, refusals and answers (`spec/verbs.md`). They read
  * what the voter's peer holds of a network it joined (`join`, `src/cadre.ts`), as upstream's voter
  * reads its strand: the election picked as upstream's `pickElectionId` picks it, its lifecycle from
  * the timeline as upstream's `deriveTimeline` and `lifecycleFromTimeline` derive it, and the
