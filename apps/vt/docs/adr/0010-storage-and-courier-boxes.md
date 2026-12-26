@@ -625,3 +625,44 @@ device; the bench cannot show that, so pushes stay one party at a time until a r
 was serialised (intake) without a new replication shape. Sharding by a hash of the voter alone:
 requests would cross officers through the founder for every step. Keeping upstream's founding-only
 `mint` and sending every admission through the founder: the founder stays the bottleneck.
+
+## Amendment, 2026-12-26: Substrait plans in the views and the Flight sidecar
+
+*Context.* CoSys's published `@cosys/datafusion` and the Flight core in `cosys-work/cosys` take a
+query as a Substrait plan as well as SQL text, since 2026-12-15; vt's own crates did not (Risav,
+2026-12-26: "Add Substrait to vt's vendored crates too"). A plan lets a client that builds queries
+as plans (a BI tool, another engine) ask the same view without vt parsing its SQL.
+
+*Decision.* `native/views` and `native/flight-core` take Substrait plans, ported from those crates.
+
+- **Two new dependencies** (rule 10): `datafusion-substrait` 55.2.0, DataFusion's own version, in
+  both crates, with its default `physical` feature off: vt uses logical plans only, and that
+  feature would turn on DataFusion's Parquet in `native/views`, which reads no file. It brings
+  the `substrait` protobuf types and, at build time only, the generators that write them.
+  `prost` (the version `datafusion-substrait` carries, pinned exactly) in `native/views`, to
+  encode a produced plan; `native/flight-core` already depends on it. Neither lockfile moved an
+  existing entry.
+- **The views addon** exports `querySubstrait` (a plan in, rows out) and `sqlToSubstrait` (SQL in,
+  plan bytes out) beside `query`; `src/views/views.ts` offers them as `runSubstrait` and
+  `produceSubstrait`, present only where the loaded addon has them.
+- **The Flight sidecar** answers `CommandStatementSubstraitPlan`. The plan travels in the same
+  HMAC-signed, expiring ticket as SQL, which now says which of the two it carries.
+- **Plans are held to the same rules as SQL.** The consumer resolves a read by table name among
+  the tables handed in (the views) or the snapshot tables (Flight); a local-files read keeps only
+  the file's last name, so it opens no file. Every consumed plan is checked with the read-only
+  planner options before it runs, so a plan that would define, write or set anything is refused;
+  DataFusion 55.2's consumer has no write relation at all, and the check holds if a later version
+  adds one. A plan is produced only from SQL planned read-only. These are vt's additions: the
+  published crates run a consumed plan without that check, and produce from SQL planned with
+  DataFusion's defaults.
+
+*Laws.* The view law gains its Substrait form: a plan answers the rows of the SQL it was produced
+from, for every seeded log (`test/views/views.test.ts`), and plans from a writing statement,
+garbage, and plans naming a table not handed in are refused. In Flight, requirement 5 of
+`spec/flight-sql.md` covers plans (`substrait_plans_read_only_the_snapshot_tables`: a local-files
+read of `/etc/passwd` and an insert are refused, the folder unchanged). Bisimulation is untouched:
+no verb, record or replicated byte changes.
+
+*Rejected.* Splitting `native/views` into a plain core and a napi door, as the published crates do,
+so a Rust test could reach the views' plan path: the view law already runs through the built addon,
+and one crate keeps the build script and the addon's name as they are.

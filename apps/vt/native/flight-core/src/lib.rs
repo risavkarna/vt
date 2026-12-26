@@ -157,12 +157,20 @@ impl FlightSql {
     }
 
     fn mint_ticket(&self, sql: &str) -> Vec<u8> {
-        let payload = serde_json::json!({
-            "q": sql,
-            "exp": now_secs() + TICKET_TTL_SECS,
-            "s": self.session,
-        })
-        .to_string();
+        self.mint_payload(serde_json::json!({ "k": "sql", "q": sql }))
+    }
+
+    fn mint_substrait_ticket(&self, plan: &[u8]) -> Vec<u8> {
+        self.mint_payload(serde_json::json!({
+            "k": "substrait",
+            "p": b64url_encode(plan),
+        }))
+    }
+
+    fn mint_payload(&self, mut payload: serde_json::Value) -> Vec<u8> {
+        payload["exp"] = serde_json::json!(now_secs() + TICKET_TTL_SECS);
+        payload["s"] = serde_json::json!(self.session);
+        let payload = payload.to_string();
         let payload_b64 = b64url_encode(payload.as_bytes());
         let mut mac = HmacSha256::new_from_slice(&self.token).expect("hmac key");
         mac.update(payload_b64.as_bytes());
@@ -171,7 +179,7 @@ impl FlightSql {
         format!("{payload_b64}.{tag_hex}").into_bytes()
     }
 
-    fn open_ticket(&self, ticket: &[u8]) -> Result<String, Status> {
+    fn open_ticket(&self, ticket: &[u8]) -> Result<TicketData, Status> {
         let invalid = || Status::invalid_argument("ticket does not verify");
         let text = std::str::from_utf8(ticket).map_err(|_| invalid())?;
         let (payload_b64, tag_hex) = text.split_once('.').ok_or_else(invalid)?;
@@ -201,12 +209,45 @@ impl FlightSql {
         if exp < now_secs() {
             return Err(Status::invalid_argument("ticket expired"));
         }
-        parsed
-            .get("q")
-            .and_then(|v| v.as_str())
-            .map(str::to_string)
-            .ok_or_else(invalid)
+        match parsed.get("k").and_then(|v| v.as_str()) {
+            Some("sql") => parsed
+                .get("q")
+                .and_then(|v| v.as_str())
+                .map(|q| TicketData::Sql(q.to_string()))
+                .ok_or_else(invalid),
+            Some("substrait") => parsed
+                .get("p")
+                .and_then(|v| v.as_str())
+                .and_then(|p| b64url_decode(p).ok())
+                .map(TicketData::Substrait)
+                .ok_or_else(invalid),
+            _ => Err(invalid()),
+        }
     }
+}
+
+/// What a verified ticket carries: SQL text, or Substrait plan bytes.
+enum TicketData {
+    Sql(String),
+    Substrait(Vec<u8>),
+}
+
+/// A Substrait plan as a frame over the snapshot tables, held to the same read-only rule as SQL
+/// (requirement 5): the consumer resolves a read by table name among the registered tables and
+/// opens no file, and a plan that would define, write or set anything is refused before it runs.
+async fn substrait_frame(ctx: &SessionContext, plan_bytes: &[u8]) -> Result<datafusion::dataframe::DataFrame, Status> {
+    let plan = datafusion_substrait::serializer::deserialize_bytes(plan_bytes)
+        .map_err(|e| Status::invalid_argument(e.to_string()))?;
+    let logical = datafusion_substrait::logical_plan::consumer::from_substrait_plan(
+        &ctx.state(),
+        &plan,
+    )
+    .await
+    .map_err(|e| Status::invalid_argument(e.to_string()))?;
+    read_only()
+        .verify_plan(&logical)
+        .map_err(|e| Status::invalid_argument(e.to_string()))?;
+    Ok(datafusion::dataframe::DataFrame::new(ctx.state(), logical))
 }
 
 async fn context_over(dir: &str) -> Result<SessionContext, String> {
@@ -321,12 +362,14 @@ impl FlightSqlService for FlightSql {
         Status,
     > {
         self.verify_auth(&request)?;
-        let sql = self.open_ticket(&ticket.statement_handle)?;
-        let frame = self
-            .ctx
-            .sql_with_options(&sql, read_only())
-            .await
-            .map_err(|e| Status::invalid_argument(e.to_string()))?;
+        let frame = match self.open_ticket(&ticket.statement_handle)? {
+            TicketData::Sql(sql) => self
+                .ctx
+                .sql_with_options(&sql, read_only())
+                .await
+                .map_err(|e| Status::invalid_argument(e.to_string()))?,
+            TicketData::Substrait(plan) => substrait_frame(&self.ctx, &plan).await?,
+        };
         let schema: SchemaRef = Arc::new(frame.schema().as_arrow().clone());
         let stream = frame
             .execute_stream()
@@ -336,6 +379,35 @@ impl FlightSqlService for FlightSql {
         let enc = FlightDataEncoderBuilder::new().with_schema(schema).build(mapped);
         let enc = enc.map(|r| r.map_err(|e| Status::internal(e.to_string())));
         Ok(Response::new(Box::pin(enc)))
+    }
+
+    async fn get_flight_info_substrait_plan(
+        &self,
+        command: CommandStatementSubstraitPlan,
+        request: Request<FlightDescriptor>,
+    ) -> Result<Response<FlightInfo>, Status> {
+        self.verify_auth(&request)?;
+        let plan_bytes = command
+            .plan
+            .as_ref()
+            .map(|plan| plan.plan.to_vec())
+            .ok_or_else(|| Status::invalid_argument("substrait command carries no plan"))?;
+        let frame = substrait_frame(&self.ctx, &plan_bytes).await?;
+        let schema: SchemaRef = Arc::new(frame.schema().as_arrow().clone());
+        let ticket = Ticket::new(self.mint_substrait_ticket(&plan_bytes));
+        let ticket_query = TicketStatementQuery { statement_handle: ticket.ticket.clone() };
+        let endpoint = FlightEndpoint::new().with_ticket(Ticket::new(ticket_query.as_any().encode_to_vec()));
+        let info = FlightInfo::new()
+            .try_with_schema(&schema)
+            .map_err(|e| Status::internal(e.to_string()))?
+            .with_descriptor(FlightDescriptor {
+                r#type: DescriptorType::Cmd.into(),
+                cmd: Default::default(),
+                path: vec![],
+            })
+            .with_endpoint(endpoint)
+            .with_total_records(-1);
+        Ok(Response::new(info))
     }
 
     async fn get_flight_info_sql_info(
@@ -403,7 +475,20 @@ mod tests {
     use parquet::arrow::ArrowWriter;
     use parquet::file::properties::WriterProperties;
     use std::sync::Arc;
+    use datafusion_substrait::substrait::proto as sp;
+    use tonic::metadata::MetadataValue;
+    use tonic::service::Interceptor;
     use tonic::transport::Channel;
+
+    #[derive(Clone)]
+    struct Auth(String);
+    impl Interceptor for Auth {
+        fn call(&mut self, mut req: Request<()>) -> Result<Request<()>, Status> {
+            req.metadata_mut()
+                .insert("authorization", MetadataValue::try_from(self.0.as_str()).unwrap());
+            Ok(req)
+        }
+    }
 
     fn write_fixture(dir: &std::path::Path) {
         let schema = Arc::new(arrow::datatypes::Schema::new(vec![
@@ -434,6 +519,111 @@ mod tests {
         let mut client = FlightSqlServiceClient::new(channel);
         client.set_token(token.to_string());
         client
+    }
+
+    /// Asks for FlightInfo on a Substrait plan, as a Flight SQL client sends one.
+    async fn substrait_info(addr: &str, token_hex: &str, plan: Vec<u8>) -> Result<FlightInfo, Status> {
+        let descriptor = FlightDescriptor::new_cmd(
+            CommandStatementSubstraitPlan {
+                plan: Some(arrow_flight::sql::SubstraitPlan { plan: plan.into(), version: String::new() }),
+                transaction_id: None,
+            }
+            .as_any()
+            .encode_to_vec(),
+        );
+        let channel = Channel::from_shared(format!("http://{addr}"))
+            .unwrap()
+            .connect()
+            .await
+            .unwrap();
+        let mut raw = arrow_flight::flight_service_client::FlightServiceClient::with_interceptor(
+            channel,
+            Auth(format!("Bearer {token_hex}")),
+        );
+        raw.get_flight_info(Request::new(descriptor)).await.map(|r| r.into_inner())
+    }
+
+    /// Every read relation under `rel`, for the plans the tests rewrite.
+    fn each_read(rel: &mut sp::Rel, f: &mut impl FnMut(&mut sp::ReadRel)) {
+        use sp::rel::RelType;
+        match rel.rel_type.as_mut() {
+            Some(RelType::Read(read)) => f(read),
+            Some(RelType::Project(p)) => p.input.as_deref_mut().into_iter().for_each(|r| each_read(r, f)),
+            Some(RelType::Filter(p)) => p.input.as_deref_mut().into_iter().for_each(|r| each_read(r, f)),
+            Some(RelType::Fetch(p)) => p.input.as_deref_mut().into_iter().for_each(|r| each_read(r, f)),
+            _ => {}
+        }
+    }
+
+    fn root_input(plan: &mut sp::Plan) -> &mut sp::Rel {
+        match plan.relations[0].rel_type.as_mut().unwrap() {
+            sp::plan_rel::RelType::Root(root) => root.input.as_mut().unwrap(),
+            sp::plan_rel::RelType::Rel(rel) => rel,
+        }
+    }
+
+    /// A Substrait plan is held to requirement 5 as SQL is: it reads only the snapshot tables, by
+    /// name, and a plan that would write is refused. Both hostile plans are rewritten from a real
+    /// one, so each fails for the reason named and not for a malformed plan.
+    #[tokio::test]
+    async fn substrait_plans_read_only_the_snapshot_tables() {
+        let dir = std::env::temp_dir().join(format!("vt-flight-substrait-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        write_fixture(&dir);
+        let token_hex = "00".repeat(32);
+        let (addr, _handle) = serve_on(dir.to_string_lossy().into_owned(), 0, token_hex.clone())
+            .await
+            .unwrap();
+        let addr = addr.to_string();
+        let ctx = context_over(&dir.to_string_lossy()).await.unwrap();
+        let real = datafusion_substrait::serializer::serialize_bytes("SELECT a, b FROM cold", &ctx)
+            .await
+            .unwrap();
+        assert!(substrait_info(&addr, &token_hex, real.clone()).await.is_ok());
+
+        // A read names a table, never a file: the path of a local-files read is dropped and its
+        // last segment looked up among the snapshot tables.
+        let local = |uri: &str| {
+            let mut plan = *datafusion_substrait::serializer::deserialize_bytes(&real).unwrap();
+            each_read(root_input(&mut plan), &mut |read| {
+                read.read_type = Some(sp::read_rel::ReadType::LocalFiles(sp::read_rel::LocalFiles {
+                    items: vec![sp::read_rel::local_files::FileOrFiles {
+                        path_type: Some(sp::read_rel::local_files::file_or_files::PathType::UriFile(
+                            uri.to_string(),
+                        )),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }));
+            });
+            plan.encode_to_vec()
+        };
+        let passwd = substrait_info(&addr, &token_hex, local("file:///etc/passwd")).await.unwrap_err();
+        assert!(passwd.message().contains("passwd"), "{}", passwd.message());
+        assert!(substrait_info(&addr, &token_hex, local("file:///nowhere/cold")).await.is_ok());
+
+        // A plan that inserts into a snapshot table is refused, and the folder is unchanged.
+        let mut write = *datafusion_substrait::serializer::deserialize_bytes(&real).unwrap();
+        let input = root_input(&mut write).clone();
+        *root_input(&mut write) = sp::Rel {
+            rel_type: Some(sp::rel::RelType::Write(Box::new(sp::WriteRel {
+                op: sp::write_rel::WriteOp::Insert as i32,
+                input: Some(Box::new(input)),
+                write_type: Some(sp::write_rel::WriteType::NamedTable(sp::NamedObjectWrite {
+                    names: vec!["cold".to_string()],
+                    ..Default::default()
+                })),
+                ..Default::default()
+            }))),
+        };
+        // DataFusion 55.2's consumer has no write relation; the read-only check after it would
+        // refuse one if a later version adds it.
+        let refused = substrait_info(&addr, &token_hex, write.encode_to_vec()).await.unwrap_err();
+        assert!(refused.message().contains("Write("), "{}", refused.message());
+        assert!(substrait_info(&addr, &token_hex, b"not a plan".to_vec()).await.is_err());
+        let files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(files, vec![std::ffi::OsString::from("cold.parquet")]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
@@ -470,6 +660,27 @@ mod tests {
         // Forged ticket: refused before anything executes.
         let mut good = client(&addr, &token_hex).await;
         assert!(good.do_get(Ticket::new(b"forged.ticket".to_vec())).await.is_err());
+
+        // Substrait: produce a plan with the crate's producer, fetch its info, redeem the ticket.
+        let ctx2 = context_over(&dir.to_string_lossy()).await.unwrap();
+        let plan = datafusion_substrait::serializer::serialize_bytes(
+            "SELECT a FROM cold WHERE a > 1",
+            &ctx2,
+        )
+        .await
+        .unwrap();
+        let mut good = client(&addr, &token_hex).await;
+        let info = substrait_info(&addr, &token_hex, plan).await.unwrap();
+        let ticket = info.endpoint.iter().next().unwrap().ticket.clone().unwrap();
+        let mut stream = good.do_get(ticket).await.unwrap();
+        let mut rows = Vec::new();
+        while let Some(item) = stream.next().await {
+            let batch = item.unwrap();
+            let col = batch.column(0).as_any().downcast_ref::<Int64Array>().unwrap();
+            rows.extend((0..col.len()).map(|i| col.value(i)));
+        }
+        assert_eq!(rows, vec![2, 3]);
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 
