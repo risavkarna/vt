@@ -34,7 +34,18 @@ use arrow_flight::sql::{
     ProstMessageExt, SqlInfo, TicketStatementQuery,
 };
 use arrow_flight::{FlightDescriptor, FlightEndpoint, FlightInfo, HandshakeRequest, HandshakeResponse, Ticket};
+use datafusion::execution::context::SQLOptions;
 use datafusion::prelude::SessionContext;
+
+/// The executor is read-only (spec/flight-sql.md requirement 5): no DDL (a table defined here
+/// could read any file the process can), no DML or COPY (they write files), no SET. Refused when
+/// the statement is planned, before anything runs.
+fn read_only() -> SQLOptions {
+    SQLOptions::new()
+        .with_allow_ddl(false)
+        .with_allow_dml(false)
+        .with_allow_statements(false)
+}
 use futures::{Stream, StreamExt};
 use hmac::{Hmac, Mac};
 use prost::Message;
@@ -281,7 +292,7 @@ impl FlightSqlService for FlightSql {
         self.verify_auth(&request)?;
         let frame = self
             .ctx
-            .sql(&command.query)
+            .sql_with_options(&command.query, read_only())
             .await
             .map_err(|e| Status::invalid_argument(e.to_string()))?;
         let schema: SchemaRef = Arc::new(frame.schema().as_arrow().clone());
@@ -313,7 +324,7 @@ impl FlightSqlService for FlightSql {
         let sql = self.open_ticket(&ticket.statement_handle)?;
         let frame = self
             .ctx
-            .sql(&sql)
+            .sql_with_options(&sql, read_only())
             .await
             .map_err(|e| Status::invalid_argument(e.to_string()))?;
         let schema: SchemaRef = Arc::new(frame.schema().as_arrow().clone());
@@ -459,6 +470,47 @@ mod tests {
         // Forged ticket: refused before anything executes.
         let mut good = client(&addr, &token_hex).await;
         assert!(good.do_get(Ticket::new(b"forged.ticket".to_vec())).await.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// spec/flight-sql.md requirement 5: writes are refused at the executor. A statement that
+    /// would define a table (and so read any file the process can), write into the snapshot
+    /// folder, or change the session is refused when it is planned, and afterwards the folder
+    /// and the table are as they were.
+    #[tokio::test]
+    async fn the_executor_refuses_writes() {
+        let dir = std::env::temp_dir().join(format!("vt-flight-ro-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        write_fixture(&dir);
+        let token_hex = "00".repeat(32);
+        let (addr, _handle) = serve_on(dir.to_string_lossy().into_owned(), 0, token_hex.clone())
+            .await
+            .unwrap();
+        let addr = addr.to_string();
+        let mut good = client(&addr, &token_hex).await;
+        let out = dir.join("out.csv");
+        for sql in [
+            "CREATE EXTERNAL TABLE leak STORED AS CSV LOCATION '/etc/passwd'".to_string(),
+            "CREATE TABLE copied AS SELECT a FROM cold".to_string(),
+            "INSERT INTO cold VALUES (9, 'z')".to_string(),
+            "SET datafusion.execution.batch_size = 1".to_string(),
+            format!("COPY (SELECT a FROM cold) TO '{}'", out.display()),
+        ] {
+            assert!(good.execute(sql.clone(), None).await.is_err(), "not refused: {sql}");
+        }
+        assert!(good.execute("SELECT * FROM leak".to_string(), None).await.is_err());
+        let files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(files, vec![std::ffi::OsString::from("cold.parquet")]);
+        let info = good.execute("SELECT a FROM cold".to_string(), None).await.unwrap();
+        let ticket = info.endpoint.iter().next().unwrap().ticket.clone().unwrap();
+        let mut stream = good.do_get(ticket).await.unwrap();
+        let mut rows = Vec::new();
+        while let Some(item) = stream.next().await {
+            let batch = item.unwrap();
+            let col = batch.column(0).as_any().downcast_ref::<Int64Array>().unwrap();
+            rows.extend((0..col.len()).map(|i| col.value(i)));
+        }
+        assert_eq!(rows, vec![1, 2, 3]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
