@@ -143,7 +143,6 @@ import {
 import {
   REGISTRANT_STATUSES,
   associationRecordEntity,
-  liveAssociations,
   publicEntity,
   registrantEntity,
   tierDigest,
@@ -228,6 +227,7 @@ const text = (x: unknown): x is string => typeof x === 'string' && x !== '';
 const fields = (b: unknown, names: readonly string[]): boolean =>
   obj(b) && JSON.stringify(Object.keys(b).sort()) === JSON.stringify([...names].sort());
 const sorted = (xs: readonly string[]): boolean => xs.every((x, i) => i === 0 || xs[i - 1]! <= x);
+const ascending = (xs: readonly string[]): boolean => xs.every((x, i) => i === 0 || xs[i - 1]! < x);
 const HASH = /^[0-9a-f]{64}$/;
 /** Upstream's `add-authority-peer` peer id. */
 const PEER_ID = /^[A-Za-z0-9]{16,128}$/;
@@ -254,11 +254,21 @@ function named(r: Rec, role: string, held: PenLog, then: (t: Rec) => Verdict): V
   return t ? then(t) : { pending: `${ts[0]} is not held yet` };
 }
 
-/** Whether `author` is the user a live association of `registrant` names by its device key. */
-const signsFor = (held: PenLog, author: string, registrant: string): boolean =>
-  liveAssociations(held).some(
-    (a) => a.body.registrant === registrant && userIdOf(a.body.deviceKey) === author,
-  );
+/**
+ * Whether `author` is `voter`, or a user an association of it names by its device key: one held now
+ * or removed since. A removal is not read here, because a record signed before it may arrive after it,
+ * and two peers that took the two in different orders would then hold different votes. Which signed
+ * votes count is decided over the whole log, by when the block was witnessed (`election/countable.ts`;
+ * ADR-0005, amendment of 2026-12-28). An association not held yet may still arrive, so its record waits.
+ */
+const signsFor = (held: PenLog, author: string, voter: string): Verdict =>
+  author === voter ||
+  held.ofConcept(key(ASSOCIATION)).some((a) => {
+    const b = a.body as AssociationBody;
+    return b.registrant === voter && userIdOf(b.deviceKey) === author;
+  })
+    ? 'valid'
+    : { pending: `no association of ${voter} with the device ${author} is held yet` };
 
 const officer = (e: ElectionBody, r: Rec): Verdict =>
   ok(e.officers.includes(r.author), `${r.author} is not an officer of this election`);
@@ -1820,8 +1830,10 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
       return shaped(r, ['event', 'at', 'block'], () => {
         const [id] = targets(r, 'seals');
         const block = id === undefined ? undefined : held.get(id);
-        if (id === undefined || !block || block.concept !== key(VOTE_BLOCK) || b.block !== id)
-          return ok(false, 'a block stamp names its block');
+        if (id === undefined || b.block !== id) return refused('a block stamp names its block');
+        // The stamp and its block come from different peers: a stamp that is first waits.
+        if (!block) return { pending: `${id} is not held yet` };
+        if (block.concept !== key(VOTE_BLOCK)) return refused('a block stamp names its block');
         return election(held, (block.body as BlockBody).election, (e) =>
           all(
             () => ok(only(r, 'seals', id), 'a block stamp names only its block'),
@@ -2075,19 +2087,15 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
             ),
           () => ok(sorted(votes) && sorted(voters), 'votes and voters are each sorted'),
           () => ok(new Set(voters).size === voters.length, 'no voter twice'),
-          // The pool writes a block once, as its first voter: another voter of it cannot write it again.
-          // A daemon's voter is a registrant and signs as its associated device (`signsFor`).
-          () =>
-            ok(
-              voters[0] === r.author || signsFor(held, r.author, voters[0] as string),
-              'its author is its first voter',
-            ),
           () =>
             ok(
               r.entity === `${id}/${ballot.id}/block`,
               "a block's entity is <election>/<ballot>/block",
             ),
           () => ok(r.refs.length === 0, 'a block names no record'),
+          // The pool writes a block once, as its first voter: another voter of it cannot write it again.
+          // A daemon's voter is a registrant and signs as its associated device (`signsFor`).
+          () => signsFor(held, r.author, voters[0] as string),
         );
       });
     }),
@@ -2100,11 +2108,6 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           ok(
             [b.election, b.ballot, b.block, b.voter].every(text),
             'it names an election, a ballot, a block and a voter',
-          ),
-        () =>
-          ok(
-            r.author === b.voter || signsFor(held, r.author, b.voter),
-            'its author is its voter or a device of its voter',
           ),
         () =>
           ok(
@@ -2123,16 +2126,24 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
               'it is of a block of its election and ballot that holds its voter',
             );
           }),
+        () => signsFor(held, r.author, b.voter),
       );
     }),
 
   [key(RESULT_SEAL)]: (r, held) =>
-    shaped(r, ['election', 'root'], () => {
+    shaped(r, ['election', 'root', 'blocks', 'removals'], () => {
       const b = r.body as ResultBody;
       return election(held, b.election, (e, id) =>
         all(
           () => officer(e, r),
           () => ok(typeof b.root === 'string' && HASH.test(b.root), 'it seals a tally root'),
+          () =>
+            ok(
+              [b.blocks, b.removals].every(
+                (x) => strings(x) && x.every((i) => HASH.test(i)) && ascending(x),
+              ),
+              'it lists blocks and removals by id, sorted, none twice',
+            ),
           () => ok(r.entity === `${id}/result`, "a result's entity is <election>/result"),
           () => ok(only(r, 'seals', id), 'it seals its election'),
         ),

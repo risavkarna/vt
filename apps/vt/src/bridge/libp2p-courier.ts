@@ -26,6 +26,7 @@ import { createLibp2pNode } from '@optimystic/db-p2p';
 import type { Rec } from '@cosys/meta';
 
 import {
+  NotKept,
   CourierError,
   MAX_RECORD_BYTES,
   Mailboxes,
@@ -111,7 +112,9 @@ export async function joinLibp2p<B = unknown>(
       }
       try {
         await onArrival(m.record as Rec<B>);
-      } catch {
+      } catch (e) {
+        // Not kept, so not answered `ok`: the sender offers it again.
+        if (e instanceof NotKept) return void stream.abort(e);
         // What this party does with a record is its own business; it arrived.
       }
       stream.send(new TextEncoder().encode(OK));
@@ -125,7 +128,8 @@ export async function joinLibp2p<B = unknown>(
     if (to === party) {
       try {
         await onArrival(JSON.parse(json) as Rec<B>);
-      } catch {
+      } catch (e) {
+        if (e instanceof NotKept) return 'unreachable';
         // It arrived.
       }
       return 'delivered';

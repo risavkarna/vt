@@ -334,5 +334,16 @@ next family holds upstream's own signatures, CIDs and secp256k1 keys, which vt r
 conversion carries them is written up for a decision first
 (`docs/review/2026-12-17-conversion-crypto-columns.md`).
 
-E7 stays on the list with two findings for a founder decision, written in
-`docs/review/2026-12-17-e7-findings.md`.
+E7 stays on the list. Of its two findings (`docs/review/2026-12-17-e7-findings.md`) the first is
+settled for the result: a sealed result lists its blocks, so nothing that arrives later moves it
+(ADR-0004, amendment of 2026-12-28). The second, one officer signing two rolls, still waits for a
+founder decision.
+
+Since 2026-12-28 four tests keep what a review by the Sereus team found missing.
+`what-counts.test.ts`: a block without a quorum of stamps from before the close never counts (E4), a
+sealed result does not move and two sealed lists are a conflict (E5), and a consent and the removal
+of its device may arrive in either order (H6). `waiting.test.ts`: what waits at a door survives a
+restart, and an arrival that could not be kept is not acknowledged (C6). `vote-delivery.test.ts`, on
+daemons: a vote is `sent` only when an officer holds it, any member delivers the block (C6), and the
+voters of a block one member never consented to pool again, sealed afresh, and count once (E3). C6
+rests on fair delivery, stated in ADR-0010's amendment of the same date.

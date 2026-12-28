@@ -18,6 +18,7 @@ import { bytesToHex, signingPublicKey } from '@cosys/crypto';
 import { PenLog, targets, type Rec } from '@cosys/meta';
 
 import {
+  ASSOCIATION,
   ADMIN,
   ADMIN_CANCELLATION,
   ADMIN_PROPOSAL,
@@ -47,7 +48,6 @@ import {
   thresholdsOf,
   type RosterEntry,
 } from '../governance/admin';
-import { liveAssociations } from '../election/registrant';
 import { found as founding, userIdOf } from '../governance/found';
 import { acceptedInvitees, inviteeOf, type Invitee } from '../governance/invite';
 import { Directory, Signer } from '../signing';
@@ -190,15 +190,16 @@ export function directoryOf(log: PenLog, officer?: { id: string; key: string }):
 }
 
 /**
- * `directoryOf` with each live association's device key, under the user id the key names: how a
+ * `directoryOf` with the device key of every association held, a removed one's too (`signsFor`), under the user id the key names: how a
  * voter's device signs a vote block and its consent to it (track 5). Only those records are checked
  * against it; anything else a device writes still reaches the officer through peer-sync.
  */
 export function deviceDirectoryOf(log: PenLog): Directory {
   const dir = directoryOf(log);
-  for (const a of liveAssociations(log))
+  for (const a of log.ofConcept(key(ASSOCIATION)))
     try {
-      dir.add(userIdOf(a.body.deviceKey), a.body.deviceKey, 'person');
+      const deviceKey = String(bodyOf(a).deviceKey);
+      dir.add(userIdOf(deviceKey), deviceKey, 'person');
     } catch {
       // a name already held keeps its key
     }

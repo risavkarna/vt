@@ -3,11 +3,10 @@
  *
  * Upstream's `ElectionResultsEngine.getElectionResults`, over the records a peer holds: no results
  * before k keyholders have released good shares (`awaiting-keys`), then a fold over the vote
- * blocks of the election in id order. A block counts when its votes and voters agree in number and
- * every voter of it has consented to it (a VOTE_BLOCK_VOTER naming the block and the voter, signed
- * by the voter's associated device, as its validator checks); else its votes are
- * excluded. A vote that does not open, or opens to no answers, is invalid. A voter already counted
- * on a ballot has the later block excluded (law T8).
+ * blocks of the election that count. `countable.ts` says which: whole, witnessed before the close,
+ * and no voter counted already; the votes of any other block are excluded. A vote that does not
+ * open, or opens to no answers, is invalid. Once a quorum of officers has sealed a list of blocks,
+ * the count is over that list, whatever arrives after (law E7).
  *
  * The roots are vt's own: `blockRoot` hashes the sorted ids of the blocks read, and `tallyRoot`
  * hashes the election, the block root and the histogram. A published tally is an officer's
@@ -18,9 +17,9 @@
 
 import type { PenLog, Rec } from '@cosys/meta';
 
-import { KEY_RELEASE, RESULT_SEAL, VOTE_BLOCK, VOTE_BLOCK_VOTER, key } from '../concepts';
+import { KEY_RELEASE, RESULT_SEAL, key } from '../concepts';
 import { canonicalJson, sha256 } from '../records';
-import type { BlockBody } from './count';
+import { judgeBlocks, removalIds, sealedList, soundIn } from './countable';
 import { electionIn } from './election';
 import { identifierOf, openVotes, releasedSecret } from './keys';
 import { witnessedAt } from './witness';
@@ -56,7 +55,11 @@ export type Results =
       readonly status: 'tallied';
       readonly electionId: string;
       readonly revision: number;
+      /** How many blocks count. */
       readonly blockCount: number;
+      /** The blocks that count, by id, sorted, and the device removals taken into account. */
+      readonly blocks: readonly string[];
+      readonly removals: readonly string[];
       readonly totals: {
         readonly valid: number;
         readonly invalid: number;
@@ -112,26 +115,24 @@ export function resultsOf(log: PenLog, electionId: string): Results {
   const releasers = goodReleasers(log, electionId);
   const secret = releasers.size >= e.keyholderNeed ? releasedSecret(log, e, electionId) : null;
   if (!secret) return { status: 'awaiting-keys', electionId, releasedCount: releasers.size };
+  const sealed = sealedList(log, e, electionId);
   const closedAt = witnessedAt(log, e, electionId, 'polls_closed');
   const cutoff = closedAt === null ? e.castingCloses : Math.min(closedAt, e.castingCloses);
   try {
-    const consent = new Set(
-      log
-        .ofConcept(key(VOTE_BLOCK_VOTER))
-        .filter((r) => bodyOf(r).election === electionId)
-        .map((r) => `${String(bodyOf(r).block)}\u0000${String(bodyOf(r).voter)}`),
-    );
-    const blocks = log
-      .ofConcept(key(VOTE_BLOCK))
-      .filter(
-        (r) => bodyOf(r).election === electionId && r.stamp >= e.castingOpens && r.stamp < cutoff,
-      )
-      .sort((a, b) => (a.id < b.id ? -1 : 1)) as Rec<BlockBody>[];
+    // Once a quorum of officers sealed a list, its blocks and no others; before that, every block
+    // held, judged by its consents and its witnesses (`countable.ts`).
+    const judged = sealed
+      ? soundIn(sealed, log, e, electionId)
+      : judgeBlocks(log, e, electionId, cutoff);
+    const blocks = judged
+      .filter((x) => x.state === 'counts')
+      .map((x) => x.block)
+      .sort((x, y) => (x.id < y.id ? -1 : 1));
+    const removals = sealed ? sealed.removals : removalIds(log);
     const ballots = new Map<
       string,
       { votes: number; valid: number; invalid: number; excluded: number }
     >();
-    const counted = new Map<string, Set<string>>();
     const counts = new Map<string, number>();
     const opened: Opened[] = [];
     for (const r of blocks) {
@@ -139,18 +140,6 @@ export function resultsOf(log: PenLog, electionId: string): Results {
       const row = ballots.get(b.ballot) ?? { votes: 0, valid: 0, invalid: 0, excluded: 0 };
       ballots.set(b.ballot, row);
       row.votes += b.votes.length;
-      const seen = counted.get(b.ballot) ?? new Set<string>();
-      counted.set(b.ballot, seen);
-      const whole =
-        b.votes.length === b.voters.length &&
-        new Set(b.voters).size === b.voters.length &&
-        b.voters.every((v) => consent.has(`${r.id}\u0000${v}`)) &&
-        !b.voters.some((v) => seen.has(v));
-      if (!whole) {
-        row.excluded += b.votes.length;
-        continue;
-      }
-      b.voters.forEach((v) => seen.add(v));
       const choices = openVotes(secret, b.votes, electionId, b.ballot);
       for (const choice of choices) {
         const answers = choice === null ? null : answersOf(choice);
@@ -167,6 +156,22 @@ export function resultsOf(log: PenLog, electionId: string): Results {
           }
       }
     }
+    // The root is over what counts: what was left out grows as late blocks arrive.
+    const histogram = [...counts.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+    const sums = [...ballots.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([ballotId, r]) => [ballotId, r.valid, r.invalid]);
+    const blockRoot = sha256(canonicalJson(blocks.map((r) => r.id)));
+    const tallyRoot = sha256(
+      canonicalJson({ election: electionId, revision: 0, blockRoot, ballots: sums, histogram }),
+    );
+    for (const { block, state } of judged) {
+      if (state === 'counts') continue;
+      const row = ballots.get(block.body.ballot) ?? { votes: 0, valid: 0, invalid: 0, excluded: 0 };
+      ballots.set(block.body.ballot, row);
+      row.votes += block.body.votes.length;
+      row.excluded += block.body.votes.length;
+    }
     const rows: BallotCount[] = [...ballots.entries()]
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([ballotId, r]) => ({ ballotId, ...r }));
@@ -178,17 +183,14 @@ export function resultsOf(log: PenLog, electionId: string): Results {
       }),
       { valid: 0, invalid: 0, excluded: 0 },
     );
-    const blockRoot = sha256(canonicalJson(blocks.map((r) => r.id)));
-    const histogram = [...counts.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
-    const tallyRoot = sha256(
-      canonicalJson({ election: electionId, revision: 0, blockRoot, ballots: rows, histogram }),
-    );
     return {
       status: 'tallied',
       electionId,
       // Upstream numbers an election's first revision 0, and a daemon election has one.
       revision: 0,
       blockCount: blocks.length,
+      blocks: blocks.map((r) => r.id),
+      removals,
       totals,
       ballots: rows,
       counts,
@@ -220,7 +222,9 @@ export function publication(
   const seal = sealsOf(log, r.electionId)[0];
   if (!seal)
     return { found: false, signatureValid: false, treeOk: false, matchesRecomputed: false };
-  const matches = bodyOf(seal).root === r.tallyRoot;
+  // A quorum of officers sealed one list, and this peer's count from it gives the root they signed.
+  const e = electionIn(log, r.electionId);
+  const matches = e !== null && sealedList(log, e, r.electionId)?.root === r.tallyRoot;
   return { found: true, signatureValid: true, treeOk: true, matchesRecomputed: matches };
 }
 

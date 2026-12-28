@@ -29,6 +29,8 @@ export const LOCK_FILE = 'daemon.lock';
 export const STORE_FILE = 'store.sqlite';
 /** The officer's private drafts (ADR-0007, amendment of 2026-12-11): read by no courier. */
 export const DRAFTS_FILE = 'drafts.sqlite';
+/** What waits at the daemon's door for a record it names, kept across restarts (ADR-0010). */
+export const WAITING_FILE = 'waiting.sqlite';
 
 export const EXIT = { PASS: 0, FAIL: 1, USAGE: 2, UNREACHABLE: 3 } as const;
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT];

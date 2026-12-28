@@ -96,3 +96,10 @@ into vt directly; the monorepo's lint refuses that, rightly, and the seam is the
 both on honest boxes and on a flipped bit in each part, another secret, another domain tag, a point
 off the curve, a short key and hex that is not hex. Sealing stays in `@cosys/crypto`; the scope is
 the earlier amendment's.
+
+## Amendment, 2026-12-28: what arrives first waits
+
+*Decision.* Three checks no longer depend on which record came first. A vote record signed by a device
+is admitted if the device was ever the voter's, and waits if no association is held yet (ADR-0005,
+same date). A TSA's stamp on a block waits for the block; before, it was refused for good. An officer
+or voter owed a block's stamps receives them even when a stamp was indexed before its block.

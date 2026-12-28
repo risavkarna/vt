@@ -5,8 +5,8 @@
  * deadlines are witness seals instead (ADR-0003): a TSA the election declares stamps polls closed,
  * and keyholders release only after that stamp. On a daemon the officer's peer holds one such
  * TSA: its own key in the peer's `secrets/`, declared with each election it makes, stamping polls
- * closed once its clock passes the election's casting close. The same poll sweeps blocks: every
- * block of an open election this TSA has not timestamped gets its token, covering blocks whose
+ * closed once its clock passes the election's casting close. The same poll, and the arrival of a
+ * vote, sweeps blocks: every whole block of an open election this TSA has not stamped gets its token, covering blocks whose
  * voter side fetched none (the vote-integrity branch's officer sweeper). An RFC 3161 TSA goes
  * behind the same witness box later (`src/time/tsa.ts`).
  *
@@ -20,6 +20,8 @@ import { bytesToHex, generateSigningKey, hexToBytes, signingPublicKey } from '@c
 import type { PenLog, Rec } from '@cosys/meta';
 
 import { ELECTION_WITNESS, WITNESS_STAMP, key } from '../concepts';
+import type { BlockBody } from '../election/count';
+import { wholeness } from '../election/countable';
 import { electionIn } from '../election/election';
 import {
   stamp,
@@ -38,6 +40,8 @@ const FILE = 'witness.key';
 
 /** How often an officer's daemon looks for polls to stamp closed. */
 export const WITNESS_POLL_MS = 1000;
+/** How soon after a vote arrives it looks for blocks to stamp: votes come in groups. */
+export const WITNESS_SOON_MS = 100;
 
 /** This peer's TSA key, made on first use, 0600 in its `secrets/`. */
 export function witnessKey(peer: Peer): { readonly name: string; readonly key: string } {
@@ -78,8 +82,24 @@ function due(log: PenLog, me: string, now: number): string[] {
 }
 
 /**
+ * The blocks of an election this TSA has still to stamp and may: those whose every voter has
+ * consented. A stamp then says when a block became whole, so a voter who holds a consent back, and
+ * gives it once the others have pooled again, gets a later time than the block that replaced it
+ * (ADR-0005, amendment of 2026-12-28).
+ */
+function wholeUnstamped(log: PenLog, election: string, tsa: string): string[] {
+  const due = unstampedBlocks(log, election, tsa);
+  if (due.length === 0) return due;
+  const whole = wholeness(log, election);
+  return due.filter((id) => {
+    const block = log.get(id);
+    return block !== undefined && whole(block as Rec<BlockBody>, Infinity);
+  });
+}
+
+/**
  * Stamps polls closed for every election of this peer's TSA that is due, and sweeps a timestamp
- * token onto every block of an open election this TSA has not stamped; returns how many records
+ * token onto every whole block of an open election this TSA has not stamped; returns how many records
  * were written. Each stamp is checked as any arrival is before it is written.
  */
 export async function stampDue(peer: Peer, now = Date.now()): Promise<number> {
@@ -90,7 +110,7 @@ export async function stampDue(peer: Peer, now = Date.now()): Promise<number> {
   const blocks = new Set<string>();
   for (const id of elections) {
     const e = electionIn(log, id);
-    if (e) for (const b of unstampedBlocks(log, id, name)) blocks.add(b);
+    if (e) for (const b of wholeUnstamped(log, id, name)) blocks.add(b);
   }
   // Blocks of elections whose polls are still open are swept too, not only due ones.
   for (const r of log.records()) {
@@ -99,7 +119,7 @@ export async function stampDue(peer: Peer, now = Date.now()): Promise<number> {
     if (b.tsa !== name || elections.includes(b.election)) continue;
     const e = electionIn(log, b.election);
     if (!e || now < e.castingOpens) continue;
-    for (const x of unstampedBlocks(log, b.election, name)) blocks.add(x);
+    for (const x of wholeUnstamped(log, b.election, name)) blocks.add(x);
   }
   if (elections.length === 0 && blocks.size === 0) return 0;
   const secret = secretOf(peer);

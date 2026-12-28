@@ -28,6 +28,7 @@ import {
   castElection,
   deviceFor,
   e,
+  stamps,
   wholeElection,
 } from '../support/election';
 
@@ -51,7 +52,7 @@ keeps(
 
     // A second block naming the same voters is excluded; no one is counted twice.
     const again = blockRecord(EID, 'chair', votersOf(['v1', 'v2', 'v3']), 'v1', 22);
-    const withAgain = log.append(again);
+    const withAgain = log.append(again).appendAll(stamps(again.id, 22));
     const t = tally(withAgain, ELECTION, EID, ['v1', 'v2', 'v3']);
     expect(t?.disputed).toEqual(['v1', 'v2', 'v3']);
     expect(sum(t?.counts.chair ?? {})).toBe(3);
@@ -61,7 +62,7 @@ keeps(
 
     // A block naming one voter twice is not counted either; the door refuses it as well.
     const twice = blockRecord(EID, 'chair', votersOf(['v1', 'v1', 'v2']), 'v1', 22);
-    const t2 = tally(log.append(twice), ELECTION, EID, ['v1', 'v2', 'v3']);
+    const t2 = tally(log.append(twice).appendAll(stamps(twice.id, 22)), ELECTION, EID, ['v1', 'v2', 'v3']);
     expect(sum(t2?.counts.chair ?? {})).toBe(3);
     expect(t2?.excluded.some((x) => x.block === twice.id && /twice/.test(x.reason))).toBe(true);
 
@@ -114,17 +115,15 @@ keeps(
     const own = signers.get('v1')!.sign(consentRecord(block, 'v1', 'v1', 30));
     expect(validate(own, held, door)).toBe('valid');
 
-    // A device with no association cannot consent for the voter...
+    // A device with no association cannot consent for the voter: its consent waits outside every
+    // view, since the association may still arrive...
+    const waits = { pending: `no association of v1 with the device ${device.name} is held yet` };
     const unassociated = device.sign(consentRecord(block, 'v1', device.name, 30));
-    expect(validate(unassociated, held, door)).toEqual({
-      refused: 'its author is its voter or a device of its voter',
-    });
+    expect(validate(unassociated, held, door)).toEqual(waits);
     // ...nor write the block as the voter's first voter.
     const theirs = blockRecord(EID, 'chair', entries, device.name, 21);
     const signedBlock = device.sign(theirs);
-    expect(validate(signedBlock, PenLog.of<unknown>([e, theirs]), door)).toEqual({
-      refused: 'its author is its first voter',
-    });
+    expect(validate(signedBlock, PenLog.of<unknown>([e, theirs]), door)).toEqual(waits);
 
     // With the association in the log, the same device's consent and block are valid.
     const associated = held.append(association);
@@ -151,7 +150,7 @@ keeps(
       .append(stamp('t1', EID, 'polls_closed', 30))
       .append(stamp('t2', EID, 'polls_closed', 30));
     for (const h of HOLDERS.slice(0, 2)) base = base.append(h.release(base, 30));
-    const noConsent = base.append(countBlock);
+    const noConsent = base.append(countBlock).appendAll(stamps(countBlock.id, 21));
     const before = resultsOf(noConsent, EID) as Extract<Results, { status: 'tallied' }>;
     expect(before.status).toBe('tallied');
     expect(before.totals.valid).toBe(0);
@@ -184,7 +183,7 @@ keeps(
     // A block naming a voter off the roll is excluded from the tally.
     const log = wholeElection({ v1: 'asha', v2: 'bimal', v3: 'bimal' });
     const rogue = blockRecord(EID, 'chair', votersOf(['ghost', 'v1', 'v2']), 'ghost', 21);
-    const t = tally(log.append(rogue), ELECTION, EID, roll);
+    const t = tally(log.append(rogue).appendAll(stamps(rogue.id, 21)), ELECTION, EID, roll);
     expect(sum(t?.counts.chair ?? {})).toBe(3);
     expect(t?.excluded.some((x) => x.block === rogue.id && /not on the roll/.test(x.reason))).toBe(
       true,
