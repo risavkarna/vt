@@ -16,6 +16,7 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { randomBytes } from '@cosys/crypto';
 import type { Rec } from '@cosys/meta';
 
 import { PAIRING_REVOCATION, key } from '../concepts';
@@ -27,6 +28,13 @@ export const PAIRING_LIFETIME_MS = 14 * 60_000;
 export const UNUSED_GRACE_MS = 10 * 60_000;
 /** A nonce: 16 random bytes, base64url without padding, as upstream makes it. */
 export const NONCE = /^[A-Za-z0-9_-]{8,128}$/;
+/** A fresh nonce, drawn again while it starts with a dash, so no command line reads it as a flag. */
+export function newNonce(random: (n: number) => Uint8Array = randomBytes): string {
+  for (;;) {
+    const nonce = Buffer.from(random(16)).toString('base64url');
+    if (!nonce.startsWith('-')) return nonce;
+  }
+}
 /** A pairing code's prefix, vt's own. */
 export const PAIRING_CODE_PREFIX = 'cosyspair1.';
 

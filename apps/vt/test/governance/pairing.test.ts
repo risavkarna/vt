@@ -16,6 +16,7 @@ import {
   PairedBrowsers,
   UNUSED_GRACE_MS,
   canonical,
+  newNonce,
   revocationRecord,
   revoked,
   stateOf,
@@ -60,4 +61,13 @@ test('a revocation is found by its user and nonce', () => {
   expect(revoked([r], 'u1', 'PairingNonce0001')).toBe(true);
   expect(revoked([r], 'u2', 'PairingNonce0001')).toBe(false);
   expect(revoked([r], 'u1', 'PairingNonce0002')).toBe(false);
+});
+
+test('a fresh nonce never starts with a dash, so a command line never reads it as a flag', () => {
+  // 0xf8 is the byte whose first six bits are base64url's dash; the first two draws start with it.
+  const first = [0xf8, 0xfb, 0x00];
+  let draws = 0;
+  const nonce = newNonce((n) => new Uint8Array(n).fill(first[draws++] ?? 0));
+  expect(draws).toBe(3);
+  expect(nonce).toBe('A'.repeat(22));
 });
