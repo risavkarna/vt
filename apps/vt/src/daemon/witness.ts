@@ -62,8 +62,7 @@ const secretOf = (peer: Peer): Uint8Array =>
 /** The elections this peer's TSA was declared for whose polls closed by `now`, still unstamped. */
 function due(log: PenLog, me: string, now: number): string[] {
   const out: string[] = [];
-  for (const r of log.records()) {
-    if (r.concept !== key(ELECTION_WITNESS)) continue;
+  for (const r of log.ofConcept(key(ELECTION_WITNESS))) {
     const b = r.body as WitnessBody;
     if (b.tsa !== me) continue;
     const e = electionIn(log, b.election);
@@ -113,8 +112,7 @@ export async function stampDue(peer: Peer, now = Date.now()): Promise<number> {
     if (e) for (const b of wholeUnstamped(log, id, name)) blocks.add(b);
   }
   // Blocks of elections whose polls are still open are swept too, not only due ones.
-  for (const r of log.records()) {
-    if (r.concept !== key(ELECTION_WITNESS)) continue;
+  for (const r of log.ofConcept(key(ELECTION_WITNESS))) {
     const b = r.body as WitnessBody;
     if (b.tsa !== name || elections.includes(b.election)) continue;
     const e = electionIn(log, b.election);
