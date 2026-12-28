@@ -41,6 +41,7 @@ import { runCli, type Caller } from '../src/cli/cli';
 import type { Role } from '../src/ctl/protocol';
 import { handle } from '../src/daemon/peer';
 import { runDaemon, type Daemon } from '../src/daemon/main';
+import { POOL_MIN } from '../src/election/count';
 import { userIdOf } from '../src/governance/found';
 import { Vault } from '../src/vault';
 
@@ -97,6 +98,8 @@ const EVERY = Number(values.every);
 /** Voters cast and send once voting opens (`--vote`). */
 const VOTE = values.vote === true;
 const POOL_GROUP = Math.max(3, Number(values.group));
+/** How long after a group's first vote is sent the next group waits for the rest of it. */
+const STRAGGLER_MS = 5_000;
 const SPREAD_MS = Number(values['spread-ms']);
 const VOTES = Number(values.votes);
 const VT_DIR = fileURLToPath(new URL('../', import.meta.url));
@@ -417,14 +420,17 @@ async function vote(
   let resent = 0;
   /** Voters whose officer said their block counts: whole and witnessed. */
   let counted = 0;
+  let late = 0;
+  let alone = 0;
   let waits: number[] = [];
   const every: number[] = [];
   const cpu0 = cpuNow();
+  const loop0 = performance.eventLoopUtilization();
   const report = (): void => {
     if (voted === windowFrom) return;
     if (
       (voted & (voted - 1)) !== 0 &&
-      !(EVERY > 0 && voted % EVERY < POOL_GROUP && voted - windowFrom >= EVERY) &&
+      !(EVERY > 0 && voted - windowFrom >= EVERY) &&
       voted !== total
     )
       return;
@@ -504,22 +510,51 @@ async function vote(
   await Promise.all(
     queues.map(async (groups) => {
       let carry: string[] = [];
+      /** Voters still in a send from an earlier group, each until it ends. */
+      const behind = new Set<Promise<void>>();
       for (let k = 0; k < groups.length || carry.length > 0; k++) {
         const g = [...carry, ...(groups[k] ?? [])];
-        const done = await Promise.all(
-          g.map(async (label, x) => {
+        carry = [];
+        const going = new Set<Promise<void>>();
+        let first: () => void = () => {};
+        const answered = new Promise<void>((done) => (first = done));
+        for (const [x, label] of g.entries()) {
+          const one = (async () => {
             if (SPREAD_MS > 0) await sleep((x * SPREAD_MS) / g.length);
-            return attempt(label);
+            const done = await attempt(label);
+            first();
+            if (!done) carry.push(label);
+            else if (OFFLINE) await stopVoter(label);
+            report();
+          })();
+          going.add(one);
+          behind.add(one);
+          void one.finally(() => {
+            going.delete(one);
+            behind.delete(one);
+          });
+        }
+        // A voter slower than the pool's quiet window misses its group's pool, and fewer than three
+        // cannot form another. They wait for the next group, as voters do, rather than hold it up
+        // until voting closes (2026-12-28: one such voter stopped a 4,096-voter run).
+        const all = Promise.all([...going]).then(() => {});
+        await Promise.race([
+          all,
+          answered.then(async () => {
+            do await sleep(STRAGGLER_MS);
+            while (going.size >= POOL_MIN);
           }),
-        );
-        carry = g.filter((_, x) => !done[x]);
-        if (OFFLINE) for (const label of g.filter((_, x) => done[x])) await stopVoter(label);
-        report();
+        ]);
+        if (going.size > 0) late += going.size;
       }
+      // After the last group nobody else comes: whoever is left has nobody to pool with (#3).
+      const end = Date.now() + 90_000;
+      while (behind.size > 0 && Date.now() < end) await sleep(250);
+      alone += behind.size;
     }),
   );
   console.log(
-    `vote: ${String(voted)} voters cast, ${String(voted - notSent)} sent, ${String(counted)} counted, ${String(notSent)} not sent after three tries, ${String(resent)} sends tried again`,
+    `vote: ${String(voted)} voters cast, ${String(voted - notSent)} sent, ${String(counted)} counted, ${String(notSent)} not sent after three tries, ${String(resent)} sends tried again, ${String(late)} missed their group's pool and waited for the next, ${String(alone)} left with nobody to pool with`,
   );
   const took = (performance.now() - began) / 1000;
   every.sort((a, b) => a - b);
@@ -531,6 +566,10 @@ async function vote(
   console.log(
     `vote: processor seconds: ${[...cpuNow()].map(([k, v]) => `${k} ${(v - (cpu0.get(k) ?? 0)).toFixed(1)}`).join(', ')}`,
   );
+  // Every voter's daemon shares this thread (`--mode inproc`), disk waits included: near 100% the
+  // waits above are the bench's own queue and not the officers'.
+  const busy = performance.eventLoopUtilization(loop0).utilization;
+  console.log(`vote: the voters' shared thread was busy ${(busy * 100).toFixed(0)}% of the time`);
 }
 
 async function main(): Promise<void> {
