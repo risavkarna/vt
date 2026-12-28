@@ -147,3 +147,26 @@ each member of a pool could read the others' votes by name. That broke law F2.
   difference is that voter's vote. Sealing afresh does not hide it.
 - **The wire changed.** A daemon from before this amendment and one from after it do not pool
   together: the member refuses the other's formation and presents again until voting closes.
+
+## Amendment, 2026-12-30: pools also form while voters keep arriving
+
+The quiet rule alone never closes a pool while voters keep arriving sooner than the quiet window. In a
+simulation with the default 10 s window and a voter every 5 s, nobody's vote was sent until the last
+voter had come, a median wait of about 17 minutes. If they came until voting closed, no vote was sent.
+
+- **A pool also forms without a pause**, once nineteen keys are present (`POOL_FULL`, a largest pool
+  and a smallest one), or once at least three have been for three quiet windows
+  (`POOL_HOLD_WINDOWS`, 30 s by default). The second rule is for voters who arrive steadily but
+  slowly: at one every 9 s, sixteen take more than two minutes to gather.
+- **Such a pool leaves the newest three waiting.** If they are the last to come, the quiet rule pools
+  them. Closing at sixteen instead would leave a seventeenth voter with nobody to pool with.
+- **The quiet window a key asks for counts up to 60 s**, the longest `send` allows. Before, one key
+  asking for more held up everyone on the topic.
+
+What it costs: voters who arrive slowly but steadily now pool in smaller groups, three or four at one
+every 9 s, where a larger pool hides a vote better. That is the size the quiet rule already gives
+voters who arrive just more slowly than the window.
+
+Rejected: closing at sixteen only, which leaves voters at one every 9 s waiting up to about two
+minutes, and counting the longest wait from the first voter alone, which would make a pool of three
+the moment a third arrived.
