@@ -12,6 +12,7 @@ import { expect } from 'vitest';
 import { FINAL_VOTE, VOTE_BLOCK, VOTE_BLOCK_VOTER, key, sharedRegistry, voteDraft } from '../../src/concepts';
 import { draftWindow } from '../../src/election/election';
 import { Rendezvous, blockRecord } from '../../src/election/pool';
+import { formed } from '../support/formed';
 import { keeps } from '../support/law';
 import { ELECTION, EID, castElection, wholeElection } from '../support/election';
 
@@ -38,24 +39,28 @@ keeps(
     const a = blockRecord(
       EID,
       'chair',
-      [
-        { vote: 's1', voter: 'v1' },
-        { vote: 's2', voter: 'v2' },
-        { vote: 's3', voter: 'v3' },
-      ],
-      'v1',
-      21,
+      formed(
+        [
+          { vote: 's1', voter: 'v1' },
+          { vote: 's2', voter: 'v2' },
+          { vote: 's3', voter: 'v3' },
+        ],
+        'v1',
+        21,
+      ),
     );
     const b = blockRecord(
       EID,
       'chair',
-      [
-        { vote: 's3', voter: 'v1' },
-        { vote: 's1', voter: 'v2' },
-        { vote: 's2', voter: 'v3' },
-      ],
-      'v1',
-      21,
+      formed(
+        [
+          { vote: 's3', voter: 'v1' },
+          { vote: 's1', voter: 'v2' },
+          { vote: 's2', voter: 'v3' },
+        ],
+        'v1',
+        21,
+      ),
     );
     expect(a.body).toEqual(b.body);
     expect(a.id).toBe(b.id);

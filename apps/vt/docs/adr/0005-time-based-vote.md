@@ -121,3 +121,25 @@ is not built.
 *Rejected.* Counting the block's own time when no stamp is there: the writer picks it. Dropping only
 the duplicate voter from a block: a block does not say which vote is whose, by design. Letting the
 officer write the block: it would hold each voter beside each vote.
+
+## Amendment, 2026-12-29: members no longer receive who sent which vote
+
+The former handed every member the full list, each sealed vote beside its registrant. The keyholders'
+released shares reach every voter for the count (law F8), and with them any sealed vote opens, so
+each member of a pool could read the others' votes by name. That broke law F2.
+
+- **The former now hands out the formation**: the block's votes and its voters, each sorted on its
+  own, with the user that writes the block and its stamp (`src/election/pool.ts` `Formation`). It is
+  what the block says and nothing more.
+- **A member checks it before it consents** (`formationHolds`): its own vote and registrant are in
+  it, no vote or voter is there twice, both lists are sorted, and the first voter's device is the
+  author when that voter is the member itself. A formation whose lists are not sorted is refused.
+- **What stays open: the former still sees the pairs**, as upstream's does. It gathers them to build
+  the block, so one member of each pool can still read the others' votes by name after the count.
+  Hiding them from the former too needs a different exchange, such as a mix among the members or by
+  the officers, and is not decided.
+- **Two formations of nearly the same voters can still tell.** When a pool breaks up and pools again
+  without one voter, a member that saw both lists of votes can open both after the count, and the
+  difference is that voter's vote. Sealing afresh does not hide it.
+- **The wire changed.** A daemon from before this amendment and one from after it do not pool
+  together: the member refuses the other's formation and presents again until voting closes.

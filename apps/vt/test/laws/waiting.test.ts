@@ -22,6 +22,7 @@ import { blockRecord, consentRecord } from '../../src/election/pool';
 import type { BlockBody } from '../../src/election/count';
 import { Directory, Signer } from '../../src/signing';
 import { EID, GROUP, e } from '../support/election';
+import { formed } from '../support/formed';
 import { keeps } from '../support/law';
 
 const directory = new Directory();
@@ -31,9 +32,11 @@ const block = v1.sign(
   blockRecord(
     EID,
     'chair',
-    ['v1', 'v2', 'v3'].map((voter) => ({ vote: sealVote(GROUP, EID, 'chair', 'asha'), voter })),
-    'v1',
-    22,
+    formed(
+      ['v1', 'v2', 'v3'].map((voter) => ({ vote: sealVote(GROUP, EID, 'chair', 'asha'), voter })),
+      'v1',
+      22,
+    ),
   ),
 ) as Rec<BlockBody>;
 const consent = v1.sign(consentRecord(block, 'v1', 'v1', 22));

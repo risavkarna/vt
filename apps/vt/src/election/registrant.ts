@@ -16,6 +16,7 @@
 import { targets, type PenLog, type Rec } from '@cosys/meta';
 
 import { ASSOCIATION, REGISTRANT, REGISTRANT_PUBLIC, RETRACTION, key } from '../concepts';
+import { userIdOf } from '../governance/found';
 import { canonicalJson, record, sha256 } from '../records';
 import type {
   AssociationDecisionBody,
@@ -235,20 +236,88 @@ export const associate = (
     },
   });
 
-/** The associations no retraction has removed and no re-association has superseded. */
-export function liveAssociations(log: PenLog): Rec<AssociationBody>[] {
-  const gone = new Set(
-    log
-      .records()
-      .flatMap((r) =>
-        r.concept === key(RETRACTION)
-          ? targets(r, 'retracts')
-          : r.concept === key(ASSOCIATION)
-            ? targets(r, 'supersedes')
-            : [],
-      ),
-  );
-  return log.ofConcept(key(ASSOCIATION)).filter((r) => !gone.has(r.id)) as Rec<AssociationBody>[];
+/** The live associations of one state of a log, and the same ones by their registrant. */
+interface LiveIndex {
+  readonly associations: number;
+  readonly retractions: number;
+  readonly live: readonly Rec<AssociationBody>[];
+  readonly byRegistrant: ReadonlyMap<string, readonly Rec<AssociationBody>[]>;
+}
+
+/**
+ * The index of each log's associations, by the log's own array of them (`PenLog.ofConcept`). A log
+ * only ever gains records, so the array and the two counts name what the index was built from, and
+ * a vote block or a consent changes none of them.
+ */
+const indexes = new WeakMap<readonly Rec[], LiveIndex>();
+
+function liveIndex(log: PenLog): LiveIndex {
+  const associations = log.ofConcept(key(ASSOCIATION));
+  const retractions = log.ofConcept(key(RETRACTION));
+  const had = indexes.get(associations);
+  if (
+    had?.associations === associations.length &&
+    had.retractions === retractions.length &&
+    associations.length > 0
+  )
+    return had;
+  const gone = new Set([
+    ...retractions.flatMap((r) => targets(r, 'retracts')),
+    ...associations.flatMap((r) => targets(r, 'supersedes')),
+  ]);
+  const live = associations.filter((r) => !gone.has(r.id)) as Rec<AssociationBody>[];
+  const byRegistrant = new Map<string, Rec<AssociationBody>[]>();
+  for (const a of live) {
+    const of = byRegistrant.get(a.body.registrant);
+    if (of) of.push(a);
+    else byRegistrant.set(a.body.registrant, [a]);
+  }
+  const index = {
+    associations: associations.length,
+    retractions: retractions.length,
+    live,
+    byRegistrant,
+  };
+  indexes.set(associations, index);
+  return index;
+}
+
+/**
+ * The associations no retraction has removed and no re-association has superseded. The array is
+ * shared, and stays the same one until the log gains an association or a retraction.
+ */
+export const liveAssociations = (log: PenLog): readonly Rec<AssociationBody>[] =>
+  liveIndex(log).live;
+
+/** One registrant's live associations, without a pass over everyone's. */
+export const liveAssociationsOf = (
+  log: PenLog,
+  registrant: string,
+): readonly Rec<AssociationBody>[] => liveIndex(log).byRegistrant.get(registrant) ?? [];
+
+/** The users each registrant's devices sign as, by the log's own array of associations and its size. */
+const everDevices = new WeakMap<
+  readonly Rec[],
+  { readonly size: number; readonly of: ReadonlyMap<string, ReadonlySet<string>> }
+>();
+
+/**
+ * Whether an association held, removed since or not, names `author` as a device of `registrant`.
+ * Every vote a door checks asks this, so it is read from an index that only an association changes.
+ */
+export function everDeviceOf(log: PenLog, registrant: string, author: string): boolean {
+  const associations = log.ofConcept(key(ASSOCIATION)) as readonly Rec<AssociationBody>[];
+  let index = everDevices.get(associations);
+  if (index?.size !== associations.length) {
+    const of = new Map<string, Set<string>>();
+    for (const { body } of associations) {
+      const users = of.get(body.registrant) ?? new Set<string>();
+      of.set(body.registrant, users.add(userIdOf(body.deviceKey)));
+    }
+    index = { size: associations.length, of };
+    everDevices.set(associations, index);
+  }
+  return index.of.get(registrant)?.has(author) ?? false;
 }
 
 /**
