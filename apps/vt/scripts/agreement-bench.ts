@@ -31,9 +31,14 @@ import { parseArgs } from 'node:util';
 
 import { bytesToHex, generateSigningKey, hexToBytes, sign, signingPublicKey } from '@cosys/crypto';
 import { multiaddr } from '@multiformats/multiaddr';
-import { Diary } from '@optimystic/db-core';
-import { createLibp2pNode, createNodeNetworkTransactor } from '@optimystic/db-p2p';
 
+import {
+  listensAt,
+  openDiary,
+  readDiary,
+  servingNode,
+  type ServingNode,
+} from '../src/bridge/serving-node';
 import { verifyEd25519 } from '../src/ed25519';
 import { sha256 } from '../src/records';
 
@@ -68,7 +73,6 @@ interface Stream extends AsyncIterable<Uint8Array | { subarray(): Uint8Array }> 
   close(): Promise<void>;
   abort(err: Error): void;
 }
-type Real = Awaited<ReturnType<typeof createLibp2pNode>>;
 
 const utf8 = new TextEncoder();
 let wire = 0;
@@ -108,7 +112,7 @@ class Party {
   readonly rows = new Map<string, Row>();
   /** The promise this party gave for a position of a log. */
   readonly promised = new Map<string, string>();
-  constructor(readonly node: Real) {}
+  constructor(readonly node: ServingNode) {}
 
   row(n: number): Row {
     const body = JSON.stringify({ n, by: this.key, pad: 'x'.repeat(Number(values.bytes)) });
@@ -154,17 +158,14 @@ async function main(): Promise<void> {
     servers.push(p.server);
     proxies.add(p.port);
     // The node announces only its proxy, so no peer learns the way around the delay.
-    const node = await createLibp2pNode({
-      networkName: NETWORK,
-      bootstrapNodes: i === 0 ? [] : [addressOf(parties[0] as Party)],
-      listenAddrs: ['/ip4/127.0.0.1/tcp/0'],
-      announceAddrs: [`/ip4/127.0.0.1/tcp/${String(p.port)}`],
-      clusterSize: NODES,
-      clusterPolicy: { assumedClusterSize: NODES },
-      fretProfile: 'core',
-      ...(RTT > 0 ? { linkRoundTripMs: RTT } : {}),
-    } as unknown as Parameters<typeof createLibp2pNode>[0]);
-    real = portOf(String((node as unknown as Listening).components.transportManager.getAddrs()[0]));
+    const node = await servingNode({
+      network: NETWORK,
+      bootstrap: i === 0 ? [] : [addressOf(parties[0] as Party)],
+      announce: `/ip4/127.0.0.1/tcp/${String(p.port)}`,
+      cohort: NODES,
+      roundTripMs: RTT,
+    });
+    real = portOf(listensAt(node));
     parties.push(new Party(node));
   }
   // Every pair is connected before anything is timed.
@@ -205,29 +206,12 @@ async function main(): Promise<void> {
     return yes.slice(0, NEED);
   };
 
-  const diaries = new Map<Party, Diary<Row>>();
+  const diaries = new Map<Party, Awaited<ReturnType<typeof openDiary<Row>>>>();
   const writers = parties.slice(0, WRITERS);
   if (ARM === 'shared' || ARM === 'own')
     for (const [i, p] of parties.entries()) {
-      const n = p.node as unknown as Parameters<typeof createNodeNetworkTransactor>[0] & {
-        hlcClock: never;
-        blockChangeNotifier: never;
-        peerId: never;
-      };
-      const net = createNodeNetworkTransactor({
-        peerId: n.peerId,
-        keyNetwork: n.keyNetwork,
-        coordinatedRepo: n.coordinatedRepo,
-        storageRepo: n.storageRepo,
-        protocolPrefix: `/optimystic/${NETWORK}`,
-        linkDeadlines: n.linkDeadlines,
-        localChangeNotifier: n.blockChangeNotifier,
-        clock: n.hlcClock,
-      } as Parameters<typeof createNodeNetworkTransactor>[0]);
-      diaries.set(
-        p,
-        await Diary.createOrOpen<Row>(net, ARM === 'own' ? `log-${String(i)}` : 'log'),
-      );
+      const id = ARM === 'own' ? `log-${String(i)}` : 'log';
+      diaries.set(p, await openDiary<Row>(p.node, NETWORK, id));
       // The log exists before anything is timed, so no row pays for creating it.
       if (ARM === 'own' ? i < WRITERS : i === 0) await diaries.get(p)?.append(p.row(-1));
       else await diaries.get(p)?.update();
@@ -301,19 +285,8 @@ async function main(): Promise<void> {
   if (ARM === 'shared' || ARM === 'own') {
     const seen = new Set<string>();
     const reader = parties[NODES - 1] as Party;
-    const n = reader.node as unknown as Parameters<typeof createNodeNetworkTransactor>[0];
-    const net = createNodeNetworkTransactor({
-      peerId: n.peerId,
-      keyNetwork: n.keyNetwork,
-      coordinatedRepo: n.coordinatedRepo,
-      storageRepo: n.storageRepo,
-      protocolPrefix: `/optimystic/${NETWORK}`,
-      linkDeadlines: n.linkDeadlines,
-    } as Parameters<typeof createNodeNetworkTransactor>[0]);
-    for (const id of ARM === 'own' ? writers.map((_, i) => `log-${String(i)}`) : ['log']) {
-      const d = await Diary.open<Row>(net, id);
-      if (d) for await (const r of d.select()) seen.add(r.id);
-    }
+    for (const id of ARM === 'own' ? writers.map((_, i) => `log-${String(i)}`) : ['log'])
+      for (const r of await readDiary<Row>(reader.node, NETWORK, id)) seen.add(r.id);
     held = wrote.filter((r) => seen.has(r.id)).length;
   } else held = wrote.filter((r) => parties.filter((p) => p.rows.has(r.id)).length >= NEED).length;
 
@@ -342,9 +315,6 @@ async function main(): Promise<void> {
   process.exit(0);
 }
 
-interface Listening {
-  readonly components: { readonly transportManager: { getAddrs(): unknown[] } };
-}
 const portOf = (addr: string): number => Number(/tcp\/(\d+)/.exec(addr)?.[1]);
 const addressOf = (p: Party): string => String(p.node.getMultiaddrs()[0]);
 
