@@ -381,6 +381,8 @@ async function vote(
   let voted = 0;
   let notSent = 0;
   let resent = 0;
+  /** Voters whose officer said their block counts: whole and witnessed. */
+  let counted = 0;
   let waits: number[] = [];
   const report = (): void => {
     if (voted === windowFrom) return;
@@ -443,8 +445,9 @@ async function vote(
     try {
       const out = await cli('voter', label, 'send', ...n, ...e, ...vt, ...send);
       // Each ballot of the election answers with its phase.
-      const ballots = Array.isArray(out.ballots) ? (out.ballots as { phase?: unknown }[]) : [];
+      const ballots = Array.isArray(out.ballots) ? (out.ballots as { phase?: unknown; counted?: unknown }[]) : [];
       sent = ballots.length > 0 && ballots.every((b) => b.phase === 'sent');
+      if (sent && ballots.every((b) => b.counted === true)) counted++;
       last = JSON.stringify(out).slice(0, 200);
     } catch (err) {
       last = String(err).slice(0, 200);
@@ -473,7 +476,7 @@ async function vote(
     }),
   );
   console.log(
-    `vote: ${String(voted)} voters cast, ${String(voted - notSent)} sent, ${String(notSent)} not sent after three tries, ${String(resent)} sends tried again`,
+    `vote: ${String(voted)} voters cast, ${String(voted - notSent)} sent, ${String(counted)} counted, ${String(notSent)} not sent after three tries, ${String(resent)} sends tried again`,
   );
 }
 

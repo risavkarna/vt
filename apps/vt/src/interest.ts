@@ -134,8 +134,8 @@ export function signedFor(r: Rec): readonly string[] {
 
 /**
  * The voters a counted record belongs to, or `null` when it is not one: a block's voters, a
- * consent's voter, and the voters of the block a TSA stamped (none while the block is not held; the
- * door holds a stamp back until its block arrives, so a sender holds the block first).
+ * consent's voter, and the voters of the block a TSA stamped: none while the block is not held, and
+ * `Interests` hands such a stamp over with its block.
  */
 export function countedFor(r: Rec, log: PenLog): readonly string[] | null {
   if (r.concept === key(VOTE_BLOCK)) {
@@ -253,6 +253,8 @@ export class Interests {
   /** Records no one owns: every member is owed them. */
   private readonly unowned: Rec[] = [];
   private readonly counted: Rec[] = [];
+  /** Stamps taken in before the block they stamp, by block: its voters are owed them with it. */
+  private readonly early = new Map<string, Rec[]>();
   private readonly all: Rec[] = [];
   /** The users that go by a name beside their own: a registrant to the users it is an alias of. */
   private readonly usersOfName = new Map<string, Set<string>>();
@@ -292,8 +294,14 @@ export class Interests {
       const voters = countedFor(r, this.log);
       if (voters !== null) {
         this.counted.push(r);
+        if (r.concept === key(WITNESS_STAMP)) {
+          const block = String((r.body as { block?: unknown }).block);
+          if (!this.log.has(block)) push(this.early, block, r);
+        }
+        const before = r.concept === key(VOTE_BLOCK) ? (this.early.get(r.id) ?? []) : [];
         for (const v of voters) {
           push(this.byVoter, v, r);
+          for (const s of before) push(this.byVoter, v, s);
           if (r.concept !== key(VOTE_BLOCK)) continue;
           push(this.blocksOf, v, r);
           for (const x of signedFor(r)) {
@@ -390,7 +398,7 @@ export class Interests {
       reach(e.names, this.byOwner);
       reach(e.kind === 'worker' ? this.signers : e.ancestry, this.byOwner);
     } else {
-      for (const r of fresh) if (this.wants(e, r)) out.push(r);
+      for (const r of fresh) if (this.wants(e, r)) out.push(r, ...(this.early.get(r.id) ?? []));
       const newNames = [...e.names].filter((n) => !was.names.has(n));
       if (e.kind === 'member') reach(newNames, this.byVoter);
       reach(newNames, this.byOwner);

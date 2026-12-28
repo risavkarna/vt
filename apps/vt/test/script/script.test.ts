@@ -88,12 +88,14 @@ describe('the stores do not change what the verbs answer (K1, ADR-0010 §4)', ()
     );
     for (const db of opened) db.close();
     // The DKG and the vote seals draw fresh randomness each run, so the group key and the hash of
-    // the sealed blocks differ; ADR-0009 compares random values up to their first showing, and here
+    // the sealed blocks differ, and so does the sealed root, which names the blocks that count
+    // (ADR-0004, amendment of 2026-12-28); ADR-0009 compares random values up to their first showing, and here
     // each shows once.
     const keyless = (o: unknown) =>
       JSON.stringify(o)
         .replace(/"groupKey":"[0-9a-f]+"/g, '"groupKey":"#1"')
-        .replace(/"setHash":"[0-9a-f]+"/g, '"setHash":"#2"');
+        .replace(/"setHash":"[0-9a-f]+"/g, '"setHash":"#2"')
+        .replace(/"(root|tallyRoot)":"[0-9a-f]+"/g, '"$1":"#3"');
     expect(keyless(sqlite)).toBe(keyless(memory));
   });
 });

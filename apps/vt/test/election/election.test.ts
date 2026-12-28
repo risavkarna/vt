@@ -38,7 +38,7 @@ import {
   sealVote,
 } from '../../src/election/keys';
 import { VoterDevice } from '../../src/election/vote';
-import { stamp, witnessedAt } from '../../src/election/witness';
+import { stamp, witnessedAt, stampBlock } from '../../src/election/witness';
 
 const ELECTION: ElectionBody = {
   title: 'Board 2027',
@@ -310,6 +310,7 @@ function election(choices: Readonly<Record<string, string>>): PenLog {
   const { blocks, refused } = formBlocks(finals, ELECTION, EID, roll, 21);
   expect(refused).toEqual([]);
   log = log.appendAll(blocks);
+  for (const b of blocks) for (const t of ['t1', 't2']) log = log.append(stampBlock(t, b.id, 21));
   log = log
     .append(stamp('t2', EID, 'polls_closed', 30))
     .append(stamp('t3', EID, 'polls_closed', 30));
@@ -495,7 +496,8 @@ describe('cast together, counted together (ADR-0004, ADR-0005)', () => {
         voters: ['v1', 'v2', 'v3'],
       },
     };
-    const t = tally(log.append(dup), ELECTION, EID, roll);
+    const both = log.append(dup).appendAll(['t1', 't2'].map((x) => stampBlock(x, dup.id, 22)));
+    const t = tally(both, ELECTION, EID, roll);
     expect(t?.counts).toEqual({ chair: { asha: 1, bimal: 2 } });
     expect(t?.disputed).toEqual(['v1', 'v2', 'v3']);
   });

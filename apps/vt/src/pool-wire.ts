@@ -16,6 +16,8 @@ import { randomBytes } from 'node:crypto';
 import type { Rec } from '@cosys/meta';
 
 import type { CourierBox } from './boxes/courier';
+import type { VoteState } from './daemon/counting';
+import { POOL_MAX } from './election/count';
 import { Rendezvous } from './election/pool';
 import { record } from './records';
 
@@ -32,7 +34,27 @@ export type PoolRequest =
     }
   | { readonly op: 'put'; readonly to: string; readonly envelope: unknown }
   | { readonly op: 'take'; readonly poolKey: string }
-  | { readonly op: 'leave'; readonly poolKey: string };
+  | { readonly op: 'leave'; readonly poolKey: string }
+  /** What an officer holds of a voter's vote in a block, and whether it counts as things stand. */
+  | {
+      readonly op: 'vote';
+      readonly election: string;
+      readonly block: string;
+      readonly voter: string;
+    }
+  /** Which of these voters are in a block that counts on the ballot. */
+  | {
+      readonly op: 'counted';
+      readonly election: string;
+      readonly ballot: string;
+      readonly voters: readonly string[];
+    };
+
+/** What an officer's peer reads from its records to answer `vote` and `counted`. */
+export interface Counts {
+  state(election: string, block: string, voter: string): Promise<VoteState>;
+  counted(election: string, ballot: string, voters: readonly string[]): Promise<readonly string[]>;
+}
 
 type Body = Readonly<Record<string, unknown>>;
 
@@ -48,6 +70,8 @@ export class PoolWire {
   constructor(
     private readonly courier: () => CourierBox | null,
     private readonly now: () => number = Date.now,
+    /** Set on an officer's peer: a peer without it answers `vote` and `counted` with nothing. */
+    private readonly counts?: () => Counts | null,
   ) {
     this.rendezvous = new Rendezvous(now);
   }
@@ -61,7 +85,7 @@ export class PoolWire {
     }
     if (r.concept !== POOL_REQUEST) return false;
     const b = r.body as Body & { readonly request: PoolRequest };
-    const answer = this.serve(b.request);
+    const answer = await this.serve(b.request).catch((): Body => ({ ok: false }));
     await this.courier()
       ?.send(
         String(b.party),
@@ -77,7 +101,7 @@ export class PoolWire {
     return true;
   }
 
-  private serve(q: PoolRequest): Body {
+  private async serve(q: PoolRequest): Promise<Body> {
     switch (q?.op) {
       case 'poll':
         return { ok: true };
@@ -91,6 +115,19 @@ export class PoolWire {
       case 'leave':
         this.rendezvous.leave(q.poolKey);
         return { ok: true };
+      case 'vote': {
+        const c = this.counts?.();
+        if (!c || ![q.election, q.block, q.voter].every((x) => typeof x === 'string'))
+          return { ok: false };
+        return { ok: true, state: await c.state(q.election, q.block, q.voter) };
+      }
+      case 'counted': {
+        const c = this.counts?.();
+        const { voters } = q;
+        // A block holds at most POOL_MAX voters, so no honest member asks about more.
+        if (!c || !Array.isArray(voters) || voters.length > POOL_MAX) return { ok: false };
+        return { ok: true, counted: await c.counted(q.election, q.ballot, voters) };
+      }
       default:
         return { ok: false };
     }

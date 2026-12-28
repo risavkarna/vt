@@ -84,6 +84,8 @@ export interface Peer {
   readonly tap?: () => () => readonly Rec[];
   /** Hands what this peer holds of its networks to the peers it knows there (law C6). */
   readonly replicate?: () => Promise<void>;
+  /** Has the next push offer a party records it said it lacks (`Replicator.reoffer`). */
+  readonly reoffer?: (party: string, ids: readonly string[]) => void;
   /** The vote pool's traffic: the rendezvous on an officer's peer, the asker on a voter's. */
   readonly pool?: PoolWire;
   /** Asks the daemon to stop once the reply is written. */

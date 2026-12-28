@@ -625,3 +625,28 @@ device; the bench cannot show that, so pushes stay one party at a time until a r
 was serialised (intake) without a new replication shape. Sharding by a hash of the voter alone:
 requests would cross officers through the founder for every step. Keeping upstream's founding-only
 `mint` and sending every admission through the founder: the founder stays the bottleneck.
+
+## Amendment, 2026-12-28: `delivered` means kept
+
+*Context.* A record that names one the peer does not hold waits at the door. It waited in memory only,
+and its sender was already told `delivered`, so the sender never offered it again. A restart lost it.
+Under an unfair schedule the same record is never collected, and convergence (law C6) assumes fair
+delivery: every record that waits in a mailbox is collected at least once while it waits. That
+assumption is worth nothing if the receiver then forgets what it collected.
+
+*Decision.* A daemon keeps what waits in `waiting.sqlite`, before the arrival is acknowledged. At boot
+the door reads it back and checks it again with the first arrival. The table is pen only: a record
+that stops waiting gets a second row, and nothing is updated or deleted. No view reads it, and it is
+not a storage box, so both stacks use the same one and `STORAGE_OPS` is unchanged.
+
+When an arrival cannot be kept, the door throws `NotKept` and no courier acknowledges it, so the
+sender offers it again. Any other error still counts as arrived; otherwise one malformed record would
+hold up everything sent after it.
+
+`Replicator.reoffer` hands a party again what it says it lacks, and skips the wait left by an earlier
+failure. `send` uses it (ADR-0005, same date).
+
+*Limits.* A door still keeps at most 10,000 waiting records and sets the rest aside in quarantine with
+the reason. The boxes that wait inside one verb, such as an officer's `peer-sync`, live as long as the
+call and keep nothing. Fair delivery remains an assumption about the network: a party that is never
+online while a record waits for it does not receive it.

@@ -70,3 +70,54 @@ daemons pool the same way, in their own code (`src/election/pool.ts`, `src/pool-
 
 Rejected: letting the rendezvous write the block (it would hold the voter for each vote), and
 letting the former sign the block for all (a record carries one author's signature).
+
+## Amendment, 2026-12-28: witnessed in time, and sent means held
+
+*Context.* A review by the Sereus team, checked against the code, found that a vote block with too
+few witness stamps was counted by the time its own writer gave it, so a block arriving after the
+close could still change a result. It also found that `send` answered `sent` when no officer had the
+vote, that only a block's first voter uploaded it, and that one member who never consented, or who
+was already counted, left up to fifteen others uncounted without telling them.
+
+*Decision (founder, 2026-12-28).*
+
+1. **A block counts only when enough declared TSAs stamped it before the close** (law E4). There is
+   no fallback to the writer's time. An officer's TSA stamps a block once every voter in it has
+   consented, about 100 ms after the last part arrives, and on its one-second poll. A block's
+   witnessed time is therefore the time it was whole.
+2. **A vote sent in time and not witnessed in time does not count.** So a voter is told two things.
+   `sent` means an officer said it holds the block and this voter's consent. `counted` says whether
+   the block counts as things stand.
+3. **Every member carries the block.** The first voter signs it and hands it to the others before
+   any of them consents. Each member stores and sends the block with its own consent. A member
+   without the signed block does not consent.
+4. **A lost block sends its voters back to the pool.** If a consent is still missing 30 seconds after
+   the block formed, or a voter in it was counted elsewhere, `send` pools again. The vote is sealed
+   afresh with a new nonce, because the same sealed text in two blocks would link it to the voters
+   the blocks share (law F2). The former leaves out voters the officer says are counted already, and
+   no member consents beside one.
+5. **A vote no officer holds is `not-sent` with the reason `undelivered`.** Running `send` again asks
+   the officer first and offers it what it lacks, whatever the courier said before. It signs nothing
+   new unless the earlier block cannot count.
+6. **A record signed by a device that was ever the voter's is admitted.** Which consents count is read
+   from the whole log: a device removed before the block was witnessed does not count, one removed
+   after it does. The order in which a consent and a removal arrive no longer matters. A record from a
+   device with no association held waits, and no view reads it.
+
+If an incomplete block becomes whole later, it counts only when none of its voters was counted in a
+block witnessed before it, so nobody is counted twice.
+
+*What stays open.* A member who joins pools and never consents still costs the others 30 seconds and
+a consent prompt each time. Nothing here identifies or excludes that member. The officer that answers
+`counted` can answer falsely, so the answer is a report and not a proof; the proof is the sealed list
+(ADR-0004) and the TSA stamps, which a voter receives with its block.
+
+Any peer that can reach the officer can ask `counted`, so it can learn whether a registrant it can
+name has voted. Which option was chosen stays hidden. Who voted was already readable by any member
+that audits or recounts, since a block names its voters; the question makes it answerable while
+voting is open and without a recount. Asking only with a signed pool membership would close that, and
+is not built.
+
+*Rejected.* Counting the block's own time when no stamp is there: the writer picks it. Dropping only
+the duplicate voter from a block: a block does not say which vote is whose, by design. Letting the
+officer write the block: it would hold each voter beside each vote.

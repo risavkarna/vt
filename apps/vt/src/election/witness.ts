@@ -62,8 +62,8 @@ export function witnessedAt(
  * Block timestamps (the vote-integrity branch's `VoteBlockTimestamp`, here as witnessed stamps
  * on the block): a TSA's token for one committed block. The voter's page asks while the block
  * commits where its flow has one; the officer daemon's sweeper stamps blocks that have none
- * (its witness poll, `daemon/witness.ts`). Until a quorum of declared TSAs has stamped, the
- * block's time for tally purposes is its own stamp, as before.
+ * (its witness poll, `daemon/witness.ts`). A block too few declared TSAs have stamped has no time,
+ * and does not count (ADR-0005, amendment of 2026-12-28): its own stamp is its writer's claim.
  */
 export interface BlockStampBody {
   readonly event: 'block';
@@ -107,13 +107,16 @@ function witnessedFrom(election: ElectionBody, tokens: readonly Attestation[]): 
 }
 
 /**
- * Every block's time at once: the block stamps are read in one pass over the log, so a tally over
- * many blocks costs one pass, not one per block. Each block's time is `blockTime`'s.
+ * Every block's witnessed time at once, or null for one too few TSAs have stamped: the block stamps
+ * are read in one pass over the log, so a count over many blocks costs one pass, not one per block.
  */
-export function blockTimes(log: PenLog, election: ElectionBody): (block: Rec) => number {
+export function witnessedBlocks(
+  log: PenLog,
+  election: ElectionBody,
+): (block: string) => number | null {
   const stamps = new Map<string, Attestation[]>();
-  for (const r of log.records()) {
-    if (r.concept !== key(WITNESS_STAMP) || (r.body as BlockStampBody).event !== 'block') continue;
+  for (const r of log.ofConcept(key(WITNESS_STAMP))) {
+    if ((r.body as BlockStampBody).event !== 'block') continue;
     const at = { by: r.author, at: (r.body as BlockStampBody).at };
     for (const t of new Set(targets(r, 'seals'))) {
       const held = stamps.get(t);
@@ -121,12 +124,7 @@ export function blockTimes(log: PenLog, election: ElectionBody): (block: Rec) =>
       else stamps.set(t, [at]);
     }
   }
-  return (block) => witnessedFrom(election, stamps.get(block.id) ?? []) ?? block.stamp;
-}
-
-/** The time tally judges a block by: its witnessed token time when a quorum stamped it, else its stamp. */
-export function blockTime(log: PenLog, election: ElectionBody, block: Rec): number {
-  return witnessedBlockAt(log, election, block.id) ?? block.stamp;
+  return (block) => witnessedFrom(election, stamps.get(block) ?? []);
 }
 
 /** Blocks of an election that `tsa` has not stamped yet, in log order. The sweeper's work list. */

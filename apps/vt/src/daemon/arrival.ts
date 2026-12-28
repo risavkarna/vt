@@ -21,8 +21,9 @@
 
 import { PenLog, canonical, targets, type Rec, type Registry as Concepts } from '@cosys/meta';
 
-import type { Arrival } from '../boxes/courier';
+import { NotKept, type Arrival } from '../boxes/courier';
 import type { StorageBox } from '../boxes/storage';
+import type { WaitingBox } from '../boxes/waiting';
 import {
   ASSOCIATION,
   ELECTION_WITNESS,
@@ -40,7 +41,6 @@ import {
 import type { Role } from '../ctl/protocol';
 import { Door, type Prepare } from '../door';
 import { isCeremonyRequest } from '../election/ceremony';
-import { liveAssociations } from '../election/registrant';
 import { isReassociation } from '../election/reassociation';
 import { userIdOf } from '../governance/found';
 import { inviteeOf } from '../governance/invite';
@@ -72,6 +72,11 @@ interface HeldState {
   member: Directory | null;
   memberDirty: boolean;
   selfKeys: { name: string; key: string }[];
+  /**
+   * The key of every device ever associated, removed ones too. A record a device signed before its
+   * removal may arrive after it, and which votes count is decided over the whole log, not by what
+   * arrived first (`signsFor` in `validation.ts`; ADR-0005, amendment of 2026-12-28).
+   */
   deviceKeys: { name: string; key: string }[];
   named: Set<string>;
   answersByInv: Map<string, Rec[]>;
@@ -207,13 +212,9 @@ function addRecord(st: HeldState, held: PenLog, r: Rec): void {
     if (user !== null) st.named.add(user);
   }
   if (r.concept === key(ASSOCIATION)) {
-    if (targets(r, 'supersedes').length > 0) st.memberDirty = true;
-    else {
-      const deviceKey = String(b.deviceKey);
-      st.deviceKeys.push({ name: userIdOf(deviceKey), key: deviceKey });
-    }
+    const deviceKey = String(b.deviceKey);
+    st.deviceKeys.push({ name: userIdOf(deviceKey), key: deviceKey });
   }
-  if (r.concept === key(RETRACTION)) st.memberDirty = true;
   if (
     (isCeremonyRequest(r) || isReassociation(r)) &&
     typeof b.key === 'string' &&
@@ -237,12 +238,8 @@ function foreignDirectory(st: HeldState): Directory {
   return st.foreignDir;
 }
 
-function rebuildMember(st: HeldState, held: PenLog): void {
+function rebuildMember(st: HeldState): void {
   const dir = st.plain.child();
-  st.deviceKeys = liveAssociations(held).map((a) => {
-    const deviceKey = a.body.deviceKey;
-    return { name: userIdOf(deviceKey), key: deviceKey };
-  });
   for (const k of st.deviceKeys) addKey(dir, k.name, k.key);
   for (const k of st.selfKeys) addKey(dir, k.name, k.key);
   st.member = dir;
@@ -270,7 +267,7 @@ function rebuild(st: HeldState, held: PenLog): void {
     st.last = r;
     st.size += 1;
   }
-  if (st.member !== null) rebuildMember(st, held);
+  if (st.member !== null) rebuildMember(st);
 }
 
 /** Takes one record into the state: one that follows every held one, or one `takenInAnyOrder`. */
@@ -279,12 +276,12 @@ function take(st: HeldState, held: PenLog, added: Rec): void {
   if (st.last === null || canonical(st.last, added) < 0) st.last = added;
   if (st.member === null) return;
   if (st.memberDirty) {
-    rebuildMember(st, held);
+    rebuildMember(st);
     return;
   }
   const dir = st.member;
   // The newly added record's device or self-key entries are appended in canonical order.
-  if (added.concept === key(ASSOCIATION) && targets(added, 'supersedes').length === 0) {
+  if (added.concept === key(ASSOCIATION)) {
     const deviceKey = String(bodyOf(added).deviceKey);
     addKey(dir, userIdOf(deviceKey), deviceKey);
   }
@@ -366,6 +363,8 @@ export function arrivalDoor(
   feed?: () => readonly Rec[],
   /** For an officer's door: whether a request is another officer's to read (`HeldState.foreign`). */
   foreign?: (r: Rec) => boolean,
+  /** Where what waits at the door is kept across restarts (`boxes/waiting.ts`). */
+  waiting?: WaitingBox,
 ): ArrivalDoor {
   const at: {
     concepts: Concepts;
@@ -379,7 +378,7 @@ export function arrivalDoor(
     awaitAuthors: true,
     ...(adminDelayMs === undefined ? {} : { adminDelayMs }),
   };
-  const door = new Door(storage, at);
+  const door = new Door(storage, at, undefined, waiting);
   const st: HeldState = {
     ref: PenLog.empty(),
     size: -1,
@@ -430,10 +429,8 @@ export function arrivalDoor(
           for (const r of keys) addKey(dir, String(bodyOf(r).user), String(bodyOf(r).key));
         }
         if (offeredVote) {
-          for (const a of liveAssociations(held)) {
-            const deviceKey = a.body.deviceKey;
-            addKey(dir, userIdOf(deviceKey), deviceKey);
-          }
+          // Kept in the state, so a vote does not read every association held (2026-12-28).
+          for (const k of state.deviceKeys) addKey(dir, k.name, k.key);
         }
         selfKeyedRecords(dir, foreignOffered);
         at.directory = dir;
@@ -441,7 +438,7 @@ export function arrivalDoor(
       return;
     }
     if (keys.length === 0 && offered.every((r) => !(isCeremonyRequest(r) || isReassociation(r)))) {
-      if (st.member === null || st.memberDirty) rebuildMember(state, held);
+      if (st.member === null || st.memberDirty) rebuildMember(state);
       at.directory = state.member;
       return;
     }
@@ -449,13 +446,7 @@ export function arrivalDoor(
     // when `deviceDirectoryOf` and `selfKeyed` read `held` plus the offered keys.
     const dir = state.plain.child();
     for (const r of keys) addKey(dir, String(bodyOf(r).user), String(bodyOf(r).key));
-    const deviceKeys = state.memberDirty
-      ? liveAssociations(held).map((a) => ({
-          name: userIdOf(a.body.deviceKey),
-          key: a.body.deviceKey,
-        }))
-      : state.deviceKeys;
-    for (const k of deviceKeys) addKey(dir, k.name, k.key);
+    for (const k of state.deviceKeys) addKey(dir, k.name, k.key);
     for (const k of state.selfKeys) addKey(dir, k.name, k.key);
     selfKeyedRecords(dir, offered);
     at.directory = dir;
@@ -480,8 +471,12 @@ export function arrivalDoor(
   let turn: Promise<unknown> = Promise.resolve();
   const run = (records: readonly Rec[]): Promise<void> => {
     const next = turn.then(async () => {
-      const from = await current();
-      await door.arriveMany(records, prepare, from);
+      try {
+        const from = await current();
+        await door.arriveMany(records, prepare, from);
+      } catch (e) {
+        throw new NotKept('the store did not keep an arrival', { cause: e });
+      }
     });
     turn = next.catch(() => undefined);
     return next;

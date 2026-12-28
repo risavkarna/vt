@@ -128,6 +128,19 @@ export class Replicator {
     this.timer.unref?.();
   }
 
+  /**
+   * A party that is plainly there answered that it lacks these records. The next push offers them
+   * again whatever a courier said before, and does not sit out the wait of an earlier failure
+   * (ADR-0005, amendment of 2026-12-28).
+   */
+  reoffer(party: string, ids: readonly string[]): void {
+    const handed = this.handed.get(party);
+    for (const id of ids) handed?.delete(id);
+    this.retry.delete(party);
+    this.caughtUp.delete(party);
+    this.ready.add(party);
+  }
+
   /** Stops the push set for a wait: the daemon is going. */
   close(): void {
     this.closed = true;
