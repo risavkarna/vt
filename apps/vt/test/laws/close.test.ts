@@ -9,6 +9,7 @@ import { formBlocks, tally } from '../../src/election/count';
 import { sealVote } from '../../src/election/keys';
 import { blockRecord } from '../../src/election/pool';
 import { stamp, stampBlock, unstampedBlocks } from '../../src/election/witness';
+import { formed } from '../support/formed';
 import { keeps } from '../support/law';
 import {
   EID,
@@ -28,12 +29,14 @@ const block = (voters: readonly string[], at: number) =>
   blockRecord(
     EID,
     'chair',
-    voters.map((voter, i) => ({
-      vote: sealVote(GROUP, EID, 'chair', i % 2 === 0 ? 'asha' : 'bimal'),
-      voter,
-    })),
-    voters[0] as string,
-    at,
+    formed(
+      voters.map((voter, i) => ({
+        vote: sealVote(GROUP, EID, 'chair', i % 2 === 0 ? 'asha' : 'bimal'),
+        voter,
+      })),
+      voters[0] as string,
+      at,
+    ),
   );
 
 keeps(

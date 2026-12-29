@@ -21,6 +21,7 @@ import { record } from '../../src/records';
 import { Directory, Signer } from '../../src/signing';
 import { validate } from '../../src/validation';
 import { EID, ELECTION, GROUP, HOLDERS, e, registered, stamps } from '../support/election';
+import { formed } from '../support/formed';
 import { forAll, keeps } from '../support/law';
 
 const ROLL = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6'];
@@ -47,9 +48,11 @@ const block = (voters: readonly string[], at: number, vote = sealedFor): Rec<Blo
   blockRecord(
     EID,
     'chair',
-    voters.map((voter) => ({ vote: vote('asha'), voter })),
-    voters[0] as string,
-    at,
+    formed(
+      voters.map((voter) => ({ vote: vote('asha'), voter })),
+      voters[0] as string,
+      at,
+    ),
   ) as Rec<BlockBody>;
 const consents = (b: Rec<BlockBody>): Rec[] =>
   b.body.voters.map((v) => consentRecord(b, v, v, b.stamp));

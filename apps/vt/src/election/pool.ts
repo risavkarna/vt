@@ -50,25 +50,68 @@ export const blockVoterEntity = (
   voter: string,
 ): string => `${election}/${ballot}/block/${block}/${voter}`;
 
-/** The block a pool writes: votes sorted, voters sorted, written by the first voter's device. */
-export function blockRecord(
-  election: string,
-  ballot: string,
-  entries: readonly { readonly vote: string; readonly voter: string }[],
-  author: string,
-  stamp: number,
-): Rec<BlockBody> {
+/** What a member hands the former: its sealed vote, its registrant and the user its device signs as. */
+export interface Entry {
+  readonly vote: string;
+  readonly voter: string;
+  readonly author: string;
+}
+
+/**
+ * What the former hands every member: the block's votes and voters, each sorted on its own so
+ * neither list says whose vote is whose (law F2), the user that writes the block, and its stamp.
+ */
+export interface Formation {
+  readonly votes: readonly string[];
+  readonly voters: readonly string[];
+  /** The user the first voter's device signs as. */
+  readonly author: string;
+  readonly stamp: number;
+}
+
+/** The formation of a pool's entries, in whatever order the former gathered them. */
+export function formationOf(entries: readonly Entry[], stamp: number): Formation {
+  const first = [...entries].sort((x, y) => (x.voter < y.voter ? -1 : 1))[0];
+  return {
+    votes: entries.map((e) => e.vote).sort(),
+    voters: entries.map((e) => e.voter).sort(),
+    author: first?.author ?? '',
+    stamp,
+  };
+}
+
+const sortedApart = (xs: unknown): xs is readonly string[] =>
+  Array.isArray(xs) &&
+  xs.every((x, i) => typeof x === 'string' && (i === 0 || (xs[i - 1] as string) < x));
+
+/**
+ * Whether a member may consent to a formation: at least `POOL_MIN` votes, as many as voters, each
+ * list sorted with nothing twice, its own vote and registrant in them, and, when it is the first
+ * voter, its own device as the block's author. The lists being sorted is part of the check: a
+ * former that kept them in step would show every member who cast which vote.
+ */
+export function formationHolds(f: Formation, mine: Entry): boolean {
+  return (
+    typeof f === 'object' &&
+    f !== null &&
+    sortedApart(f.votes) &&
+    sortedApart(f.voters) &&
+    f.votes.length === f.voters.length &&
+    f.voters.length >= POOL_MIN &&
+    f.votes.includes(mine.vote) &&
+    f.voters.includes(mine.voter) &&
+    (f.voters[0] !== mine.voter || f.author === mine.author)
+  );
+}
+
+/** The block a pool writes, by the first voter's device. */
+export function blockRecord(election: string, ballot: string, form: Formation): Rec<BlockBody> {
   return record({
     concept: key(VOTE_BLOCK),
-    author,
-    stamp,
+    author: form.author,
+    stamp: form.stamp,
     entity: blockEntity(election, ballot),
-    body: {
-      election,
-      ballot,
-      votes: entries.map((e) => e.vote).sort(),
-      voters: entries.map((e) => e.voter).sort(),
-    },
+    body: { election, ballot, votes: form.votes, voters: form.voters },
   });
 }
 

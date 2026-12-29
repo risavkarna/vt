@@ -168,10 +168,11 @@ export const declareWitness = (
 /** The TSAs declared for an election, by name, first declaration first. */
 export const declaredWitnesses = (log: PenLog, electionId: string): WitnessBody[] => {
   const seen = new Map<string, WitnessBody>();
-  for (const r of log.records())
-    if (r.concept === key(ELECTION_WITNESS) && (r.body as WitnessBody).election === electionId) {
-      const b = r.body as WitnessBody;
-      if (!seen.has(b.tsa)) seen.set(b.tsa, b);
-    }
+  // By concept: every ticket and vote a door checks reads this, and a pass over the whole log for
+  // each cost more the more voters had registered and voted (2026-12-28).
+  for (const r of log.ofConcept(key(ELECTION_WITNESS))) {
+    const b = r.body as WitnessBody;
+    if (b.election === electionId && !seen.has(b.tsa)) seen.set(b.tsa, b);
+  }
   return [...seen.values()];
 };

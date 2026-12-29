@@ -143,6 +143,7 @@ import {
 import {
   REGISTRANT_STATUSES,
   associationRecordEntity,
+  everDeviceOf,
   publicEntity,
   registrantEntity,
   tierDigest,
@@ -262,11 +263,7 @@ function named(r: Rec, role: string, held: PenLog, then: (t: Rec) => Verdict): V
  * ADR-0005, amendment of 2026-12-28). An association not held yet may still arrive, so its record waits.
  */
 const signsFor = (held: PenLog, author: string, voter: string): Verdict =>
-  author === voter ||
-  held.ofConcept(key(ASSOCIATION)).some((a) => {
-    const b = a.body as AssociationBody;
-    return b.registrant === voter && userIdOf(b.deviceKey) === author;
-  })
+  author === voter || everDeviceOf(held, voter, author)
     ? 'valid'
     : { pending: `no association of ${voter} with the device ${author} is held yet` };
 

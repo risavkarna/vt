@@ -11,6 +11,7 @@ import { expect, test } from 'vitest';
 
 import { POOL_MAX, POOL_MIN } from '../../src/election/count';
 import { Rendezvous, blockRecord, consentRecord, type Presence } from '../../src/election/pool';
+import { formed } from '../support/formed';
 
 const SEED = 20261212;
 
@@ -30,8 +31,8 @@ test('F2, F3: one block from the same entries in any order, votes and voters eac
       fc.nat(),
       (entries, stamp) => {
         const shuffled = [...entries].reverse();
-        const a = blockRecord('e1', 'b1', entries, 'x', stamp);
-        const b = blockRecord('e1', 'b1', shuffled, 'x', stamp);
+        const a = blockRecord('e1', 'b1', formed(entries, 'x', stamp));
+        const b = blockRecord('e1', 'b1', formed(shuffled, 'x', stamp));
         expect(a.id).toBe(b.id);
         expect(a.body.votes).toEqual([...a.body.votes].sort());
         expect(a.body.voters).toEqual([...a.body.voters].sort());

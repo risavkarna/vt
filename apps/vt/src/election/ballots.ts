@@ -15,10 +15,11 @@
  * @module
  */
 
-import type { Rec } from '@cosys/meta';
+import type { PenLog, Rec } from '@cosys/meta';
 
 import { BALLOT_PROPOSAL, key } from '../concepts';
-import { record } from '../records';
+import { canonicalJson, record } from '../records';
+import { choiceBytes } from './keys';
 import type { ElectionProposalBody } from './setup';
 
 export const BALLOT_ID = /^[A-Za-z0-9._-]{1,80}$/;
@@ -143,4 +144,26 @@ export function ballotConfirmation(
     canWithdraw: author === me,
     ownTaskOpen: hasTask(me),
   };
+}
+
+/**
+ * How many bytes every vote on a ballot is filled to before it is sealed: its longest option on each
+ * question, rounded up. A sealed vote's length would otherwise tell which option was chosen.
+ */
+export function widestVote(all: PenLog, electionId: string, ballotId: string): number {
+  const width = (code: string): number => JSON.stringify(JSON.stringify(code)).length;
+  const widest = (all.ofConcept(key(BALLOT_PROPOSAL)) as readonly Rec<BallotProposalBody>[])
+    .filter((r) => r.body.ballot === ballotId && r.body.election === electionId)
+    .map(({ body }) => {
+      const answers = body.questions.map((q) => ({
+        questionCode: q.code,
+        optionCodes: [q.options.map((o) => o.code).reduce((a, b) => (width(b) > width(a) ? b : a))],
+      }));
+      return choiceBytes(
+        electionId,
+        ballotId,
+        canonicalJson({ ballotId, answers, nonce: '0'.repeat(64) }),
+      );
+    });
+  return Math.ceil(Math.max(1, ...widest) / 64) * 64;
 }

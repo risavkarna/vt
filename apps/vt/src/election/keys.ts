@@ -635,18 +635,29 @@ export function openVotes(
   return out;
 }
 
-/** A vote as a block carries it: sealed to the election key, bound to its election and ballot. */
+const sealedText = (electionId: string, ballot: string, choice: string): Uint8Array =>
+  new TextEncoder().encode(JSON.stringify({ electionId, ballot, choice }));
+
+/** The bytes a choice takes once it is written to be sealed. */
+export const choiceBytes = (electionId: string, ballot: string, choice: string): number =>
+  sealedText(electionId, ballot, choice).length;
+
+/**
+ * A vote as a block carries it: sealed to the election key, bound to its election and ballot. With
+ * `pad`, spaces fill it to that many bytes, so its length does not tell one choice from another.
+ */
 export function sealVote(
   groupKey: string,
   electionId: string,
   ballot: string,
   choice: string,
+  pad = 0,
 ): string {
-  const box = sealTo(
-    groupKey,
-    new TextEncoder().encode(JSON.stringify({ electionId, ballot, choice })),
-    BALLOT_INFO,
-  );
+  const text = sealedText(electionId, ballot, choice);
+  if (pad > 0 && text.length > pad) throw new Error('a choice longer than its ballot allows');
+  const plain = new Uint8Array(Math.max(pad, text.length)).fill(0x20);
+  plain.set(text);
+  const box = sealTo(groupKey, plain, BALLOT_INFO);
   return `${box.epk}.${box.nonce}.${box.ct}`;
 }
 

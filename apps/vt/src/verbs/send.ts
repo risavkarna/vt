@@ -39,7 +39,7 @@ import { VOTE_BLOCK_VOTER, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import type { BlockBody } from '../election/count';
-import { POOL_MIN } from '../election/count';
+import { widestVote } from '../election/ballots';
 import { electionIn } from '../election/election';
 import { electionKey, sealVote } from '../election/keys';
 import {
@@ -49,7 +49,11 @@ import {
   POOL_QUIET_MS_MIN,
   blockRecord,
   consentRecord,
+  formationHolds,
+  formationOf,
   type BlockVoterBody,
+  type Entry,
+  type Formation,
   type Formed,
   type Presence,
 } from '../election/pool';
@@ -134,20 +138,12 @@ function consentsOf(b: Ballot, all: PenLog): Rec<BlockVoterBody>[] {
     .sort((x, y) => y.stamp - x.stamp || (x.id < y.id ? -1 : 1));
 }
 
-/** What a member hands the former: its sealed vote, its registrant and the user its device signs as. */
-interface Entry {
-  readonly vote: string;
-  readonly voter: string;
-  readonly author: string;
-}
-
 type Envelope =
   | { readonly kind: 'entry'; readonly pool: string; readonly entry: Entry }
   | {
       readonly kind: 'form';
       readonly pool: string;
-      readonly entries: readonly Entry[];
-      readonly stamp: number;
+      readonly form: Formation;
     }
   /** The block, signed by its first voter, with the key that signed it. */
   | { readonly kind: 'block'; readonly pool: string; readonly block: Rec; readonly key: string };
@@ -163,16 +159,6 @@ function opened(secret: string, box: unknown): Envelope | null {
   } catch {
     return null;
   }
-}
-
-/** A well-formed formation: at least `POOL_MIN` entries, no voter twice, this member's own in it. */
-function formOk(entries: readonly Entry[], mine: Entry): boolean {
-  const voters = entries.map((e) => e.voter);
-  return (
-    entries.length >= POOL_MIN &&
-    new Set(voters).size === voters.length &&
-    entries.some((e) => e.vote === mine.vote && e.voter === mine.voter && e.author === mine.author)
-  );
 }
 
 interface Ballot {
@@ -318,63 +304,69 @@ async function member(
   me: { secret: string; publicKey: string },
   pool: Formed,
 ): Promise<Status | null> {
-  const entry: Entry = { vote: b.seal(), voter: b.voter, author: b.author };
-  const former = pool.members[0] as string;
+  const mine: Entry = { vote: b.seal(), voter: b.voter, author: b.author };
   const got: Envelope[] = [];
-  const wait = (): number => Math.min(b.closesAt, Date.now() + FORM_WAIT_MS);
+  const form = await agree(mine, ask, me, pool, b.closesAt, got, (vs) => countedOf(b, ask, vs));
+  if (!form) return null;
+  return consent(b, ask, me, pool, got, Math.min(b.closesAt, Date.now() + FORM_WAIT_MS), form);
+}
+
+/**
+ * The members' exchange, up to the formation this member may consent to; `null` when the pool broke
+ * up. Only the former sees who handed in which sealed vote. Every other member receives the block's
+ * own lists, each sorted apart (law F2): once the election key is released a sealed vote opens, so a
+ * member holding the pairs could read the others' votes by name.
+ */
+export async function agree(
+  mine: Entry,
+  ask: Ask,
+  me: { secret: string; publicKey: string },
+  pool: Formed,
+  closesAt: number,
+  /** Every envelope this pool key was handed: the signed block may come with the formation. */
+  got: Envelope[] = [],
+  /** Those of these voters that are in a block that counts already. */
+  countedOf: (voters: readonly string[]) => Promise<readonly string[]> = async () => [],
+): Promise<Formation | null> {
+  const former = pool.members[0] as string;
+  const wait = (): number => Math.min(closesAt, Date.now() + FORM_WAIT_MS);
   if (me.publicKey === former) {
     // The former gathers every member's entry, then hands each the formation.
     const others = pool.members.length - 1;
     const entries = await gather(ask, me, got, wait(), (all) => {
-      const mine = all.filter(
+      const handed = all.filter(
         (e): e is Extract<Envelope, { kind: 'entry' }> => e.kind === 'entry' && e.pool === pool.id,
       );
-      return mine.length >= others ? mine.map((e) => e.entry) : null;
+      return handed.length >= others ? handed.map((e) => e.entry) : null;
     });
     if (!entries) return null;
     // One voter already counted would void the whole block, so that voter is left out of it.
-    const counted = new Set(
-      await countedOf(
-        b,
-        ask,
-        entries.map((e) => e.voter),
-      ),
-    );
-    const all = [...entries.filter((e) => !counted.has(e.voter)), entry];
-    if (!formOk(all, entry)) return null;
+    const counted = new Set(await countedOf(entries.map((e) => e.voter)));
+    const formed = formationOf([...entries.filter((e) => !counted.has(e.voter)), mine], pool.at);
+    if (!formationHolds(formed, mine)) return null;
     for (const m of pool.members)
       await ask({
         op: 'put',
         to: m,
-        envelope: seal(m, { kind: 'form', pool: pool.id, entries: all, stamp: pool.at }),
+        envelope: seal(m, { kind: 'form', pool: pool.id, form: formed }),
       });
   } else {
     await ask({
       op: 'put',
       to: former,
-      envelope: seal(former, { kind: 'entry', pool: pool.id, entry }),
+      envelope: seal(former, { kind: 'entry', pool: pool.id, entry: mine }),
     });
   }
-  const form = await gather(ask, me, got, wait(), (all) => {
+  const sent = await gather(ask, me, got, wait(), (all) => {
     const f = all.find(
       (e): e is Extract<Envelope, { kind: 'form' }> => e.kind === 'form' && e.pool === pool.id,
     );
     return f ?? null;
   });
   // The rendezvous formed the pool, so its time is the block's, whatever the former says.
-  if (!form || !formOk(form.entries, entry) || form.stamp !== pool.at) return null;
+  if (!sent || !formationHolds(sent.form, mine) || sent.form.stamp !== pool.at) return null;
   // The former should have left a counted voter out; a member that signs beside one wastes its vote.
-  if (
-    (
-      await countedOf(
-        b,
-        ask,
-        form.entries.map((e) => e.voter),
-      )
-    ).length > 0
-  )
-    return null;
-  return consent(b, ask, me, pool, got, wait(), form.entries, form.stamp);
+  return (await countedOf(sent.form.voters)).length > 0 ? null : sent.form;
 }
 
 /** A signed block that is the one this member computed, signed by the key its author is named for. */
@@ -400,13 +392,13 @@ async function consent(
   pool: Formed,
   got: Envelope[],
   until: number,
-  entries: readonly Entry[],
-  stamp: number,
+  form: Formation,
 ): Promise<Status | null> {
-  const first = [...entries].sort((x, y) => (x.voter < y.voter ? -1 : 1))[0] as Entry;
-  const block = blockRecord(b.electionId, b.ballotId, entries, first.author, stamp);
+  const { stamp } = form;
+  const block = blockRecord(b.electionId, b.ballotId, form);
+  const writes = form.voters[0] === b.voter;
   let signedBlock: Rec | null = null;
-  if (first.voter !== b.voter) {
+  if (!writes) {
     // No signed block, no consent: a block its first voter never signed can never count.
     const e = await gather(ask, me, got, until, (all) => {
       const f = all.find(
@@ -430,7 +422,7 @@ async function consent(
       ok,
       consentRecord(block as Rec<BlockBody>, b.voter, ok.me, stamp),
     );
-    if (first.voter === b.voter)
+    if (writes)
       for (const m of pool.members)
         if (m !== me.publicKey)
           await ask({
@@ -511,6 +503,7 @@ async function send(peer: Peer, args: Answer): Promise<Answer> {
   if (Date.now() >= e.castingCloses) return refused('voting-closed');
   const ballots = await Promise.all(
     record.votes.map(async (v: VoteEntry) => {
+      const pad = widestVote(all, electionId, v.ballotId);
       let status: Status;
       try {
         status = await poolBallot({
@@ -527,6 +520,7 @@ async function send(peer: Peer, args: Answer): Promise<Answer> {
               electionId,
               v.ballotId,
               canonicalJson({ ...v, nonce: voteNonce() }),
+              pad,
             ),
           closesAt: e.castingCloses,
           quietMs,

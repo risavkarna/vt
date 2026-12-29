@@ -397,6 +397,25 @@ export function arrivalDoor(
     answersByInv: new Map(),
     answersByAuthor: new Map(),
   };
+  /**
+   * `base` plus the device key of every association held, removed ones too, for a vote's signatures.
+   * It gains only the keys new since the last vote, so a vote costs no pass over every device.
+   */
+  let devices: {
+    readonly base: Directory;
+    readonly keys: HeldState['deviceKeys'];
+    readonly dir: Directory;
+    taken: number;
+  } | null = null;
+  const devicesOver = (base: Directory, keys: HeldState['deviceKeys']): Directory => {
+    if (devices?.base !== base || devices.keys !== keys)
+      devices = { base, keys, dir: base.child(), taken: 0 };
+    for (; devices.taken < keys.length; devices.taken++) {
+      const k = keys[devices.taken]!;
+      addKey(devices.dir, k.name, k.key);
+    }
+    return devices.dir;
+  };
   const prepare: Prepare = (held, record, added) => {
     const state = stateOf(st, held, added);
     if (!state.hasNetwork) {
@@ -424,13 +443,9 @@ export function arrivalDoor(
       if (!offeredVote && keys.length === 0 && foreignOffered.length === 0) {
         at.directory = base;
       } else {
-        const dir = base.child();
+        const dir = (offeredVote ? devicesOver(base, state.deviceKeys) : base).child();
         if (keys.length > 0) {
           for (const r of keys) addKey(dir, String(bodyOf(r).user), String(bodyOf(r).key));
-        }
-        if (offeredVote) {
-          // Kept in the state, so a vote does not read every association held (2026-12-28).
-          for (const k of state.deviceKeys) addKey(dir, k.name, k.key);
         }
         selfKeyedRecords(dir, foreignOffered);
         at.directory = dir;
