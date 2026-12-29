@@ -71,6 +71,18 @@ Written with the first slice of the checker, where it had to decide what this AD
 Rejected: comparing `verbs` in full and listing every unbuilt verb as a deviation. A missing verb is
 not a deviation, and a register of 130 such rows would hide the real ones.
 
+## Amendment, 2026-12-28: a flag's value may start with a dash
+
+The command line took a flag's value from the next word only if that word did not start with a dash.
+A pairing's nonce is 16 random bytes in base64url, so about one in 64 could not be passed to
+`revoke-browser --nonce`, and the same held for any other random value, such as an owner key.
+
+A word that starts with one dash and has at least two more characters is now the value of the flag
+before it (X15). `-n` stays a short option and is refused, and so is a dash word after `--json` or
+`--no-x`, which take no value. A word that starts with two dashes is still a flag; such a value is
+written `--x=--abc`. New pairing nonces are drawn again until they do not start with a dash, so a
+pairing made from now on needs neither rule.
+
 ## Amendment, 2026-12-15: what a recording proves, and every exemption as a row
 
 Two things the checker could not answer before: which upstream answers a recording holds, and
