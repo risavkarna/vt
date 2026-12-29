@@ -320,9 +320,34 @@ The network bench also times the wait to vote: two keyholders make the election 
 
 *One run per size. The 95th percentile at 4,096 and 8,192 is the range over the run's windows. The 8,192 run stopped after 5,121 votes to give the laptop to the canonical CLI's run below.*
 
-Every vote in these runs was sent. The wait held at about two seconds up to 4,096 voters and then grew, on a quiet laptop, so something in voting grows with the votes already cast. A straight line through these four sizes gives a voter at a million about five minutes.
+Every vote in these runs was sent. The wait held at about two seconds up to 4,096 voters and then grew, on a quiet laptop, so something in voting grows with the votes already cast. A straight line through these four sizes gives a voter at a million about five minutes. On 29 December I ran the test again and could not reproduce the `4.6 s`, so I no longer rely on that line.
 
 The vote runs found one fault. A pool request starts its wait before its send, and on a loaded machine a send took longer than the wait. The wait then rejected the answer before anything awaited it, and the unhandled rejection ended the process, which in the bench held every voter's daemon. The rejection is handled where it is made and reaches the voter as an unanswered request, and a voter whose vote was not sent sends it with the next group, since the vote stays saved on the phone.
+
+## The voting run repeated on newer code (29 December 2026)
+
+Voting has changed since the runs above. An officer now checks each vote through an index, and pools also form while voters keep arriving. I ran the 8,192-voter test again on two versions of the code, with 5,120 of them voting:
+
+| | Earlier version | Later version |
+| --- | ---: | ---: |
+| Median wait | 3.1 s | 2.8 s |
+| 95th percentile | 4.1 s | 3.5 s |
+| Longest | 6.1 s | 4.4 s |
+| Officers' processor time | 791 s | 215 s |
+
+*One run each. The two ran at the same time on one laptop, each on three of its cores, while the 19 December run had the laptop to itself.*
+
+The earlier version lacks both changes. With them, the officers do about a quarter of the work, and a voter's median wait is 0.3 s shorter. The wait still grows a little as votes are cast, from a median of 2.7 s around the thousandth vote to 3.0 s over the last thousand. Neither version came near the `4.6 s` of 19 December, and I don't know what made that run slower.
+
+These runs also use a stricter meaning of "sent" than the earlier ones: an officer has confirmed holding the vote. In a separate test, 128 voters arrived one after another over a minute, and their median wait was 4.8 s. The commands and the figures for each window are in [the measurement note](https://github.com/risavkarna/vt/blob/main/apps/vt/docs/review/2026-12-29-voting-wait.md).
+
+## The Sereus team's reading (24 December 2026)
+
+The Sereus team wrote [their own analysis of this post](https://github.com/gotchoices/sereus/blob/master/research/scoped-coordination.md), in database terms and with their stack in mind. They place the gain more exactly than I did. Insert-only storage doesn't bring it by itself, since a log can be insert-only and still be one numbered sequence whose next number the machines must agree on. The gain comes from giving up that single order. Queries survive, because current state can be derived from a set of rows. What a set can't tell you is that nothing is missing, so the operations that depend on that keep agreement or a seal.
+
+They propose making this a choice for each table. A table whose rows can't conflict takes signed rows in any order. Each machine checks a row as it arrives, and the writer waits for receipts instead of votes. A seal then says which rows count for a given question. Names that users choose, sequential numbers and stock limits stay with agreement, or are split into shares in advance.
+
+They also point out that several changes are mixed together in my speedups, and ask what dropping agreement saves alone. I [measured that](https://github.com/risavkarna/vt/blob/main/apps/vt/docs/review/2026-12-28-agreement-cost.md) on four nodes with a simulated 150 ms round trip, keeping the rows, the connections and the number of copies the same. A write answered with signed receipts took 315 ms. With one more round, to agree on the row's position first, it took 627 ms. That is the saving for rows that need no order. Most of an election's length is its voting windows, which this doesn't shorten.
 
 ## The same waits in the canonical vt CLI (19 December 2026)
 
@@ -336,6 +361,8 @@ To set the canonical CLI's waits beside these, I ran it on the same laptop with 
 Between 3 and 6 voters, each voter added about 13 s to a canonical join and about 1 s to a canonical vote. A straight line through those two sizes reaches about five months to join and twelve days to vote at a million voters. Two sizes make a thin base for a line that long, and the runner takes at most nine voters, so those figures show the direction more than the size.
 
 ![Median wait to join and to vote, 1 to 1,000,000 voters on log scales: the canonical vt CLI measured at 3 and 6 voters, the risav.dev vt CLI's joins from 1 to 4,096 and its votes from 128 to 8,192, each extended as a dashed straight line](https://raw.githubusercontent.com/risavkarna/vt/main/apps/vt/docs/blog/img/vt-waits-8192.png align="center")
+
+*The chart uses the 19 December figures, so its voting line includes the `4.6 s`.*
 
 I also ran the canonical CLI through relay.sereus.org, about 280 ms from this laptop. Its keyholders took 94 and 121 s to join, against about 3 s on the local relay, and creating the election took 205 s against 3.4 s. The three voters' joins were refused after six to seven minutes, each failing to catch up from the other peers within the runner's limits, so the election missed its voting window. A 1 MiB transfer between two of my own nodes through the same relay arrived whole, so the relay carries the data. The time goes in round trips: every write that waits for agreement crosses the distance to the relay several times, and a phone far from its relay pays the same.
 
@@ -416,7 +443,7 @@ In the 18 December run the Redmi joined in 4 min 25 s on its first try, cast in 
 
 ## Witnessed time on vote blocks (16 to 21 December 2026)
 
-In the canonical CLI each vote block takes RFC 3161 time-stamp tokens, and when a network requires k authorities, a block counts only if k of them saw it before voting closed. That is the witness rule this post puts behind closing the polls. The officer daemons and the Authority app stamp every block, and the voter asks through each authority's proxy. A network with k = 0 behaves as before. A voter who votes from two devices is reported as disputed: a pool refuses both of the voter's two different votes, a device refused at commit records the dispute, and the results show a disputed count for each ballot.
+In the canonical CLI each vote block takes RFC 3161 time-stamp tokens, and when a network requires k authorities, a block counts only if k of them saw it before voting closed. That is the witness rule this post puts behind closing the polls. The officer daemons and the Authority app stamp every block, and the voter asks through each authority's proxy. A network with k = 0 behaves as before. In the canonical CLI, a voter who votes from two devices is reported as disputed: a pool refuses both of the voter's two different votes, a device refused at commit records the dispute, and the results show a disputed count for each ballot. The risav.dev vt CLI also reports the voter as disputed, but it counts the voter's first block and leaves out the later one.
 
 The runs found that moving to a new device during voting deletes the voter's old association, so at the tally the earlier block, with the other votes pooled in it, is excluded. A deletion is the one write a set of records cannot settle by union, because a later reader cannot tell a deleted association from one that never existed.
 
@@ -430,7 +457,7 @@ The lost voters came from a join that checked its anchor before the transfer had
 
 Each party receiving what its own views read keeps a join at 64 voters to 17 records and `11 ms`, and the election counts its votes once while each voter holds only its own block. A 1,024-voter election runs in `15 s` in one process, and a voter's store holds 37 records whatever the size of the electorate.
 
-Over a network, one officer registers a voter in about `0.47 s` whether the network holds 4 voters or 4,096, and four officers sharing the work registered 8,192 voters in `1,389 s`. A voter waits about `2 s` to vote with up to 4,096 registered and `4.6 s` at 8,192. Straight lines through what I measured give a voter at a million about `3 s` to join and five minutes to vote on the risav.dev vt CLI, against five months and twelve days on the canonical vt CLI measured at 3 and 6 voters.
+Over a network, one officer registers a voter in about `0.47 s` whether the network holds 4 voters or 4,096, and four officers sharing the work registered 8,192 voters in `1,389 s`. A voter waited about `2 s` to vote with up to 4,096 registered. At 8,192 the median was `4.6 s` on 19 December and `2.8 s` on 29 December, with newer code. A straight line through the joins gives a voter at a million about `3 s` to join on the risav.dev vt CLI. The canonical vt CLI's lines, from 3 and 6 voters, give five months to join and twelve days to vote. I no longer give a figure for voting at a million on the risav.dev vt CLI, because the earlier five minutes rested on the `4.6 s` I couldn't reproduce.
 
 My inspirions team ported the checks, the counting and the indexes into the canonical vt CLI, and two trial changes there took a join at 1,000 voters from `181 s` to `24 s`. On their phones one Ed25519 check took up to `170 ms`, and officer actions spent 75 to 98% of their time in cluster consensus.
 
