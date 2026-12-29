@@ -39,6 +39,7 @@ import { VOTE_BLOCK_VOTER, key } from '../concepts';
 import type { Answer } from '../ctl/protocol';
 import type { Peer, Registry } from '../daemon/peer';
 import type { BlockBody } from '../election/count';
+import { widestVote } from '../election/ballots';
 import { electionIn } from '../election/election';
 import { electionKey, sealVote } from '../election/keys';
 import {
@@ -502,6 +503,7 @@ async function send(peer: Peer, args: Answer): Promise<Answer> {
   if (Date.now() >= e.castingCloses) return refused('voting-closed');
   const ballots = await Promise.all(
     record.votes.map(async (v: VoteEntry) => {
+      const pad = widestVote(all, electionId, v.ballotId);
       let status: Status;
       try {
         status = await poolBallot({
@@ -518,6 +520,7 @@ async function send(peer: Peer, args: Answer): Promise<Answer> {
               electionId,
               v.ballotId,
               canonicalJson({ ...v, nonce: voteNonce() }),
+              pad,
             ),
           closesAt: e.castingCloses,
           quietMs,

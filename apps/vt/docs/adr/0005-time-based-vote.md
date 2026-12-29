@@ -134,6 +134,10 @@ each member of a pool could read the others' votes by name. That broke law F2.
 - **A member checks it before it consents** (`formationHolds`): its own vote and registrant are in
   it, no vote or voter is there twice, both lists are sorted, and the first voter's device is the
   author when that voter is the member itself. A formation whose lists are not sorted is refused.
+- **Every sealed vote on a ballot has one length.** A sealed vote was as long as its answer, so anyone
+  holding a block could tell the answers apart by length while voting was still open, and by name
+  where a whole pool answered alike. Votes are now filled to the ballot's longest answer before they
+  are sealed (`widestVote` in `src/election/ballots.ts`).
 - **What stays open: the former still sees the pairs**, as upstream's does. It gathers them to build
   the block, so one member of each pool can still read the others' votes by name after the count.
   Hiding them from the former too needs a different exchange, such as a mix among the members or by

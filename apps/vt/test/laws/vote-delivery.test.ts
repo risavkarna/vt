@@ -331,6 +331,9 @@ keeps(
           (r.body as { block?: string }).block === blocks[0]?.id,
       ),
     ).toBe(true);
+    // Each vote was filled before it was sealed, so its length says nothing of its answer (law F2).
+    for (const v of (blocks[0]?.body as { votes: readonly string[] }).votes)
+      expect(((v.split('.')[2] as string).length / 2 - 16) % 64).toBe(0);
     // Asked again, each answers the same and signs nothing more.
     expect(await send('v1')).toMatchObject({ phase: 'sent', counted: true });
     expect((await officerLog()).filter(isVote)).toHaveLength(4);
