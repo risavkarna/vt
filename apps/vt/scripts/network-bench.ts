@@ -547,7 +547,7 @@ async function vote(
         ]);
         if (going.size > 0) late += going.size;
       }
-      // After the last group nobody else comes: whoever is left has nobody to pool with (#3).
+      // After the last group nobody else comes: whoever is left has nobody to pool with.
       const end = Date.now() + 90_000;
       while (behind.size > 0 && Date.now() < end) await sleep(250);
       alone += behind.size;

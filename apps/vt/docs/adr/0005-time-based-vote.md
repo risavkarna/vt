@@ -128,6 +128,10 @@ The former handed every member the full list, each sealed vote beside its regist
 released shares reach every voter for the count (law F8), and with them any sealed vote opens, so
 each member of a pool could read the others' votes by name. That broke law F2.
 
+This was vt's own mistake. Upstream's former sends a formed block whose votes and voters are already
+sorted apart (`formPoolBlock` in `vote-engine/src/pool/pool-block.ts`, read at 1de1de6), and the
+amendment of 2026-12-12 above misread it.
+
 - **The former now hands out the formation**: the block's votes and its voters, each sorted on its
   own, with the user that writes the block and its stamp (`src/election/pool.ts` `Formation`). It is
   what the block says and nothing more.
@@ -148,7 +152,7 @@ each member of a pool could read the others' votes by name. That broke law F2.
 - **The wire changed.** A daemon from before this amendment and one from after it do not pool
   together: the member refuses the other's formation and presents again until voting closes.
 
-## Amendment, 2026-12-30: pools also form while voters keep arriving
+## Amendment, 2026-12-29 (second): pools also form while voters keep arriving
 
 The quiet rule alone never closes a pool while voters keep arriving sooner than the quiet window. In a
 simulation with the default 10 s window and a voter every 5 s, nobody's vote was sent until the last
