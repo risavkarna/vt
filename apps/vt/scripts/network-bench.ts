@@ -62,6 +62,8 @@ const { values } = parseArgs({
     'profile-at': { type: 'string', default: '' },
     inside: { type: 'boolean', default: false },
     officers: { type: 'string', default: '1' },
+    /** The other officers go offline once seated, so what a voter takes for many fits in memory. */
+    'officers-away': { type: 'boolean', default: false },
     parallel: { type: 'string', default: '1' },
     'officer-procs': { type: 'boolean', default: false },
     /** Keyholders each in their own process too: each holds and checks every vote. */
@@ -806,6 +808,10 @@ async function main(): Promise<void> {
       ),
     );
     await retried(`${label} intake`, () => cli('officer', label, 'enable-intake', ...at, ...t));
+    if (values['officers-away']) {
+      await stopVoter(label);
+      continue;
+    }
     officers.push(label);
     codes.set(label, mint(label, 0));
     await codes.get(label);

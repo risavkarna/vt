@@ -188,7 +188,14 @@ import { naming } from './grown';
 /** Why a peer on no network refuses every declared record. */
 export const NO_NETWORK = 'this peer is on no network yet';
 
-export type Verdict = 'valid' | { readonly pending: string } | { readonly refused: string };
+export type Verdict =
+  | 'valid'
+  | {
+      readonly pending: string;
+      /** The one record it waits for, when that is all: checking it before then changes nothing. */
+      readonly awaits?: string;
+    }
+  | { readonly refused: string };
 
 export interface Doorway {
   /** The concepts this holder admits. */
@@ -212,6 +219,8 @@ export interface Doorway {
 type Validator = (r: Rec, held: PenLog, at: Doorway) => Verdict;
 
 const refused = (why: string): Verdict => ({ refused: why });
+/** Waits for a record, by its id. */
+const awaits = (id: string): Verdict => ({ pending: `${id} is not held yet`, awaits: id });
 const ok = (cond: boolean, why: string): Verdict => (cond ? 'valid' : refused(why));
 const all = (...checks: (() => Verdict)[]): Verdict => {
   for (const c of checks) {
@@ -253,7 +262,7 @@ function named(r: Rec, role: string, held: PenLog, then: (t: Rec) => Verdict): V
   const ts = targets(r, role);
   if (ts.length !== 1) return refused(`it names one record by ${role}`);
   const t = held.get(ts[0]!);
-  return t ? then(t) : { pending: `${ts[0]} is not held yet` };
+  return t ? then(t) : awaits(ts[0]!);
 }
 
 /**
@@ -408,6 +417,10 @@ function rosterValid(roster: unknown): boolean {
   );
 }
 
+/** The officer records of a generation: reading every record held for each check cost a joiner more, the
+ * more officers the network had (2026-12-30). */
+const officersNaming = naming(key(OFFICER), 'of');
+
 /** A generation with all its officers held. */
 interface Generation {
   readonly admin: Rec;
@@ -420,7 +433,7 @@ interface Generation {
  * which a replica receives a generation's records never decides what it admits (C5).
  */
 function whole(held: PenLog, admin: Rec, then: (g: Generation) => Verdict): Verdict {
-  const officers = officersOf(held.records(), admin);
+  const officers = officersOf(officersNaming(held, admin.id), admin);
   const proposal = targets(admin, 'enacts')[0];
   const roster = proposal === undefined ? undefined : held.get(proposal);
   const need = roster === undefined ? 1 : (bodyOf(roster).officers as unknown[]).length;
@@ -440,7 +453,11 @@ function currentAt(
   at: number,
   then: (g: Generation) => Verdict,
 ): Verdict {
-  const current = currentAdmin(held.records(), String(authority), at);
+  const current = currentAdmin(
+    [...held.ofConcept(key(ADMIN)), ...held.ofConcept(key(ADMIN_CANCELLATION))],
+    String(authority),
+    at,
+  );
   return current
     ? whole(held, current, then)
     : { pending: `no administration of ${String(authority)} is held yet` };
@@ -1731,7 +1748,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           }),
         ...prior.map((t) => (): Verdict => {
           const p = held.get(t);
-          if (!p) return { pending: `${t} is not held yet` };
+          if (!p) return awaits(t);
           return ok(
             p.concept === key(ASSOCIATION) &&
               (p.body as AssociationBody).registrant === b.registrant,
@@ -1823,7 +1840,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         const block = id === undefined ? undefined : held.get(id);
         if (id === undefined || b.block !== id) return refused('a block stamp names its block');
         // The stamp and its block come from different peers: a stamp that is first waits.
-        if (!block) return { pending: `${id} is not held yet` };
+        if (!block) return awaits(id);
         if (block.concept !== key(VOTE_BLOCK)) return refused('a block stamp names its block');
         return election(held, (block.body as BlockBody).election, (e) =>
           all(
@@ -2240,7 +2257,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         () => {
           if (before.length === 0) return ok(b.revision === 1, 'a first revision supersedes none');
           const t = held.get(before[0]!);
-          if (!t) return { pending: `${before[0]} is not held yet` };
+          if (!t) return awaits(before[0]!);
           return ok(
             t.concept === key(INTAKE_POLICY) &&
               (t.body as IntakePolicyBody).authority === b.authority &&
@@ -2278,7 +2295,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         () => {
           if (before.length === 0) return 'valid';
           const t = held.get(before[0]!);
-          if (!t) return { pending: `${before[0]} is not held yet` };
+          if (!t) return awaits(before[0]!);
           return ok(
             t.concept === key(USER_ENCRYPTION_KEY) && (t.body as EncryptionKeyBody).user === b.user,
             'it supersedes a key of the same user',
@@ -2325,7 +2342,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
               () => {
                 if (before.length === 0) return 'valid';
                 const t = held.get(before[0]!);
-                if (!t) return { pending: `${before[0]} is not held yet` };
+                if (!t) return awaits(before[0]!);
                 return ok(
                   t.concept === key(ATTESTATION_POLICY) && t.entity === r.entity,
                   "it supersedes its election's requirement",

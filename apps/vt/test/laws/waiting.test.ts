@@ -123,3 +123,41 @@ keeps(
     store.close();
   },
 );
+
+keeps('C5', 'a record that waits for one other is checked again only once that one is held', async () => {
+  const store = openSqliteStorage(':memory:');
+  await store.box.append(e);
+  let checks = 0;
+  const shared = sharedRegistry();
+  const concepts = Object.assign(Object.create(shared) as typeof shared, {
+    refusal: (r: Rec) => {
+      if (r.id === consent.id) checks++;
+      return shared.refusal(r);
+    },
+  });
+  const door = new Door(store.box, { concepts, directory });
+  expect(await door.arrive(consent)).toMatchObject({ awaits: block.id });
+  // Ten other blocks arrive: the consent waits for none of them.
+  for (let i = 0; i < 10; i++) {
+    const other = v1.sign(
+      blockRecord(
+        EID,
+        'chair',
+        formed(
+          ['v1', `w${String(i)}`, `x${String(i)}`].map((voter) => ({
+            vote: sealVote(GROUP, EID, 'chair', 'asha'),
+            voter,
+          })),
+          'v1',
+          22,
+        ),
+      ),
+    );
+    expect(await door.arrive(other)).toBe('valid');
+  }
+  expect(checks).toBe(1);
+  expect(await door.arrive(block)).toBe('valid');
+  expect(checks).toBe(2);
+  expect((await store.box.log()).map((r) => r.id)).toContain(consent.id);
+  store.close();
+});

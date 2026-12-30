@@ -17,6 +17,7 @@ import type { Rec } from '@cosys/meta';
 import { expect } from 'vitest';
 
 import { MemoryHub } from '../../src/boxes/courier';
+import { bundleRecords } from '../../src/bundles';
 import { runCli, type Caller } from '../../src/cli/cli';
 import { ASSOCIATION, REGISTRATION_REQUEST, key, sharedRegistry } from '../../src/concepts';
 import type { Role } from '../../src/ctl/protocol';
@@ -37,6 +38,8 @@ keeps(
     mkdirSync(join(root, 'secrets'), { mode: 0o700 });
     const hub = new MemoryHub();
     const daemons = new Map<string, Daemon>();
+    /** Every record sent, by who sent it. */
+    const sent: [string, string][] = [];
     const call: Caller = async (dir, role, verb, args) => {
       const d = daemons.get(dir);
       if (!d) throw new Error(`no daemon at ${dir}`);
@@ -58,8 +61,16 @@ keeps(
         {
           out: () => {},
           exit: () => {},
-          courier: (party: string, on: (r: Rec, from?: string) => void | Promise<void>) =>
-            hub.join(party, on),
+          courier: (party: string, on: (r: Rec, from?: string) => void | Promise<void>) => {
+            const box = hub.join(party, on);
+            return {
+              ...box,
+              send: (to: string, r: Rec) => {
+                for (const x of bundleRecords(r) ?? [r]) sent.push([label, x.id]);
+                return box.send(to, r);
+              },
+            };
+          },
           relays: [RELAY],
         },
       );
@@ -201,6 +212,15 @@ keeps(
         const v = await boot('voter', label);
         const tv = tokenOf(label, fill);
         await cli('voter', v, 'join', '--code-file', code, ...tv);
+        // A joiner's door takes everything the officer sent, the officers' acceptances too, and none
+        // of it goes back to the officer (2026-12-30).
+        const peer = daemons.get(v)?.peer;
+        await peer?.replicate?.();
+        expect(await peer?.storage.quarantined()).toEqual([]);
+        const holds = new Set(((await peer?.storage.log()) ?? []).map((r) => r.id));
+        const back = sent.filter(([by, id]) => by === label && holds.has(id));
+        expect(holds.size).toBeGreaterThan(10);
+        expect(back).toEqual([]);
         const registrant = file(
           `${label}.json`,
           JSON.stringify({
