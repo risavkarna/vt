@@ -78,6 +78,18 @@ function normaliseAll(raws: readonly Raw[]): Outcome[] {
 }
 
 /** Compares after every call; throws with the seed and the shortest failing prefix. */
+/**
+ * vt's answer without the fields it adds to upstream's (deviation X14): `counted` beside a ballot's
+ * `sent`. Only vt's side is touched, and only where the field sits, so no recorded answer changes.
+ */
+function withoutAdded(o: Outcome | undefined): unknown {
+  return JSON.parse(JSON.stringify(o ?? null), (_k, v: unknown) => {
+    if (typeof v !== 'object' || v === null || !('counted' in v) || !('phase' in v)) return v;
+    const { counted: _, ...rest } = v;
+    return rest;
+  }) as unknown;
+}
+
 function related(
   seed: number | string,
   script: readonly Step[],
@@ -85,7 +97,7 @@ function related(
   c: readonly Outcome[],
 ): void {
   for (let i = 0; i < script.length; i++) {
-    if (jsonEquals(u[i], c[i])) continue;
+    if (jsonEquals(u[i], withoutAdded(c[i]))) continue;
     const prefix = script
       .slice(0, i + 1)
       .map(

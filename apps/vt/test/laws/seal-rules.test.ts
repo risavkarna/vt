@@ -106,7 +106,11 @@ keeps(
     ).toBe(true);
 
     // A block's witnessed time.
-    const { log: cast, blocks } = castElection({ va: 'asha', vb: 'bimal', vc: 'asha' });
+    const { log: cast, blocks } = castElection(
+      { va: 'asha', vb: 'bimal', vc: 'asha' },
+      21,
+      false,
+    );
     const b = (blocks[0] as Rec).id;
     const tokened = cast.append(stampBlock('t1', b, 22));
     expect(witnessedBlockAt(tokened, ELECTION, b)).toBeNull();

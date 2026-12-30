@@ -92,6 +92,14 @@ describe('a log beside a base', () => {
     ).toEqual(beside.records().map((r) => r.id));
   });
 
+  it('says which log it adds to and which records it adds', () => {
+    const base = PenLog.of(Array.from({ length: 200 }, (_, i) => rec(i)));
+    expect(base.layers()).toBeNull();
+    const layers = base.appendAll([rec(5), rec(900), rec(901)]).layers();
+    expect(layers?.base).toBe(base);
+    expect([...(layers?.own ?? [])].map((r) => r.id)).toEqual([rec(900).id, rec(901).id]);
+  });
+
   it('keeps an editable log’s concepts in order as records arrive out of order', () => {
     const ed = PenLog.editable(Array.from({ length: 50 }, (_, i) => rec(i)));
     expect(ed.ofConcept('c2').length).toBe(10);

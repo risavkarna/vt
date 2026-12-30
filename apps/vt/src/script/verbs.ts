@@ -46,7 +46,7 @@ import {
 } from '../election/certify';
 import { electionKey, keyPhase, releaseCount } from '../election/keys';
 import type { FinalBody } from '../election/vote';
-import { stamp, type WitnessedEvent } from '../election/witness';
+import { stamp, stampBlock, type WitnessedEvent } from '../election/witness';
 import type { Role, World } from '../world';
 
 export type Args = Readonly<Record<string, string | number | boolean | undefined>>;
@@ -361,6 +361,9 @@ export async function formPools(w: World, electionId: string, reader: string): P
   const blocks = formed.blocks;
   const refused = [...unsigned, ...formed.refused];
   for (const b of blocks) await w.publish(b.author, b);
+  // The election's TSAs stamp each block as it arrives, as an officer's daemon does (law E4).
+  await w.settle();
+  for (const b of blocks) for (const t of e.tsas) await w.publish(t, stampBlock(t, b.id, w.now));
   w.pool.delete(electionId);
   return { blocks: blocks.length, refused };
 }

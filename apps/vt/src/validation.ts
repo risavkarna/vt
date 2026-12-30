@@ -143,7 +143,7 @@ import {
 import {
   REGISTRANT_STATUSES,
   associationRecordEntity,
-  liveAssociations,
+  everDeviceOf,
   publicEntity,
   registrantEntity,
   tierDigest,
@@ -183,11 +183,19 @@ import {
 import { KEYHOLDER_INVITE, presetExpiry, seatEntity } from './election/keyholders';
 import { canonicalOf } from './conversion/network';
 import { signatureRefusal, type Directory } from './signing';
+import { naming } from './grown';
 
 /** Why a peer on no network refuses every declared record. */
 export const NO_NETWORK = 'this peer is on no network yet';
 
-export type Verdict = 'valid' | { readonly pending: string } | { readonly refused: string };
+export type Verdict =
+  | 'valid'
+  | {
+      readonly pending: string;
+      /** The one record it waits for, when that is all: checking it before then changes nothing. */
+      readonly awaits?: string;
+    }
+  | { readonly refused: string };
 
 export interface Doorway {
   /** The concepts this holder admits. */
@@ -211,6 +219,8 @@ export interface Doorway {
 type Validator = (r: Rec, held: PenLog, at: Doorway) => Verdict;
 
 const refused = (why: string): Verdict => ({ refused: why });
+/** Waits for a record, by its id. */
+const awaits = (id: string): Verdict => ({ pending: `${id} is not held yet`, awaits: id });
 const ok = (cond: boolean, why: string): Verdict => (cond ? 'valid' : refused(why));
 const all = (...checks: (() => Verdict)[]): Verdict => {
   for (const c of checks) {
@@ -228,6 +238,7 @@ const text = (x: unknown): x is string => typeof x === 'string' && x !== '';
 const fields = (b: unknown, names: readonly string[]): boolean =>
   obj(b) && JSON.stringify(Object.keys(b).sort()) === JSON.stringify([...names].sort());
 const sorted = (xs: readonly string[]): boolean => xs.every((x, i) => i === 0 || xs[i - 1]! <= x);
+const ascending = (xs: readonly string[]): boolean => xs.every((x, i) => i === 0 || xs[i - 1]! < x);
 const HASH = /^[0-9a-f]{64}$/;
 /** Upstream's `add-authority-peer` peer id. */
 const PEER_ID = /^[A-Za-z0-9]{16,128}$/;
@@ -251,14 +262,20 @@ function named(r: Rec, role: string, held: PenLog, then: (t: Rec) => Verdict): V
   const ts = targets(r, role);
   if (ts.length !== 1) return refused(`it names one record by ${role}`);
   const t = held.get(ts[0]!);
-  return t ? then(t) : { pending: `${ts[0]} is not held yet` };
+  return t ? then(t) : awaits(ts[0]!);
 }
 
-/** Whether `author` is the user a live association of `registrant` names by its device key. */
-const signsFor = (held: PenLog, author: string, registrant: string): boolean =>
-  liveAssociations(held).some(
-    (a) => a.body.registrant === registrant && userIdOf(a.body.deviceKey) === author,
-  );
+/**
+ * Whether `author` is `voter`, or a user an association of it names by its device key: one held now
+ * or removed since. A removal is not read here, because a record signed before it may arrive after it,
+ * and two peers that took the two in different orders would then hold different votes. Which signed
+ * votes count is decided over the whole log, by when the block was witnessed (`election/countable.ts`;
+ * ADR-0005, amendment of 2026-12-28). An association not held yet may still arrive, so its record waits.
+ */
+const signsFor = (held: PenLog, author: string, voter: string): Verdict =>
+  author === voter || everDeviceOf(held, voter, author)
+    ? 'valid'
+    : { pending: `no association of ${voter} with the device ${author} is held yet` };
 
 const officer = (e: ElectionBody, r: Rec): Verdict =>
   ok(e.officers.includes(r.author), `${r.author} is not an officer of this election`);
@@ -400,6 +417,10 @@ function rosterValid(roster: unknown): boolean {
   );
 }
 
+/** The officer records of a generation: reading every record held for each check cost a joiner more, the
+ * more officers the network had (2026-12-30). */
+const officersNaming = naming(key(OFFICER), 'of');
+
 /** A generation with all its officers held. */
 interface Generation {
   readonly admin: Rec;
@@ -412,7 +433,7 @@ interface Generation {
  * which a replica receives a generation's records never decides what it admits (C5).
  */
 function whole(held: PenLog, admin: Rec, then: (g: Generation) => Verdict): Verdict {
-  const officers = officersOf(held.records(), admin);
+  const officers = officersOf(officersNaming(held, admin.id), admin);
   const proposal = targets(admin, 'enacts')[0];
   const roster = proposal === undefined ? undefined : held.get(proposal);
   const need = roster === undefined ? 1 : (bodyOf(roster).officers as unknown[]).length;
@@ -432,7 +453,11 @@ function currentAt(
   at: number,
   then: (g: Generation) => Verdict,
 ): Verdict {
-  const current = currentAdmin(held.records(), String(authority), at);
+  const current = currentAdmin(
+    [...held.ofConcept(key(ADMIN)), ...held.ofConcept(key(ADMIN_CANCELLATION))],
+    String(authority),
+    at,
+  );
   return current
     ? whole(held, current, then)
     : { pending: `no administration of ${String(authority)} is held yet` };
@@ -1322,6 +1347,11 @@ const vrgOf = (r: Rec, authority: string, held: PenLog): Verdict => {
   return 'valid';
 };
 
+/** One request's steps, one step's challenges and one challenge's answers, among all that are held. */
+const stepsOn = naming(key(ASSOCIATION_DECISION), 'decides');
+const challengesOf = naming(key(ATTESTATION_CHALLENGE), 'of');
+const answersTo = naming(key(ATTESTATION_ANSWER), 'answers');
+
 /**
  * The association's arrows (ADR-0001 §2, law B4): `p→c`, then `c→a` or `c→r`, and re-association's
  * direct `p→r` when an officer does not approve it. An `a` or an attestation refusal follows a `c`
@@ -1331,26 +1361,14 @@ const vrgOf = (r: Rec, authority: string, held: PenLog): Verdict => {
 const associationArrow = (r: Rec, q: Rec, held: PenLog): Verdict => {
   const b = r.body as AssociationDecisionBody;
   if (b.status === 'c' || (b.status === 'r' && b.refusal === NOT_APPROVED)) return 'valid';
-  const steps = held
-    .ofConcept(key(ASSOCIATION_DECISION))
-    .filter(
-      (s) =>
-        targets(s, 'decides').includes(q.id) &&
-        (s.body as AssociationDecisionBody).status === 'c' &&
-        s.stamp <= r.stamp,
-    );
+  const steps = stepsOn(held, q.id).filter(
+    (s) => (s.body as AssociationDecisionBody).status === 'c' && s.stamp <= r.stamp,
+  );
   if (steps.length === 0) return { pending: `no challenge step on ${q.id} is held yet` };
   if (b.status !== 'a') return 'valid';
-  const stepIds = new Set(steps.map((s) => s.id));
-  const challenges = new Set(
-    held
-      .ofConcept(key(ATTESTATION_CHALLENGE))
-      .filter((c) => targets(c, 'of').some((t) => stepIds.has(t)))
-      .map((c) => c.id),
-  );
-  const answered = held
-    .ofConcept(key(ATTESTATION_ANSWER))
-    .some((a) => targets(a, 'answers').some((t) => challenges.has(t)));
+  const answered = steps
+    .flatMap((s) => challengesOf(held, s.id))
+    .some((c) => answersTo(held, c.id).length > 0);
   return answered ? 'valid' : { pending: `the challenge on ${q.id} is not answered yet` };
 };
 
@@ -1730,7 +1748,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           }),
         ...prior.map((t) => (): Verdict => {
           const p = held.get(t);
-          if (!p) return { pending: `${t} is not held yet` };
+          if (!p) return awaits(t);
           return ok(
             p.concept === key(ASSOCIATION) &&
               (p.body as AssociationBody).registrant === b.registrant,
@@ -1820,8 +1838,10 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
       return shaped(r, ['event', 'at', 'block'], () => {
         const [id] = targets(r, 'seals');
         const block = id === undefined ? undefined : held.get(id);
-        if (id === undefined || !block || block.concept !== key(VOTE_BLOCK) || b.block !== id)
-          return ok(false, 'a block stamp names its block');
+        if (id === undefined || b.block !== id) return refused('a block stamp names its block');
+        // The stamp and its block come from different peers: a stamp that is first waits.
+        if (!block) return awaits(id);
+        if (block.concept !== key(VOTE_BLOCK)) return refused('a block stamp names its block');
         return election(held, (block.body as BlockBody).election, (e) =>
           all(
             () => ok(only(r, 'seals', id), 'a block stamp names only its block'),
@@ -2075,19 +2095,15 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
             ),
           () => ok(sorted(votes) && sorted(voters), 'votes and voters are each sorted'),
           () => ok(new Set(voters).size === voters.length, 'no voter twice'),
-          // The pool writes a block once, as its first voter: another voter of it cannot write it again.
-          // A daemon's voter is a registrant and signs as its associated device (`signsFor`).
-          () =>
-            ok(
-              voters[0] === r.author || signsFor(held, r.author, voters[0] as string),
-              'its author is its first voter',
-            ),
           () =>
             ok(
               r.entity === `${id}/${ballot.id}/block`,
               "a block's entity is <election>/<ballot>/block",
             ),
           () => ok(r.refs.length === 0, 'a block names no record'),
+          // The pool writes a block once, as its first voter: another voter of it cannot write it again.
+          // A daemon's voter is a registrant and signs as its associated device (`signsFor`).
+          () => signsFor(held, r.author, voters[0] as string),
         );
       });
     }),
@@ -2100,11 +2116,6 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
           ok(
             [b.election, b.ballot, b.block, b.voter].every(text),
             'it names an election, a ballot, a block and a voter',
-          ),
-        () =>
-          ok(
-            r.author === b.voter || signsFor(held, r.author, b.voter),
-            'its author is its voter or a device of its voter',
           ),
         () =>
           ok(
@@ -2123,16 +2134,24 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
               'it is of a block of its election and ballot that holds its voter',
             );
           }),
+        () => signsFor(held, r.author, b.voter),
       );
     }),
 
   [key(RESULT_SEAL)]: (r, held) =>
-    shaped(r, ['election', 'root'], () => {
+    shaped(r, ['election', 'root', 'blocks', 'removals'], () => {
       const b = r.body as ResultBody;
       return election(held, b.election, (e, id) =>
         all(
           () => officer(e, r),
           () => ok(typeof b.root === 'string' && HASH.test(b.root), 'it seals a tally root'),
+          () =>
+            ok(
+              [b.blocks, b.removals].every(
+                (x) => strings(x) && x.every((i) => HASH.test(i)) && ascending(x),
+              ),
+              'it lists blocks and removals by id, sorted, none twice',
+            ),
           () => ok(r.entity === `${id}/result`, "a result's entity is <election>/result"),
           () => ok(only(r, 'seals', id), 'it seals its election'),
         ),
@@ -2238,7 +2257,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         () => {
           if (before.length === 0) return ok(b.revision === 1, 'a first revision supersedes none');
           const t = held.get(before[0]!);
-          if (!t) return { pending: `${before[0]} is not held yet` };
+          if (!t) return awaits(before[0]!);
           return ok(
             t.concept === key(INTAKE_POLICY) &&
               (t.body as IntakePolicyBody).authority === b.authority &&
@@ -2276,7 +2295,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
         () => {
           if (before.length === 0) return 'valid';
           const t = held.get(before[0]!);
-          if (!t) return { pending: `${before[0]} is not held yet` };
+          if (!t) return awaits(before[0]!);
           return ok(
             t.concept === key(USER_ENCRYPTION_KEY) && (t.body as EncryptionKeyBody).user === b.user,
             'it supersedes a key of the same user',
@@ -2323,7 +2342,7 @@ const VALIDATORS: Readonly<Record<string, Validator>> = {
               () => {
                 if (before.length === 0) return 'valid';
                 const t = held.get(before[0]!);
-                if (!t) return { pending: `${before[0]} is not held yet` };
+                if (!t) return awaits(before[0]!);
                 return ok(
                   t.concept === key(ATTESTATION_POLICY) && t.entity === r.entity,
                   "it supersedes its election's requirement",

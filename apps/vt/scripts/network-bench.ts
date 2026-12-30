@@ -17,7 +17,12 @@
  * two keyholders run the key ceremony before voters join, and once voting opens each registered
  * voter comes back online, casts and sends, four at a time through each officer so a pool forms;
  * it prints each window's voters a second and the median, 95th percentile and longest wait one
- * voter had from coming online to its vote being sent.
+ * voter had from coming online to its vote being sent, then the same over the whole vote and the
+ * processor time each process used.
+ *
+ * `--group` sets how many voters come online together through each officer: `--group 256` is voting
+ * opening with a crowd at the door. `--spread-ms` has each group's voters arrive evenly over that
+ * time, as voters do through a day, and `--votes` stops after that many voters have voted.
  * A benchmark script, not a test.
  *
  * @module
@@ -32,11 +37,15 @@ import { parseArgs } from 'node:util';
 
 import { bytesToHex } from '@cosys/crypto';
 
+import { openCosysStorage } from '../src/boxes/stacks';
 import { runCli, type Caller } from '../src/cli/cli';
-import type { Role } from '../src/ctl/protocol';
+import { sharedRegistry } from '../src/concepts';
+import { STORE_FILE, type Role } from '../src/ctl/protocol';
 import { handle } from '../src/daemon/peer';
 import { runDaemon, type Daemon } from '../src/daemon/main';
+import { POOL_MIN } from '../src/election/count';
 import { userIdOf } from '../src/governance/found';
+import { digestOf } from '../src/governance/join-code';
 import { Vault } from '../src/vault';
 
 const { values } = parseArgs({
@@ -53,12 +62,32 @@ const { values } = parseArgs({
     'profile-at': { type: 'string', default: '' },
     inside: { type: 'boolean', default: false },
     officers: { type: 'string', default: '1' },
+    /** The other officers go offline once seated, so what a voter takes for many fits in memory. */
+    'officers-away': { type: 'boolean', default: false },
     parallel: { type: 'string', default: '1' },
     'officer-procs': { type: 'boolean', default: false },
+    /** Keyholders each in their own process too: each holds and checks every vote. */
+    'keyholder-procs': { type: 'boolean', default: false },
     vote: { type: 'boolean', default: false },
     /** How long registration runs before voting opens; by default 400 ms a voter and ten minutes. */
     'vote-lead-ms': { type: 'string', default: '' },
     'vote-window-ms': { type: 'string', default: '7200000' },
+    /** Voters who come online together through each officer: a pool needs three. */
+    group: { type: 'string', default: '4' },
+    /** Milliseconds over which each group's voters arrive, evenly; 0 is all at once. */
+    'spread-ms': { type: 'string', default: '0' },
+    /**
+     * Milliseconds from one group's start to the next through each officer, the officers taking turns
+     * evenly within it; 0 starts each group as soon as the one before is done. With it, runs with
+     * different numbers of officers can bring voters online at one rate.
+     */
+    'every-ms': { type: 'string', default: '0' },
+    /** Milliseconds the relay holds each record and each answer to a send, as a network would. */
+    'delay-ms': { type: 'string', default: '0' },
+    /** How many of the registered voters vote (0: all). */
+    votes: { type: 'string', default: '0' },
+    /** A voter's `--pool-quiet-ms`: how long a topic is quiet before its pool closes. */
+    'quiet-ms': { type: 'string', default: '1000' },
   },
 });
 const MODE = values.mode;
@@ -76,6 +105,8 @@ const OFFICERS = Math.max(1, Number(values.officers));
 const PARALLEL = Math.max(1, Number(values.parallel));
 /** Officers each in its own process, voters in this one: officers then use their own cores. */
 const OFFICER_PROCS = values['officer-procs'] === true;
+/** Keyholders' work grows with the votes cast, and in this process every voter waits behind it. */
+const KEYHOLDER_PROCS = values['keyholder-procs'] === true;
 /** Also charge the time a verb reports as its own, beside the whole call's. */
 const INSIDE = values.inside === true;
 const PROFILE_AT = new Set(values['profile-at'] ? values['profile-at'].split(',').map(Number) : []);
@@ -83,8 +114,12 @@ const PROFILE_AT = new Set(values['profile-at'] ? values['profile-at'].split(','
 const EVERY = Number(values.every);
 /** Voters cast and send once voting opens (`--vote`). */
 const VOTE = values.vote === true;
-/** Voters sending together through one officer: a pool needs three. */
-const POOL_GROUP = 4;
+const POOL_GROUP = Math.max(3, Number(values.group));
+/** How long after a group's first vote is sent the next group waits for the rest of it. */
+const STRAGGLER_MS = 5_000;
+const SPREAD_MS = Number(values['spread-ms']);
+const EVERY_MS = Number(values['every-ms']);
+const VOTES = Number(values.votes);
 const VT_DIR = fileURLToPath(new URL('../', import.meta.url));
 const PARTY = 'cosys-net-bench';
 const base = process.env.TMPDIR ?? '/tmp';
@@ -138,6 +173,24 @@ function rssOf(pid: number | undefined): number {
     return 0;
   }
 }
+/** Processor seconds a process has used, from `/proc` (Linux, 100 ticks a second). */
+function cpuOf(pid: number | undefined): number {
+  if (pid === undefined) return 0;
+  try {
+    const stat = readFileSync(`/proc/${String(pid)}/stat`, 'utf8');
+    // The fields after the command's closing bracket: user and system time are the 12th and 13th.
+    const f = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return (Number(f[11]) + Number(f[12])) / 100;
+  } catch {
+    return 0;
+  }
+}
+/** Processor seconds so far, by process: this one, the relay and every daemon with its own. */
+const cpuNow = (): Map<string, number> =>
+  new Map([
+    ['bench', cpuOf(process.pid)],
+    ...[...procs].map(([label, p]) => [label, cpuOf(p.child.pid)] as [string, number]),
+  ]);
 const totalRss = (): number =>
   rssOf(process.pid) + [...procs.values()].reduce((t, p) => t + rssOf(p.child.pid), 0);
 const officerRss = (): number =>
@@ -145,7 +198,7 @@ const officerRss = (): number =>
 
 const relayEnv = join(root, 'relay.env');
 async function startRelay(): Promise<void> {
-  const relay = launch('relay', ['src/relay/main.ts', '--key-file', join(root, 'relay.key')]);
+  const relay = launch('relay', ['src/relay/main.ts', '--key-file', join(root, 'relay.key'), '--delay-ms', String(values['delay-ms'])]);
   await until(() => relay.out.includes('RELAY_READY'), 60_000, 'the relay');
   const line = relay.out.split('\n').find((l) => l.startsWith('RELAY_MULTIADDR='));
   writeFileSync(relayEnv, `${String(line)}\n`, { mode: 0o600 });
@@ -155,26 +208,32 @@ const dirOf = (label: string): string => join(run, label);
 
 async function boot(role: Role, label: string): Promise<void> {
   const dir = dirOf(label);
-  if (MODE === 'procs' || (OFFICER_PROCS && role === 'officer')) {
+  if (
+    MODE === 'procs' ||
+    (OFFICER_PROCS && role === 'officer') ||
+    (KEYHOLDER_PROCS && role === 'keyholder')
+  ) {
     const p = launch(
       label,
-      [
-        'src/bin/vt.ts',
-        role,
-        'start',
-        '--state',
-        dir,
-        '--relay',
-        relayEnv,
-        '--party',
-        PARTY,
-        ...(role === 'officer' ? ['--accept-token-attestations'] : []),
-      ],
-      role === 'officer'
+      role === 'keyholder' && MODE === 'inproc'
+        ? ['scripts/bench-daemon.ts', role, label, PARTY, dir, relayEnv]
+        : [
+            'src/bin/vt.ts',
+            role,
+            'start',
+            '--state',
+            dir,
+            '--relay',
+            relayEnv,
+            '--party',
+            PARTY,
+            ...(role === 'officer' ? ['--accept-token-attestations'] : []),
+          ],
+      role !== 'voter'
         ? [
             '--heapsnapshot-signal=SIGUSR2',
             `--diagnostic-dir=${join(root, 'snaps')}`,
-            // An officer process's whole run, profiled, written when it exits.
+            // An officer's or keyholder's whole run, profiled, written when it exits.
             ...(process.env.OFFICER_CPU_PROF
               ? ['--cpu-prof', `--cpu-prof-dir=${process.env.OFFICER_CPU_PROF}`]
               : []),
@@ -369,7 +428,9 @@ async function vote(
   console.log(
     ' voted   elapsed s   voters a second   wait ms: median    p95    max   not sent   resent',
   );
-  const queues = [...byOfficer.values()].map((vs) => {
+  const share = VOTES > 0 ? Math.ceil(VOTES / byOfficer.size) : Infinity;
+  const queues = [...byOfficer.values()].map((all) => {
+    const vs = all.slice(0, share);
     const groups: string[][] = [];
     for (let i = 0; i < vs.length; i += POOL_GROUP) groups.push(vs.slice(i, i + POOL_GROUP));
     return groups;
@@ -381,12 +442,19 @@ async function vote(
   let voted = 0;
   let notSent = 0;
   let resent = 0;
+  /** Voters whose officer said their block counts: whole and witnessed. */
+  let counted = 0;
+  let late = 0;
+  let alone = 0;
   let waits: number[] = [];
+  const every: number[] = [];
+  const cpu0 = cpuNow();
+  const loop0 = performance.eventLoopUtilization();
   const report = (): void => {
     if (voted === windowFrom) return;
     if (
       (voted & (voted - 1)) !== 0 &&
-      !(EVERY > 0 && voted % EVERY < POOL_GROUP && voted - windowFrom >= EVERY) &&
+      !(EVERY > 0 && voted - windowFrom >= EVERY) &&
       voted !== total
     )
       return;
@@ -420,7 +488,7 @@ async function vote(
   };
   const tokenOf = (label: string): string => join(root, 'secrets', `${label}.token`);
   // A voter's send: upstream's probe budget, and a one-second quiet before a pool closes.
-  const send = ['--pool-quiet-ms', '1000'];
+  const send = ['--pool-quiet-ms', String(values['quiet-ms'])];
   // A voter comes online and casts once; each send is one try. A vote not sent stays saved, and
   // the voter sends it again with the officer's next group, as a returning phone pools with whoever
   // else is sending. A voter's wait runs from coming online to its vote being sent, retries included.
@@ -443,8 +511,9 @@ async function vote(
     try {
       const out = await cli('voter', label, 'send', ...n, ...e, ...vt, ...send);
       // Each ballot of the election answers with its phase.
-      const ballots = Array.isArray(out.ballots) ? (out.ballots as { phase?: unknown }[]) : [];
+      const ballots = Array.isArray(out.ballots) ? (out.ballots as { phase?: unknown; counted?: unknown }[]) : [];
       sent = ballots.length > 0 && ballots.every((b) => b.phase === 'sent');
+      if (sent && ballots.every((b) => b.counted === true)) counted++;
       last = JSON.stringify(out).slice(0, 200);
     } catch (err) {
       last = String(err).slice(0, 200);
@@ -455,26 +524,109 @@ async function vote(
         if (notSent === 0) console.log(`vote: ${label} not sent: ${last}`);
         notSent++;
       }
-      waits.push(performance.now() - (began0.get(label) ?? 0));
+      const waited = performance.now() - (began0.get(label) ?? 0);
+      waits.push(waited);
+      every.push(waited);
       voted++;
     }
     return done;
   };
   await Promise.all(
-    queues.map(async (groups) => {
+    queues.map(async (groups, turn) => {
       let carry: string[] = [];
+      /** Voters still in a send from an earlier group, each until it ends. */
+      const behind = new Set<Promise<void>>();
       for (let k = 0; k < groups.length || carry.length > 0; k++) {
+        if (EVERY_MS > 0) {
+          const starts = began + (k + turn / queues.length) * EVERY_MS;
+          await sleep(Math.max(0, starts - performance.now()));
+        }
         const g = [...carry, ...(groups[k] ?? [])];
-        const done = await Promise.all(g.map(attempt));
-        carry = g.filter((_, x) => !done[x]);
-        if (OFFLINE) for (const label of g.filter((_, x) => done[x])) await stopVoter(label);
-        report();
+        carry = [];
+        const going = new Set<Promise<void>>();
+        let first: () => void = () => {};
+        const answered = new Promise<void>((done) => (first = done));
+        for (const [x, label] of g.entries()) {
+          const one = (async () => {
+            if (SPREAD_MS > 0) await sleep((x * SPREAD_MS) / g.length);
+            const done = await attempt(label);
+            first();
+            if (!done) carry.push(label);
+            else if (OFFLINE) await stopVoter(label);
+            report();
+          })();
+          going.add(one);
+          behind.add(one);
+          void one.finally(() => {
+            going.delete(one);
+            behind.delete(one);
+          });
+        }
+        // A voter slower than the pool's quiet window misses its group's pool, and fewer than three
+        // cannot form another. They wait for the next group, as voters do, rather than hold it up
+        // until voting closes (2026-12-28: one such voter stopped a 4,096-voter run).
+        // Too few to pool with each other: nobody else may come, so they do not hold the run up.
+        if (g.length < POOL_MIN) first();
+        const all = Promise.all([...going]).then(() => {});
+        await Promise.race([
+          all,
+          answered.then(async () => {
+            do await sleep(STRAGGLER_MS);
+            while (going.size >= POOL_MIN);
+          }),
+        ]);
+        if (going.size > 0) late += going.size;
       }
+      // After the last group nobody else comes: whoever is left has nobody to pool with.
+      const end = Date.now() + 90_000;
+      while (behind.size > 0 && Date.now() < end) await sleep(250);
+      alone += behind.size;
     }),
   );
   console.log(
-    `vote: ${String(voted)} voters cast, ${String(voted - notSent)} sent, ${String(notSent)} not sent after three tries, ${String(resent)} sends tried again`,
+    `vote: ${String(voted)} voters cast, ${String(voted - notSent)} sent, ${String(counted)} counted, ${String(notSent)} not sent after three tries, ${String(resent)} sends tried again, ${String(late)} missed their group's pool and waited for the next, ${String(alone)} left with nobody to pool with`,
   );
+  const took = (performance.now() - began) / 1000;
+  every.sort((a, b) => a - b);
+  const q = (p: number): string =>
+    ((every[Math.min(every.length - 1, Math.floor(p * every.length))] ?? 0) / 1000).toFixed(2);
+  console.log(
+    `vote: over all ${String(every.length)}: wait median ${q(0.5)} s, 95th percentile ${q(0.95)} s, longest ${q(1)} s; ${took.toFixed(1)} s in all`,
+  );
+  console.log(
+    `vote: processor seconds: ${[...cpuNow()].map(([k, v]) => `${k} ${(v - (cpu0.get(k) ?? 0)).toFixed(1)}`).join(', ')}`,
+  );
+  // Every voter's daemon shares this thread (`--mode inproc`), disk waits included: near 100% the
+  // waits above are the bench's own queue and not the officers'.
+  const busy = performance.eventLoopUtilization(loop0).utilization;
+  console.log(`vote: the voters' shared thread was busy ${(busy * 100).toFixed(0)}% of the time`);
+}
+
+/** Whether every officer ends holding the same shared records, waiting a little for the last ones. */
+async function agree(officers: readonly string[]): Promise<void> {
+  const shared = sharedRegistry();
+  const end = Date.now() + 30_000;
+  for (;;) {
+    const held = await Promise.all(
+      officers.map(async (label) => {
+        const s = openCosysStorage(join(dirOf(label), STORE_FILE));
+        try {
+          return (await s.box.log()).filter((r) => shared.admits(r));
+        } finally {
+          s.close();
+        }
+      }),
+    );
+    const same = new Set(held.map(digestOf)).size === 1;
+    if (!same && Date.now() < end) {
+      await sleep(1000);
+      continue;
+    }
+    console.log(
+      `officers: ${same ? 'each holds the same' : 'NOT the same records:'} ${[...new Set(held.map((h) => h.length))].join(', ')} shared records`,
+    );
+    return;
+  }
 }
 
 async function main(): Promise<void> {
@@ -656,6 +808,10 @@ async function main(): Promise<void> {
       ),
     );
     await retried(`${label} intake`, () => cli('officer', label, 'enable-intake', ...at, ...t));
+    if (values['officers-away']) {
+      await stopVoter(label);
+      continue;
+    }
     officers.push(label);
     codes.set(label, mint(label, 0));
     await codes.get(label);
@@ -681,6 +837,7 @@ async function main(): Promise<void> {
   console.log(
     ' voters   elapsed s   ms a voter (last window)   officer rss MB   total rss MB   MB a voter',
   );
+  const joinCpu = cpuNow();
   // One voter joins through its officer and is registered by it, end to end.
   const admitted = new Map<string, number>();
   /** Each officer's registered voters, for the vote. */
@@ -820,9 +977,14 @@ async function main(): Promise<void> {
   console.log(
     `stopped: ${stop ?? `reached --max ${String(MAX)}`}; ${String(joined)} voters joined and registered`,
   );
+  const used = cpuNow();
+  console.log(
+    `joining: processor ms a voter: ${[...used].map(([k, v]) => `${k} ${((1000 * (v - (joinCpu.get(k) ?? 0))) / Math.max(1, joined)).toFixed(1)}`).join(', ')}`,
+  );
   if (VOTE && (stop === null || closed)) await vote(byOfficer, created + leadMs, n, e);
   const settle = Number(values['settle-ms']);
   if (settle > 0) await new Promise((r) => setTimeout(r, settle));
+  if (officers.length > 1) await agree(officers);
   await stopAll();
 }
 

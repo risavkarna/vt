@@ -8,8 +8,8 @@
  * it from the pools and the keyholders.
  *
  * `tally` opens the officer's key once to check it and signs nothing. `publish` signs one
- * RESULT_SEAL on the tally root, upstream's published tally; a second call finds it and answers
- * `already-published` with nothing signed. `results` needs no token: it polls every 5 s, up to
+ * RESULT_SEAL on the tally root and the list of blocks that count, upstream's published tally; a
+ * second call finds it and answers `already-published` with nothing signed. `results` needs no token: it polls every 5 s, up to
  * `--wait-ms`, until the election is tallied and, with `--require-published`, a seal on the root
  * this peer computes is held.
  *
@@ -31,6 +31,8 @@ import {
   type Opened,
   type Results,
 } from '../election/results';
+import { sealedLists } from '../election/countable';
+import { electionIn } from '../election/election';
 import { userIdOf } from '../governance/found';
 import { canonicalJson, record, sha256 } from '../records';
 import { readPrivate } from '../secret-files';
@@ -250,7 +252,18 @@ async function publish(peer: Peer, args: Answer): Promise<Answer> {
     let all = await everything(peer);
     const r = requireTallied(resultsOf(all, electionId));
     const t = Date.now();
-    const had = sealsOf(all, electionId).find((s) => (s.body as Answer).root === r.tallyRoot);
+    // Sealed already, or signed by this officer: nothing more to sign. Another officer's seal alone
+    // is no reason to stop, since the election may need more than one.
+    const e = electionIn(all, electionId);
+    const lists = e ? sealedLists(all, e, electionId) : [];
+    const had = sealsOf(all, electionId).find(
+      (s) =>
+        (s.body as Answer).root === r.tallyRoot &&
+        (s.author === me || lists.some((l) => l.root === r.tallyRoot)),
+    );
+    // A list is sealed and this peer counts another: it lacks a sealed block, or two lists are
+    // sealed. A second list would only make a conflict.
+    if (!had && lists.length > 0) throw verbRefusal('publish-invalid-tally');
     let seal: Rec;
     if (had) seal = had;
     else {
@@ -260,7 +273,12 @@ async function publish(peer: Peer, args: Answer): Promise<Answer> {
         stamp: Date.now(),
         entity: `${electionId}/result`,
         refs: [{ role: 'seals', target: electionId }],
-        body: { election: electionId, root: r.tallyRoot },
+        body: {
+          election: electionId,
+          root: r.tallyRoot,
+          blocks: r.blocks,
+          removals: r.removals,
+        },
       });
       // Upstream's signer opens the key a second time for the one signature.
       peer.authPrompts++;
@@ -288,7 +306,11 @@ async function publish(peer: Peer, args: Answer): Promise<Answer> {
   });
 }
 
-/** The agreement every peer computes: the same fields hash the same on every peer that agrees. */
+/**
+ * The agreement every peer computes: the same fields hash the same on every peer that agrees. What
+ * was left out is not in it: a peer that received a late block and one that did not agree on the
+ * result (ADR-0004, amendment of 2026-12-28).
+ */
 function agreementSha256(r: Tallied, opened: string, pub: ReturnType<typeof publication>): string {
   const counts = [...r.counts.entries()].sort(([x], [y]) => (x < y ? -1 : 1));
   return sha256(
@@ -299,8 +321,8 @@ function agreementSha256(r: Tallied, opened: string, pub: ReturnType<typeof publ
       tallyRoot: r.tallyRoot,
       blockRoot: r.blockRoot,
       blockCount: r.blockCount,
-      totals: r.totals,
-      ballots: r.ballots,
+      totals: { valid: r.totals.valid, invalid: r.totals.invalid },
+      ballots: r.ballots.filter((b) => b.valid + b.invalid > 0).map(({ excluded: _, ...b }) => b),
       countsSha256: sha256(canonicalJson(counts)),
       openedSetSha256: opened,
       publication: pub,

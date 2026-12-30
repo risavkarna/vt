@@ -36,6 +36,7 @@ import type { Rec } from '@cosys/meta';
 import type { Arrival, CourierBox, Mailboxes } from '../boxes/courier';
 import { bundleRecords } from '../bundles';
 import { openCosysStorage, type OpenStorage } from '../boxes/stacks';
+import { openWaiting, type WaitingBox } from '../boxes/waiting';
 import { watched } from '../boxes/watched';
 import { bridgeCourier, openBridgeStorage } from '../bridge/stacks';
 import { dialRelay } from '../relay/client';
@@ -50,6 +51,7 @@ import {
   LOCK_FILE,
   PORT_FILE,
   STORE_FILE,
+  WAITING_FILE,
   TOKEN_FILE,
   type ExitCode,
 } from '../ctl/protocol';
@@ -57,11 +59,14 @@ import { serveCtl } from '../ctl/server';
 import { REGISTRIES } from '../verbs/common';
 import { Attempts } from '../attempts';
 import { Cadre } from '../cadre';
-import { sharedRegistry } from '../concepts';
+import { VOTE_BLOCK, VOTE_BLOCK_VOTER, key, sharedRegistry } from '../concepts';
 import { PoolWire } from '../pool-wire';
 import { CONCEPTS_FOR, arrivalDoor, type ArrivalDoor } from './arrival';
+import { OfficerTree } from '../officer-tree';
 import { Replicator } from '../replication';
-import { WITNESS_POLL_MS, stampDue } from './witness';
+import { blockIndexOf, held } from '../verbs/officer';
+import { Counting } from './counting';
+import { WITNESS_POLL_MS, WITNESS_SOON_MS, stampDue } from './witness';
 import { handle, type Peer, type Registry } from './peer';
 import type { StartOptions } from './start-args';
 
@@ -105,17 +110,19 @@ function lock(dir: string): string | null {
   }
 }
 
-function peerKey(dir: string): string {
+/** The peer's own key: its public half is its courier address. */
+function peerKey(dir: string): { readonly id: string; readonly secret: Uint8Array } {
   const path = join(dir, 'node', 'peer-key.json');
   mkdirSync(join(dir, 'node'), { recursive: true, mode: 0o700 });
   try {
     const held = JSON.parse(readFileSync(path, 'utf8')) as { secret: string };
-    return bytesToHex(signingPublicKey(hexToBytes(held.secret)));
+    const secret = hexToBytes(held.secret);
+    return { id: bytesToHex(signingPublicKey(secret)), secret };
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('peer-key');
     const secret = generateSigningKey();
     write(path, `${JSON.stringify({ secret: bytesToHex(secret) })}\n`);
-    return bytesToHex(signingPublicKey(secret));
+    return { id: bytesToHex(signingPublicKey(secret)), secret };
   }
 }
 
@@ -133,8 +140,9 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   if (locked) return fail(locked);
   const unlock = (): void => unlinkSync(join(peerDir, LOCK_FILE));
   let peerId: string;
+  let peerSecret: Uint8Array;
   try {
-    peerId = peerKey(peerDir);
+    ({ id: peerId, secret: peerSecret } = peerKey(peerDir));
   } catch {
     unlock();
     return fail('peer-key');
@@ -165,6 +173,15 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
         ? await openBridgeStorage(Date.now, join(peerDir, 'bridge-drafts.sqlite'))
         : openCosysStorage(join(peerDir, DRAFTS_FILE));
   } catch {
+    store.close();
+    unlock();
+    return fail('store');
+  }
+  let waiting: WaitingBox;
+  try {
+    waiting = openWaiting(join(peerDir, WAITING_FILE));
+  } catch {
+    drafts.close();
     store.close();
     unlock();
     return fail('store');
@@ -206,6 +223,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     role === 'officer'
       ? (r) => !sealedToMe(String((r.body as { sealedTo?: unknown }).sealedTo))
       : undefined,
+    waiting,
   );
   let courierNow: CourierBox | null = null;
   const replicator = new Replicator(
@@ -214,21 +232,50 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     cadre,
     sharedRegistry,
     watching.drain,
+    role === 'officer'
+      ? new OfficerTree(join(peerDir, 'cadre', 'tree'), peerId, peerSecret, (p) =>
+          cadre.through(p),
+        )
+      : undefined,
   );
   // A party the cadre just sent the whole shared log to as a join has it already: the replicator
   // need not hand it the same records again.
-  cadre.onSynced = (party, ids) => replicator.handedTo(party, ids);
+  cadre.onSynced = (party, ids) => replicator.synced(party, ids);
   // What the join door could not check goes on to the arrival door, as a pushed copy once did.
   cadre.onUnstored = (records) => door.arriveMany(records);
-  const pool = new PoolWire(() => (stopping ? null : courierNow));
+  const counting = new Counting(
+    () => held(peer),
+    () => blockIndexOf(peer),
+  );
+  const pool = new PoolWire(
+    () => (stopping ? null : courierNow),
+    Date.now,
+    () => (role === 'officer' ? counting : null),
+  );
+  /** Brings the next sweep of unstamped blocks forward, on an officer's peer. */
+  let witnessSoon: () => void = () => {};
+  const isVote = (r: Rec): boolean =>
+    r.concept === key(VOTE_BLOCK) || r.concept === key(VOTE_BLOCK_VOTER);
   /** One record's way in: the pool, then the cadre, then the door. True when it reached the door. */
-  const enter = async (r: Rec): Promise<boolean> => {
+  const enter = async (r: Rec, from?: string): Promise<boolean> => {
     if (await pool.take(r)) return false;
+    if (replicator.take(r, from)) return false;
     if (await cadre.take(r)) return false;
     await door(r);
+    if (isVote(r)) witnessSoon();
     return true;
   };
-  const settleReplication = async (from: string | undefined): Promise<void> => {
+  const settleReplication = async (
+    from: string | undefined,
+    records: readonly Rec[],
+  ): Promise<void> => {
+    // Who sent a record holds it. It was sent back to its sender, so an officer's peer that hands
+    // on what the other officers admit did that work twice (2026-12-30).
+    if (from !== undefined)
+      replicator.handedTo(
+        from,
+        records.map((r) => r.id),
+      );
     // An officer's peer hands what one member wrote on to the others (law C6) before it acknowledges
     // the record, so a member's verb returns once every member reachable now holds what it wrote.
     // Only the hub waits, and only on a member's push: a member that waited too could wait on the
@@ -250,15 +297,17 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       }
       if (toDoor.length > 0) {
         await door.arriveMany(toDoor);
-        await settleReplication(from);
+        if (toDoor.some(isVote)) witnessSoon();
+        await settleReplication(from, toDoor);
       }
       return;
     }
-    if (await enter(r)) await settleReplication(from);
+    if (await enter(r, from)) await settleReplication(from, [r]);
   };
   /** A boot that fails after the store is open closes it and gives the lock back. */
   const release = (): void => {
     drafts.close();
+    waiting.close();
     store.close();
     unlock();
   };
@@ -315,11 +364,13 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   const registry = deps.registry ?? REGISTRIES[role];
   let close: () => Promise<void> = async () => {};
   let witnessing: ReturnType<typeof setInterval> | undefined;
+  let soon: ReturnType<typeof setTimeout> | undefined;
   const stop = async (reason: string): Promise<void> => {
     if (stopping) return;
     stopping = true;
     replicator.close();
     clearInterval(witnessing);
+    clearTimeout(soon);
     for (const f of [PORT_FILE, TOKEN_FILE, LOCK_FILE]) {
       try {
         unlinkSync(join(peerDir, f));
@@ -330,6 +381,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     await close();
     await courier.close();
     drafts.close();
+    waiting.close();
     store.close();
     deps.out(`VT-DAEMON-STOPPED role=${role} peer=${label} reason=${reason}`);
     resolveStopped(reason);
@@ -373,6 +425,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     owners: new Owners(peerDir),
     tap: () => watching.tap(),
     replicate: () => replicator.push(),
+    reoffer: (party, ids) => replicator.reoffer(party, ids),
     pool,
     // The reply is written before the daemon goes.
     stop: (reason) => void setTimeout(() => void stop(reason), 50),
@@ -380,15 +433,25 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   // An officer's peer is its elections' TSA double: it stamps polls closed when they are due (X3).
   if (role === 'officer') {
     let busy = false;
-    witnessing = setInterval(() => {
+    const sweep = (): void => {
       if (busy || stopping) return;
       busy = true;
       void stampDue(peer)
         .then((n) => (n > 0 && !stopping ? replicator.push() : undefined))
         .catch(() => undefined)
         .finally(() => (busy = false));
-    }, WITNESS_POLL_MS);
+    };
+    witnessing = setInterval(sweep, WITNESS_POLL_MS);
     witnessing.unref();
+    // A vote waits for its stamp to be told it counts, and one stamped after the close does not
+    // count: a vote's arrival brings the next sweep forward.
+    witnessSoon = () => {
+      soon ??= setTimeout(() => {
+        soon = undefined;
+        sweep();
+      }, WITNESS_SOON_MS);
+      soon.unref();
+    };
   }
   const token = bytesToHex(randomBytes(32));
   write(join(peerDir, TOKEN_FILE), `${token}\n`);

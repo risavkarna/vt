@@ -22,7 +22,8 @@ These are the rules for this repository (since 2026-12-17, when vt left `cosys-w
 7. A decision goes into the ADR that owns its topic, as a dated amendment; a new topic gets the next
    number, status Proposed.
 8. Writing for people (PR bodies, docs): plain sentences, no em dashes.
-9. **Green before every push.** `npm run typecheck`, `npm test` and `npm run vt:lean` from the root.
+9. **Green before every push.** `npm run typecheck`, `npm test`, `npm run vt:lean` and
+   `npm run vt:spock` from the root.
 10. **A new dependency needs an ADR** (`docs/adr/`), not a note in a commit message.
 11. `packages/` holds copies of tda's CoSys packages of the same names. A change to one says so in
     its commit, so tda's copy can take it.

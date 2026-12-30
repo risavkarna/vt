@@ -32,7 +32,7 @@ import { PenLog, canonical, type Rec, type Registry as Concepts } from '@cosys/m
 import { bundled, bundleRecords } from './bundles';
 import type { CourierBox } from './boxes/courier';
 import type { StorageBox } from './boxes/storage';
-import { USER_KEY, key } from './concepts';
+import { INVITATION, USER_KEY, key } from './concepts';
 import { Door } from './door';
 import { Interests, countSetOf, forMember, ownerOf, signedFor } from './interest';
 import { differing, parseRanges, rangesOf, widthFor } from './ranges';
@@ -43,6 +43,7 @@ import {
   foundingOf,
   type JoinCode,
 } from './governance/join-code';
+import { inviteeOf } from './governance/invite';
 import { record } from './records';
 import { Directory, Signer, signatureRefusal } from './signing';
 
@@ -164,7 +165,8 @@ const NONE: ReadonlySet<string> = new Set();
 export class Cadre {
   courier: CourierBox | null = null;
   /**
-   * Called after an admitted party was sent every shared record it lacked and every send arrived:
+   * Called after an admitted party was sent every shared record it lacked and every send arrived,
+   * and by a party that joined with what it was sent, naming who sent it:
    * the replicator marks those ids handed so it does not send the same log again.
    */
   onSynced: ((party: string, ids: readonly string[]) => void) | null = null;
@@ -312,6 +314,11 @@ export class Cadre {
    */
   parties(): string[] {
     return [...this.made().order].sort();
+  }
+
+  /** Whether this peer was admitted to a network through a party. */
+  through(party: string): boolean {
+    return [...this.read().joined.values()].some((ps) => ps.includes(party));
   }
 
   /** How many parties this peer replicates with, and the `i`th in the order first seen. */
@@ -804,6 +811,13 @@ export class Cadre {
       add(code.founder.user, code.founder.key);
       for (const x of records)
         if (x.concept === key(USER_KEY)) add(String(bodyOf(x).user), String(bodyOf(x).key));
+        // Whoever holds an invitation's key may answer it. Without these keys the door set every
+        // officer's acceptance aside, and each change that seats an officer waited for one, checked
+        // again at every later record (2026-12-30).
+        else if (x.concept === key(INVITATION)) {
+          const k = String(bodyOf(x).inviteKey);
+          add(inviteeOf(k), k);
+        }
       // Appends are timed apart from the door's checks, for the join timing below.
       const timed = { appendMs: 0 };
       const s = this.storage;
@@ -853,6 +867,13 @@ export class Cadre {
           bk.joined.set(code.networkHash, through);
           bk.officers.set(code.networkHash, by);
         }, through);
+      // The one party that sent these holds them. A voter's first push sent the officer the whole
+      // network back, which every officer's door then checked again (2026-12-30).
+      if (through.length === 1 && through[0] !== undefined)
+        this.onSynced?.(
+          through[0],
+          records.map((x) => x.id),
+        );
       return {
         ok: true,
         outcome: 'joined',

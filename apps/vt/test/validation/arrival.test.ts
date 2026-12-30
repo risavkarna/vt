@@ -61,7 +61,7 @@ import {
 } from '../../src/election/reassociation';
 import type { BlockBody } from '../../src/election/count';
 import { consentRecord } from '../../src/election/pool';
-import { declareWitness, stamp } from '../../src/election/witness';
+import { declareWitness, stamp, stampBlock } from '../../src/election/witness';
 import {
   RAD,
   cancellationRecord,
@@ -414,8 +414,14 @@ async function election(): Promise<Signed[]> {
   await publish('v1', block);
   // Each voter's consent that its vote is in the block.
   for (const v of VOTERS) await publish(v, consentRecord(block as Rec<BlockBody>, v, v, 30));
+  await publish('t1', stampBlock('t1', block.id, 30));
   for (const k of ['k2', 'k3']) await publish(k, w.keyholder(k, E, id).release(await w.log(k), 31));
-  const tally = { counts: { chair: { asha: 1, bimal: 2 } }, disputed: [], excluded: [] };
+  const tally = {
+    counts: { chair: { asha: 1, bimal: 2 } },
+    blocks: [block.id],
+    disputed: [],
+    excluded: [],
+  };
   const sealed = signResult('o1', E, id, tally, 32);
   await publish('o1', sealed);
   const proposal = proposeCertification(

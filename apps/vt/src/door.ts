@@ -2,7 +2,10 @@
  * The door a record enters a store by, from any source (plan 1.3, laws C5 and H4). Each record is
  * validated against what the store holds (`src/validation.ts`): a valid one is appended, a refused
  * one is quarantined with the reason, and one that names an election or a record the store does not
- * hold yet waits in memory and is checked again each time the store takes a record. A waiting record
+ * hold yet waits and is checked again each time the store takes a record, or, when it waits for one
+ * record it names, once that one is held. A daemon's door keeps what
+ * waits on disk before the arrival is acknowledged (`boxes/waiting.ts`), so a restart loses nothing
+ * a sender believes delivered; a door that lives for one call keeps it in memory. A waiting record
  * is in no view; past `limit` of them, the next is quarantined instead. A copy of a record the store
  * already holds, the same content under the same signature, changes nothing; any other copy is
  * validated like a new record, so an unsigned or re-signed one is set aside.
@@ -18,6 +21,7 @@
 import { PenError, PenLog, type Rec } from '@cosys/meta';
 
 import type { StorageBox } from './boxes/storage';
+import type { WaitingBox } from './boxes/waiting';
 import { idOf } from './records';
 import { validate, type Doorway, type Verdict } from './validation';
 
@@ -54,7 +58,7 @@ export type Prepare = ((
 
 export class Door {
   /** Waiting records, by their whole text: copies of one id that differ wait apart. */
-  private readonly waiting = new Map<string, Rec>();
+  private readonly waiting = new Map<string, { readonly r: Rec; readonly awaits?: string }>();
   /** The arrival being taken; the next waits for it. */
   private turn: Promise<unknown> = Promise.resolve();
 
@@ -62,7 +66,19 @@ export class Door {
     readonly store: StorageBox,
     readonly at: Doorway,
     readonly limit = 10_000,
-  ) {}
+    /** Where waiting records are kept across restarts, if anywhere. */
+    private readonly kept?: WaitingBox,
+  ) {
+    for (const r of kept?.load() ?? []) this.waiting.set(JSON.stringify(r), { r });
+    this.resume = this.waiting.size > 0;
+  }
+  /** Whether records kept from an earlier run have still to be checked once. */
+  private resume: boolean;
+
+  /** A record waits no longer: the store or the quarantine holds it by now. */
+  private settled(text: string): void {
+    if (this.waiting.delete(text)) this.kept?.done(text);
+  }
 
   /** A record arrives: appended, set aside with the reason, or kept waiting. */
   arrive(r: Rec, prepare?: Prepare): Promise<Verdict> {
@@ -84,6 +100,13 @@ export class Door {
       let held = from ?? PenLog.editable(await this.store.log());
       const out: Verdict[] = [];
       let added: Rec | null = null;
+      // A run that stopped between storing a record and rechecking what waited for it left work.
+      if (this.resume) {
+        this.resume = false;
+        const rechecked = await this.recheck(held, prepare);
+        held = rechecked.held;
+        added = rechecked.added;
+      }
       for (const r of records) {
         prepare?.(held, r, added);
         added = null;
@@ -106,7 +129,7 @@ export class Door {
 
   /** The records waiting for what they name. */
   pending(): Rec[] {
-    return [...this.waiting.values()];
+    return [...this.waiting.values()].map((w) => w.r);
   }
 
   private async check(
@@ -117,14 +140,14 @@ export class Door {
     // A copy of a record the store holds, its content under its signature, is the same fact.
     const mine = held.get(r.id);
     if (mine && namesItsContent(r) && sigOf(r) === sigOf(mine)) {
-      this.waiting.delete(text);
+      this.settled(text);
       return { verdict: 'valid', held, added: false };
     }
     const v = validate(r, held, this.at);
     if (v === 'valid') {
-      this.waiting.delete(text);
       const out = await this.store.append(r);
       if (typeof out !== 'object') {
+        this.settled(text);
         let added = false;
         if (!held.get(r.id)) {
           try {
@@ -139,23 +162,26 @@ export class Door {
       }
       const why = `another record holds id ${r.id}`;
       await this.store.quarantine(r, why);
+      this.settled(text);
       return { verdict: { refused: why }, held, added: false };
     }
     if ('pending' in v) {
-      if (this.waiting.has(text) || this.waiting.size < this.limit) {
-        this.waiting.set(text, r);
+      const waits = this.waiting.has(text);
+      if (waits || this.waiting.size < this.limit) {
+        if (!waits) this.kept?.keep(text);
+        this.waiting.set(text, { r, ...(v.awaits === undefined ? {} : { awaits: v.awaits }) });
         return { verdict: v, held, added: false };
       }
       const why = `too many records wait; this one for: ${v.pending}`;
       await this.store.quarantine(r, why);
       return { verdict: { refused: why }, held, added: false };
     }
-    this.waiting.delete(text);
     await this.store.quarantine(r, v.refused);
+    this.settled(text);
     return { verdict: v, held, added: false };
   }
 
-  /** Checks the waiting records again, against `held`, until none moves. */
+  /** Checks the waiting records whose wait may be over again, against `held`, until none moves. */
   private async recheck(
     held: PenLog,
     prepare?: Prepare,
@@ -163,7 +189,10 @@ export class Door {
   ): Promise<{ held: PenLog; added: Rec | null }> {
     for (let moved = true; moved;) {
       moved = false;
-      for (const r of this.pending()) {
+      for (const { r, awaits } of [...this.waiting.values()]) {
+        // Checking every waiting record at every arrival made taking a generation of officers, whose
+        // records arrive before what they name, cost the cube of their number (2026-12-30).
+        if (awaits !== undefined && !held.get(awaits)) continue;
         prepare?.(held, r, added);
         added = null;
         const c = await this.check(r, held);

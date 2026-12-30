@@ -666,3 +666,66 @@ no verb, record or replicated byte changes.
 *Rejected.* Splitting `native/views` into a plain core and a napi door, as the published crates do,
 so a Rust test could reach the views' plan path: the view law already runs through the built addon,
 and one crate keeps the build script and the addon's name as they are.
+
+## Amendment, 2026-12-28: `delivered` means kept
+
+*Context.* A record that names one the peer does not hold waits at the door. It waited in memory only,
+and its sender was already told `delivered`, so the sender never offered it again. A restart lost it.
+Under an unfair schedule the same record is never collected, and convergence (law C6) assumes fair
+delivery: every record that waits in a mailbox is collected at least once while it waits. That
+assumption is worth nothing if the receiver then forgets what it collected.
+
+*Decision.* A daemon keeps what waits in `waiting.sqlite`, before the arrival is acknowledged. At boot
+the door reads it back and checks it again with the first arrival. The table is pen only: a record
+that stops waiting gets a second row, and nothing is updated or deleted. No view reads it, and it is
+not a storage box, so both stacks use the same one and `STORAGE_OPS` is unchanged.
+
+When an arrival cannot be kept, the door throws `NotKept` and no courier acknowledges it, so the
+sender offers it again. Any other error still counts as arrived; otherwise one malformed record would
+hold up everything sent after it.
+
+`Replicator.reoffer` hands a party again what it says it lacks, and skips the wait left by an earlier
+failure. `send` uses it (ADR-0005, same date).
+
+*Limits.* A door still keeps at most 10,000 waiting records and sets the rest aside in quarantine with
+the reason. The boxes that wait inside one verb, such as an officer's `peer-sync`, live as long as the
+call and keep nothing. Fair delivery remains an assumption about the network: a party that is never
+online while a record waits for it does not receive it.
+
+## Amendment, 2026-12-30: officers pass records on for each other
+
+*Context.* An officer that joins knows only the officer it joined through, so with one founder every
+record any officer wrote went to the founder, and from there to each of the others, one at a time,
+each waiting for the one before. The founder's work for one record grew with the number of officers,
+and it set how fast anyone could join or vote (`docs/review/2026-12-30-voting-wait-traced.md`).
+
+*Decision.* An officer's peer seats the officers it admitted in a tree, itself at the root and at
+most four below each (`src/officer-tree.ts`), and tells them the plan. Each hands records only to its
+neighbours, all of them at once. A record crosses each branch once, from wherever it was written.
+Voters and keyholders are handed records as before. With four other officers or fewer nothing
+changes but the sending at once.
+
+- **The plan says where to send, not who may read.** It is a message, never a record. The hub signs it
+  with its peer key, which is its courier address, and an officer takes a plan only from a peer it
+  joined through. A peer sends to a seat only once its own log holds that seat's user as an officer.
+  Which address belongs to which officer is the hub's word, as it already was.
+- **Seats are only added**, so a longer plan is a newer one. Each is written once to the peer's
+  directory: an officer that starts again must still pass records on.
+- **An officer that is away is passed over** after three sends in a row fail. The one above it sends to
+  those below it, and they send above it. When the hub is away, those right below it send to each
+  other. Until now nothing passed between officers while the founder was away.
+- **The hub sends past an officer that has not acknowledged the plan**, so nobody is left out while
+  plans travel.
+- **Two officers that become neighbours compare first.** One asks what the other holds and is answered
+  with range summaries (`src/ranges.ts`), and what differs travels. An officer that starts again does
+  the same, where it sent its whole log to every officer.
+
+*Law.* C6 is unchanged: peers that have handed each other everything hold the same shared records. A
+law over random trees checks that the peers that are there stay joined whoever is away, and that both
+ends of a branch agree on it (`test/boxes/officer-tree.test.ts`).
+
+*Limits.* Every officer still checks every record. A record reaches the furthest of 100 officers in
+four steps down the tree, or up to seven from one end to the other. At a million voters the range
+summaries are coarse (4,096 ranges), so comparing resends more than what differs. An officer that acts
+on a plan judges who is away from its own sends alone. The 2026-12-18 rejection of a tree of relaying
+peers *below* the officers stands: these are the officers.

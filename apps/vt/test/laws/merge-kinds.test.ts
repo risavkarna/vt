@@ -28,7 +28,7 @@ import type { FinalBody } from '../../src/election/vote';
 import { cosignRecord, signersOf } from '../../src/governance/admin';
 import { record } from '../../src/records';
 import { forAll, keeps } from '../support/law';
-import { EID, ELECTION, GROUP, HOLDERS, deviceFor, registered } from '../support/election';
+import { EID, ELECTION, GROUP, HOLDERS, deviceFor, registered, stamps } from '../support/election';
 
 /** Every concept vt declares: the registries', the per-election drafts, and the final vote, which
  * is in no registry because it lives only in the pool (T9). */
@@ -143,7 +143,9 @@ keeps(
       const k = [...new Set(set.map((b) => b.id))].sort().join(' ');
       const had = seen.get(k);
       if (had) return had;
-      const t = tally(base.appendAll(set), ELECTION, EID, roll);
+      const t = tally(
+        base.appendAll(set).appendAll(set.flatMap((b) => stamps(b.id, ELECTION.castingOpens))),
+        ELECTION, EID, roll);
       expect(t, 'the tally is open: polls closed and the key released').not.toBeNull();
       expect(t?.excluded).toEqual([]);
       const c = t?.counts.chair as Record<string, number>;

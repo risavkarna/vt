@@ -15,6 +15,7 @@ import { createConnection } from 'node:net';
 import type { Rec } from '@cosys/meta';
 
 import {
+  NotKept,
   CourierError,
   PARTY,
   checked,
@@ -150,7 +151,9 @@ export function dialRelay<B = unknown>(
         void (async () => {
           try {
             await onArrival(record, from);
-          } catch {
+          } catch (e) {
+            // Not kept, so not acknowledged: the relay tells the sender it was not reached.
+            if (e instanceof NotKept) return;
             // What this party does with a record is its own business; it arrived.
           }
           say(socket, { ack: k });

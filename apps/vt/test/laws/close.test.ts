@@ -9,6 +9,7 @@ import { formBlocks, tally } from '../../src/election/count';
 import { sealVote } from '../../src/election/keys';
 import { blockRecord } from '../../src/election/pool';
 import { stamp, stampBlock, unstampedBlocks } from '../../src/election/witness';
+import { formed } from '../support/formed';
 import { keeps } from '../support/law';
 import {
   EID,
@@ -18,6 +19,7 @@ import {
   castElection,
   deviceFor,
   registered,
+  stamps,
 } from '../support/election';
 
 const sum = (counts: Readonly<Record<string, number>>): number =>
@@ -27,12 +29,14 @@ const block = (voters: readonly string[], at: number) =>
   blockRecord(
     EID,
     'chair',
-    voters.map((voter, i) => ({
-      vote: sealVote(GROUP, EID, 'chair', i % 2 === 0 ? 'asha' : 'bimal'),
-      voter,
-    })),
-    voters[0] as string,
-    at,
+    formed(
+      voters.map((voter, i) => ({
+        vote: sealVote(GROUP, EID, 'chair', i % 2 === 0 ? 'asha' : 'bimal'),
+        voter,
+      })),
+      voters[0] as string,
+      at,
+    ),
   );
 
 keeps(
@@ -49,7 +53,7 @@ keeps(
 
     // 29 is before the election's castingCloses (30), but after the witnessed close (28).
     const late = block(['v1', 'v2', 'v3'], 29);
-    const t = tally(log.append(late), ELECTION, EID, ['v1', 'v2', 'v3']);
+    const t = tally(log.append(late).appendAll(stamps(late.id, 29)), ELECTION, EID, ['v1', 'v2', 'v3']);
     expect(sum(t?.counts.chair ?? {})).toBe(3);
     expect(t?.excluded.some((x) => x.block === late.id && /outside the casting period/.test(x.reason))).toBe(
       true,
@@ -92,7 +96,7 @@ keeps(
     // The validation door refuses such a block on arrival; the count path refuses it too, so a
     // block that reached the log by any other route still cannot double-count v1.
     const twice = block(['v1', 'v1', 'v2'], 25);
-    const t = tally(log.append(twice), ELECTION, EID, roll);
+    const t = tally(log.append(twice).appendAll(stamps(twice.id, 22)), ELECTION, EID, roll);
     expect(sum(t?.counts.chair ?? {})).toBe(3);
     expect(t?.excluded.some((x) => x.block === twice.id && /a voter appears twice/.test(x.reason))).toBe(
       true,

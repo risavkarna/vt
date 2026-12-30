@@ -2,10 +2,11 @@
 
 Each law is written with its quantifier first. *Connective* says which kind of statement it is.
 *Kept by* says whether it is proved on the Lean model, tested against the code, or fenced by an API
-that cannot express the forbidden path (ADR-0008). *VoteTorrent today* is the state at `a8b3835`,
-read from upstream's code; it says where upstream stands, so the bisimulation (ADR-0009) knows which
-laws vt keeps that upstream does not. For vt itself every law starts unchecked, and the ratchet test
-tracks vt: the list of laws vt does not keep yet only shrinks.
+that cannot express the forbidden path (ADR-0008). `spec/verification.md` lists each theorem and
+model with what it assumes; *papers* below means the public proofs it links. *VoteTorrent today* is
+the state at `a8b3835`, read from upstream's code; it says where upstream stands, so the bisimulation
+(ADR-0009) knows which laws vt keeps that upstream does not. For vt itself every law starts unchecked,
+and the ratchet test tracks vt: the list of laws vt does not keep yet only shrinks.
 
 *Conversion* (A2, G1, G3, G4) is the map from upstream's stored rows to vt's records and back,
 which checks the bisimulation at the level of state as well as answers (`src/conversion/`).
@@ -27,9 +28,9 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 
 | # | Law | Connective | Kept by | VoteTorrent today |
 | --- | --- | --- | --- | --- |
-| B1 | Algebraic kinds: for all a, b, c, merge is commutative, associative and idempotent. | and | proved (join_comm) | holds for status and key sets |
-| B2 | Monoidal kinds: for all vote sets, combining is associative with the empty set as unit; with distinct ids it is a join. | with | proved | holds by primary key |
-| B3 | Numerical kinds: for every log, the tally is a fold that ignores order and duplicates. | and | proved (fold_perm, fold_dup) | holds per revision |
+| B1 | Algebraic kinds: for all a, b, c, merge is commutative, associative and idempotent. | and | tested | holds for status and key sets |
+| B2 | Monoidal kinds: for all vote sets, combining is associative with the empty set as unit; with distinct ids it is a join. | with | tested | holds by primary key |
+| B3 | Numerical kinds: for every log, the tally is a fold that ignores order and duplicates. | and | tested; order and repeats proved for monotone machines (papers: `fold_order`, `recv_dup`) | holds per revision |
 | B4 | Categorical kinds: for every chain, each step cites its predecessor and only allowed arrows compose: registration p→a or p→r, association p→c→a or p→c→r. | and | tested | holds: the p→a skip is refused |
 | B5 | Ephemeral kinds: for every pool message m, m is in no durable log after its pool ends. | never | fenced | holds by design, not fenced |
 
@@ -38,9 +39,9 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | # | Law | Connective | Kept by | VoteTorrent today |
 | --- | --- | --- | --- | --- |
 | C1 | For every box B and log L, the state of B is a fold of L, and rebuilding from L gives the live state. | and | tested | holds for workflows; pool timers are ephemeral |
-| C2 | For every L ⊆ L′ and monotone kind, view(L) ≤ view(L′). | and | proved | partly: the timeline stage reads the writer's clock |
+| C2 | For every L ⊆ L′ and monotone kind, view(L) ≤ view(L′). | and | tested | partly: the timeline stage reads the writer's clock |
 | C3 | Doors: for every input x, the app, vt and an agent tool give the same records. Bookkeeping times keep only their order; chosen times match exactly. | and | tested (differential) | partly: shared workflows package, no differential checker |
-| C4 | Congruence: for every wiring W, if B is bisimilar to B′ then C(W, B) is bisimilar to C(W, B′). | and | proved (CosysCalco) | not yet stated |
+| C4 | Congruence: for every wiring W, if B is bisimilar to B′ then C(W, B) is bisimilar to C(W, B′). | and | proved (papers: `congruence`), then tested | not yet stated |
 | C5 | For every replicated row, validation runs before the row enters any view. | not | tested | not yet: schema note 62-48 |
 | C6 | Replication converges: for every network, once its peers have handed each other what they hold, every peer holds the shared records its interest names (ADR-0010, interest sets, 2026-12-17), so peers of one interest hold the same records, each taken through its own door (C5), and no authority record, draft or final vote leaves its peer. A user's first key is taken only for a user an acceptance signed by the invitation key names, or one the peer admitted. Added 2026-12-12 with daemon replication (plan 2.2). | and | tested (`test/laws/replication.test.ts`) | holds: strands replicate by cluster majority |
 
@@ -50,7 +51,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | --- | --- | --- | --- | --- |
 | D1 | For every record sent from u to v, a pairing of u and v stands at send time. | and | tested | holds through InviteSlots and admission |
 | D2 | For every composite, outsiders verify one facade: AdminSignature (a quorum of officers per scope), ElectionKey (all keyholders agree, none dissent), VoteBlock (every member signs). | with | tested | holds |
-| D3 | The pairing registry has an identity and composes associatively, so a collaboration is again a unit. | and | proved (on paper) | not yet stated |
+| D3 | The pairing registry has an identity and composes associatively, so a collaboration is again a unit. | and | proved for the papers' registries (`compositor_assoc` and the unit laws); vt has no such operation | not yet stated |
 | D4 | For every admin change, effect time ≥ signing time + 300 s. | and | tested | holds (ADMIN_CHANGE_DELAY_MS) |
 
 ## E. Seals
@@ -62,8 +63,8 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | E3 | Once: for every registrant r and ballot b, at most one vote of r on b is counted, settled by a named seal. Before casting, a vote may be revised privately on the voter's own devices, and the last version is the vote: a revision is a strike-out record that names the version it strikes. Nothing is erased (no pencils, no erasers), and the latest unstruck version in the window counts. At the window's seal the latest version becomes the immutable vote, and later versions are refused. One data model covers both states, with time as part of the record. | once | tested | partly: primary key plus cluster majority, no named seal, no edit window |
 | E4 | Polls closed: every counted vote is witnessed before close by the network's time-stamping authorities. The same witness law holds wherever the original spec (doc/election.md) asks for TSAs: revisions before the cut-off, key share release, tree nodes, and anomaly records. | not | tested | not yet: TSAs exist but are unchecked |
 | E5 | Result: one tally per revision is published under a seal, and certified by a mel quorum. | once | tested | partly: certification holds; publish has one signer |
-| E6 | Adding signatures never unseals: quorum is monotone. | and | proved (quorum_monotone) | holds |
-| E7 | Once sealed, a claim is positive data, so everything downstream of a seal is monotone again. | and | proved (sealed_positive) | holds where seals exist |
+| E6 | Adding signatures never unseals: quorum is monotone. | and | proved (`quorum_monotone` in `spec/lean/Quorum.lean`), then tested | holds |
+| E7 | Once sealed, a claim is positive data, so everything downstream of a seal is monotone again. | and | proved (papers: `sealed_positive`), for a seal whose rule asks for no more as the log grows | holds where seals exist |
 | E8 | For every validation, passing or failing, a validation record is in the election's log, readable by every stakeholder, with whatever proof it can give. Added 2026-12-10 for intent I15 (ADR-0000). | and | tested | open: `doc/election.md` asks how the report is built and stored |
 
 ## F. Voting
@@ -74,7 +75,7 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | F2 | Secrecy: no record, durable or not, links a registrant to an option. | never | fenced | holds by pool design, not fenced |
 | F3 | For every vote block, the number of votes equals the number of voters. | and | tested | holds (VoteBlock, VoteBlockVoter) |
 | F4 | Receipt: every voter in a committed block can find that block in the log. | and | tested | holds |
-| F5 | For every log, the tally equals the sum of decrypted votes, whatever the order of blocks. | and | proved (fold_perm) | holds |
+| F5 | For every log, the tally equals the sum of decrypted votes, whatever the order of blocks. | and | tested | holds |
 | F6 | Keyholders release shares only after the polls-closed seal is in their log. | and | tested | partly: the daemons' release waits for the officer's witness stamp (`src/verbs/release.ts`); a release record does not yet carry the seal it followed |
 | F7 | The election key exists only when all keyholders agree and none dissent, and the DKG evaluator gives the same phase for the same inputs. | and | tested | holds (dkg-evaluator.ts) |
 | F8 | Threshold: for an election with threshold k, any k valid released shares give the key whose public half is the published election key, and fewer than k give no information about it. Added 2026-12-10 for intent I9 (ADR-0000). | and | tested | spec'd: k releases before the tally (`doc/election.md`); code not read yet |
@@ -84,10 +85,10 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 
 | # | Law | Connective | Kept by | VoteTorrent today |
 | --- | --- | --- | --- | --- |
-| G1 | A conversion of schemas keeps composition: conv(g∘f) = conv(g)∘conv(f), and keeps each kind's archetype. | and | proved | not yet: no conversion |
-| G2 | Two handlers that keep the effect equations give equal views for every log (for example, two different stores). | and | proved, then tested | not yet stated |
+| G1 | A conversion of schemas keeps composition: conv(g∘f) = conv(g)∘conv(f), and keeps each kind's archetype. | and | to prove (plan P.3) | not yet: no conversion |
+| G2 | Two handlers that keep the effect equations give equal views for every log (for example, two different stores). | and | proved for bisimilar machines (papers: `Bisimilar.trace_eq`), then tested | not yet stated |
 | G3 | Views commute with conversion: for every log L, conv(view(L)) = view(conv(L)). | and | tested | not yet |
-| G4 | Instances and models move together: a conversion of records comes with a conversion of the handlers that read them. | with | proved | not yet |
+| G4 | Instances and models move together: a conversion of records comes with a conversion of the handlers that read them. | with | to prove (plan P.3) | not yet |
 
 ## H. Fences
 
@@ -112,9 +113,9 @@ Source: *VoteTorrent composed: a specification as laws* (CoSys, 10 December 2026
 | T4 | For every log, the live version of an entity is the latest unstruck admitted version, whatever the order the records arrived in. | and | proved for a log whose version ids are distinct, as content ids make them (`live_perm` in `spec/lean/VoteTime.lean`) |
 | T5 | After the window seal, the live version never changes, for every later extension of the log. | and | proved for every extension whose versions are outside the cut (`live_stable_after_seal`), and for every extension when version ids are distinct and the cut names only versions the log held at the seal (`live_stable_of_distinct_ids`) |
 | T6 | A window closes only with stamps from at least NumberRequiredTSAs of the TSAs the record declares. | and | tested |
-| T7 | One concept covers open and sealed states: state is a function of the records, the seals and the witnessed time, never a stored flag. | with | proved |
+| T7 | One concept covers open and sealed states: state is a function of the records, the seals and the witnessed time, never a stored flag. | with | tested |
 | T8 | For every registrant and ballot, exactly one final vote is cast: the last version in the voter's private graph at the witnessed close. All final votes enter pools in one casting period, and the hash of the sealed final set matches its anchor in any durable store it was published to. | and | proved on the model, tested against the anchor |
-| T9 | Never: a vote version other than the final one leaves the voter's own log. Drafts and strike-outs are private to the voter's devices. | never | proved for the chosen construction |
+| T9 | Never: a vote version other than the final one leaves the voter's own log. Drafts and strike-outs are private to the voter's devices. | never | proved on the model (`draft_never_leaves` in `spec/lean/Secrecy.lean`), then tested |
 
 ## K. Stacks (ADR-0010)
 
@@ -197,8 +198,8 @@ block finds that block in the log); G2 by `test/boxes/storage.test.ts` (the in-p
 Quereus boxes give equal logs, views and as-of cuts over seeded logs) beside the three-way
 differential of plan 7.5. G3's tests cover the network and admin reads
 (`test/conversion/network.test.ts`) but the conversion does not yet cover every table a read verb
-shows, so G3 stays on the list, as do G1 and G4, which rest on model proofs (plan P.3) and have no
-code test yet.
+shows, so G3 stays on the list, as do G1 and G4, whose proofs are still to be written (plan P.3) and
+which have no code test yet.
 
 Proved on the model, 2026-12-11 (plan P.1): T4 as `live_perm`, for a log whose version ids are
 distinct, and T5 as `live_stable_after_seal`, for an extension whose versions are outside the cut,
@@ -215,6 +216,18 @@ once a first signature fixes it, the ballot seal whose ballot set casting never 
 polls-closed seal characterised as the need-th earliest declared stamp, unique when it exists and
 never witnessed by undeclared stamps alone. Model proofs move no law off the list above: H5 left it
 on its code test the same day.
+
+Checked on behaviour models, 2026-12-30, in `spec/spock/` (Spock, a model checker with TLA+'s
+semantics; every state of a small model, where Lean proves for all sizes). `set_table.spock` states
+the log as a set table: under every order of arrival, with repeats, each machine's log holds the
+parents of what it holds and is a function of the set that arrived (A4, C5), and it converges when
+delivery is weakly fair (C6). `numbered_log.spock` checks that one numbered log refines it.
+`counting.spock` covers E3, E4 and E7: a voter counts once, and under a sealed list the count only
+grows towards that list. `result_seal.spock` covers E5 and E6 as signatures travel. When each officer
+signs one list, peers agree and a seal stays, but three different first lists leave no quorum. When
+an officer may sign again while none is sealed at its peer, two lists can each reach a quorum, which
+is the conflict `sealedList` reports. `npm run vt:spock` checks the models and replays seeded runs of
+the door, the count and the seal against them. These too move no law off the list.
 
 E2, T4, F3 and B3 are kept on the election core in `src/election/`, by seeded tests in
 `test/election/election.test.ts` (from PR #718, 2026-12-11): a sealed roll does not change, the live
@@ -334,5 +347,16 @@ next family holds upstream's own signatures, CIDs and secp256k1 keys, which vt r
 conversion carries them is written up for a decision first
 (`docs/review/2026-12-17-conversion-crypto-columns.md`).
 
-E7 stays on the list with two findings for a founder decision, written in
-`docs/review/2026-12-17-e7-findings.md`.
+E7 stays on the list. Of its two findings (`docs/review/2026-12-17-e7-findings.md`) the first is
+settled for the result: a sealed result lists its blocks, so nothing that arrives later moves it
+(ADR-0004, amendment of 2026-12-28). The second, one officer signing two rolls, still waits for a
+founder decision.
+
+Since 2026-12-28 four tests keep what a review by the Sereus team found missing.
+`what-counts.test.ts`: a block without a quorum of stamps from before the close never counts (E4), a
+sealed result does not move and two sealed lists are a conflict (E5), and a consent and the removal
+of its device may arrive in either order (H6). `waiting.test.ts`: what waits at a door survives a
+restart, and an arrival that could not be kept is not acknowledged (C6). `vote-delivery.test.ts`, on
+daemons: a vote is `sent` only when an officer holds it, any member delivers the block (C6), and the
+voters of a block one member never consented to pool again, sealed afresh, and count once (E3). C6
+rests on fair delivery, stated in ADR-0010's amendment of the same date.

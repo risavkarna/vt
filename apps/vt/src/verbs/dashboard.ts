@@ -20,7 +20,7 @@
 
 import { dirname, isAbsolute } from 'node:path';
 
-import { bytesToHex, randomBytes, sign, signingPublicKey } from '@cosys/crypto';
+import { bytesToHex, sign, signingPublicKey } from '@cosys/crypto';
 import type { Rec } from '@cosys/meta';
 
 import { ADMIN, key } from '../concepts';
@@ -34,6 +34,7 @@ import {
   PAIRING_LIFETIME_MS,
   PairedBrowsers,
   canonical,
+  newNonce,
   revocationRecord,
   revoked,
   stateOf,
@@ -124,7 +125,7 @@ async function dashboardCode(peer: Peer, args: Answer): Promise<Answer> {
     const founding = foundingOf(log.records(), network);
     if (admins.length !== 1 || founding.length === 0)
       throw networkVerbError('pairing-build-failed');
-    const nonce = Buffer.from(randomBytes(16)).toString('base64url');
+    const nonce = newNonce();
     const now = Date.now();
     const expiresAt = canonical(now + PAIRING_LIFETIME_MS);
     const requesterPeerId = peer.info.peerId;

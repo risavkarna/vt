@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import type { Rec } from '@cosys/meta';
 
 import {
+  NotKept,
   CourierError,
   MAX_RECORD_BYTES,
   Mailboxes,
@@ -162,7 +163,9 @@ export async function joinIroh<B = unknown>(
         m.record as Rec<B>,
         typeof m.from === 'string' && PARTY.test(m.from) ? m.from : undefined,
       );
-    } catch {
+    } catch (e) {
+      // Not kept, so not answered `ok`: the sender offers it again.
+      if (e instanceof NotKept) return void (await iroh('iroh_stream_close', { stream }));
       // What this party does with a record is its own business; it arrived.
     }
     await iroh('iroh_send', { stream, data: b64(OK) });
@@ -196,7 +199,8 @@ export async function joinIroh<B = unknown>(
       // iroh does not dial its own endpoint: a record to oneself is handed over here.
       try {
         await onArrival(JSON.parse(json) as Rec<B>, party);
-      } catch {
+      } catch (e) {
+        if (e instanceof NotKept) return 'unreachable';
         // It arrived.
       }
       return 'delivered';

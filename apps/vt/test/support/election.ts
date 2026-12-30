@@ -16,7 +16,7 @@ import { formBlocks, type BlockBody, type Pooled } from '../../src/election/coun
 import { Keyholder, electionKey, releasedSecret } from '../../src/election/keys';
 import { decide, finalRoll, requestRegistration, signRoll } from '../../src/election/registration';
 import { VoterDevice, type FinalBody } from '../../src/election/vote';
-import { stamp } from '../../src/election/witness';
+import { stamp, stampBlock } from '../../src/election/witness';
 
 export const ELECTION: ElectionBody = {
   title: 'Board 2027',
@@ -89,6 +89,10 @@ export function deviceFor(voter: string, choice: string): VoterDevice {
   return d;
 }
 
+/** A quorum of the election's TSAs stamping a block at `at`. */
+export const stamps = (block: string, at: number): Rec[] =>
+  ['t1', 't2'].map((t) => stampBlock(t, block, at));
+
 /** The whole casting path: drafts, the witnessed close, finals, pools, the tally and its seal. */
 export interface Cast {
   readonly log: PenLog;
@@ -102,6 +106,7 @@ export interface Cast {
 export function castElection(
   choices: Readonly<Record<string, string>>,
   at = ELECTION.castingOpens,
+  witnessed = true,
 ): Cast {
   const voters = Object.keys(choices);
   let log = registered(voters);
@@ -111,6 +116,8 @@ export function castElection(
   const finals = devices.map((d) => d.finalVote('chair', GROUP) as Rec<FinalBody>);
   const pooled = formBlocks(finals, ELECTION, EID, roll, at);
   log = log.appendAll(pooled.blocks);
+  // Two declared TSAs stamp each block as it arrives, so it counts (law E4).
+  if (witnessed) for (const b of pooled.blocks) log = log.appendAll(stamps(b.id, at));
   return { log, roll, devices, finals, pooled, blocks: pooled.blocks };
 }
 

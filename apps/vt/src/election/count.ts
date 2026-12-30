@@ -10,14 +10,15 @@
  * @module
  */
 
-import { sealCounts, type PenLog, type Rec } from '@cosys/meta';
+import type { PenLog, Rec } from '@cosys/meta';
 
 import { ANCHOR, RESULT_SEAL, VOTE_BLOCK, key } from '../concepts';
 import { canonicalJson, record, sha256 } from '../records';
-import { officerRule, type ElectionBody } from './election';
+import { electionIn, type ElectionBody } from './election';
 import { openVotes, releasedSecret } from './keys';
 import type { FinalBody } from './vote';
-import { blockTimes, witnessedAt } from './witness';
+import { inWitnessedOrder, sealedList } from './countable';
+import { witnessedAt } from './witness';
 
 export const POOL_MIN = 3;
 export const POOL_MAX = 16;
@@ -123,6 +124,8 @@ export function formBlocks(
 export interface Tally {
   /** Per ballot, per option, the count. Every option appears, at zero if no one chose it. */
   readonly counts: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** The blocks counted, by id, sorted: what a result seal lists. */
+  readonly blocks: readonly string[];
   /** Voters found in two blocks of one ballot: counted once, in the first block, and listed. */
   readonly disputed: readonly string[];
   /** Blocks left out, with the reason. */
@@ -132,9 +135,10 @@ export interface Tally {
 /**
  * The tally: a fold over the blocks in canonical order, so every party gets the same answer from
  * the same records (laws B3, F5). `null` until the TSAs witness polls closed (law E4) and k
- * keyholders have released good shares after it (F6, F8). A block stamped outside the casting
- * period, with a voter not on the roll, whose vote and voter counts differ (law F3), or with a vote
- * that does not open to an option of its ballot is excluded.
+ * keyholders have released good shares after it (F6, F8). A block not witnessed inside the casting
+ * period (law E4), with a voter not on the roll, whose vote and voter counts differ (law F3), or with
+ * a vote that does not open to an option of its ballot is excluded. Blocks are taken in the order
+ * they were witnessed. Once a quorum of officers sealed a list, only its blocks are read (law E7).
  */
 export function tally(
   log: PenLog,
@@ -146,26 +150,27 @@ export function tally(
   if (closedAt === null) return null;
   const secret = releasedSecret(log, election, electionId);
   if (!secret) return null;
-  // A counted vote is stamped before the witnessed close, never after it. The election's own
-  // deadline is a floor, so a late witness never admits a block past `castingCloses`. A block's
-  // time is its TSA-token time when a quorum of declared TSAs stamped it (the vote-integrity
-  // branch's VoteBlockTimestamp), else its own stamp, as before tokens existed.
-  const cutoff = Math.min(closedAt, election.castingCloses);
+  // A counted vote is witnessed before the witnessed close, never after it. The election's own
+  // deadline is a floor, so a late witness never admits a block past `castingCloses`. Under a
+  // sealed list the close no longer moves: an earlier stamp on it that arrives later is ignored.
+  const sealed = sealedList(log, election, electionId);
+  const listed = sealed && new Set(sealed.blocks);
+  const cutoff = sealed ? election.castingCloses : Math.min(closedAt, election.castingCloses);
   const onRoll = new Set(roll);
-  const timeOf = blockTimes(log, election);
   const counts: Record<string, Record<string, number>> = {};
   for (const b of election.ballots) counts[b.id] = Object.fromEntries(b.options.map((o) => [o, 0]));
   const seen = new Map<string, Set<string>>();
   const disputed = new Set<string>();
   const excluded: { block: string; reason: string }[] = [];
-  for (const r of log.records()) {
-    if (r.concept !== key(VOTE_BLOCK)) continue;
-    const b = r.body as BlockBody;
-    if (b.election !== electionId) continue;
+  const blocks: string[] = [];
+  for (const { block: r, at } of inWitnessedOrder(log, election, electionId)) {
+    if (listed && !listed.has(r.id)) continue;
+    const b = r.body;
     const ballot = counts[b.ballot];
     if (!ballot) excluded.push({ block: r.id, reason: 'no such ballot' });
-    else if (timeOf(r) < election.castingOpens || timeOf(r) >= cutoff)
-      excluded.push({ block: r.id, reason: 'stamped outside the casting period' });
+    else if (at === null) excluded.push({ block: r.id, reason: 'not witnessed' });
+    else if ((!sealed && at < election.castingOpens) || at >= cutoff)
+      excluded.push({ block: r.id, reason: 'witnessed outside the casting period' });
     else if (b.votes.length !== b.voters.length)
       excluded.push({ block: r.id, reason: 'votes and voters differ in number' });
     else if (new Set(b.voters).size !== b.voters.length)
@@ -188,16 +193,26 @@ export function tally(
       b.voters.forEach((v) => s.add(v));
       seen.set(b.ballot, s);
       for (const c of choices as string[]) ballot[c] = (ballot[c] ?? 0) + 1;
+      blocks.push(r.id);
     }
   }
-  return { counts, disputed: [...disputed].sort(), excluded };
+  return { counts, blocks: blocks.sort(), disputed: [...disputed].sort(), excluded };
 }
 
-export const tallyRoot = (t: Tally): string => sha256(canonicalJson(t));
+/**
+ * What officers sign: the counts and the blocks they come from. What was left out, and why, is a
+ * note for a person: it grows as late blocks arrive, and the root must not.
+ */
+export const tallyRoot = (t: Tally): string =>
+  sha256(canonicalJson({ counts: t.counts, blocks: t.blocks }));
 
 export interface ResultBody {
   readonly election: string;
   readonly root: string;
+  /** The blocks that count, by id, sorted. */
+  readonly blocks: readonly string[];
+  /** The device removals taken into account, by id, sorted. */
+  readonly removals: readonly string[];
 }
 
 /** An officer's signature on a tally root. */
@@ -216,7 +231,8 @@ export function signResult(
     stamp: at,
     entity: `${electionId}/result`,
     refs: [{ role: 'seals', target: electionId }],
-    body: { election: electionId, root: tallyRoot(t) },
+    // A rehearsal's voters sign with their own keys: no device was ever removed.
+    body: { election: electionId, root: tallyRoot(t), blocks: t.blocks, removals: [] },
   });
 }
 
@@ -235,6 +251,10 @@ export function result(
   const t = tally(log, election, electionId, roll);
   if (!t) return { status: 'open' };
   const root = tallyRoot(t);
+  // Sealed is a quorum on one list. Two lists with a quorum each are a conflict: pending, for the
+  // officers to settle, and never whichever of them this peer's own count agrees with.
+  if (sealedList(log, election, electionId)?.root === root)
+    return { status: 'sealed', tally: t, root };
   const signed = [
     ...new Set(
       log
@@ -246,12 +266,7 @@ export function result(
         .map((r) => r.author),
     ),
   ].sort();
-  return sealCounts(
-    officerRule(election),
-    signed.map((by) => ({ by })),
-  ).counts
-    ? { status: 'sealed', tally: t, root }
-    : { status: 'pending', tally: t, signed };
+  return { status: 'pending', tally: t, signed };
 }
 
 export interface AnchorBody {
@@ -262,17 +277,23 @@ export interface AnchorBody {
   readonly store: string;
 }
 
-/** The hash of the final set: the sorted ids of every block of this election in the log. */
-export const finalSetHash = (log: PenLog, electionId: string): string =>
-  sha256(
+/**
+ * The hash of the final set: the sorted ids of the blocks the officers sealed, or before a seal of
+ * every block of this election in the log.
+ */
+export const finalSetHash = (log: PenLog, electionId: string): string => {
+  const e = electionIn(log, electionId);
+  return sha256(
     canonicalJson(
-      log
-        .ofConcept(key(VOTE_BLOCK))
-        .filter((r) => (r.body as BlockBody).election === electionId)
-        .map((r) => r.id)
-        .sort(),
+      (e && sealedList(log, e, electionId)?.blocks) ??
+        log
+          .ofConcept(key(VOTE_BLOCK))
+          .filter((r) => (r.body as BlockBody).election === electionId)
+          .map((r) => r.id)
+          .sort(),
     ),
   );
+};
 
 /** An anchor record: the final set's hash, as published to a durable store (ADR-0005 §6). */
 export const anchor = (

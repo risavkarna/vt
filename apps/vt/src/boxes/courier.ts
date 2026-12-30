@@ -71,6 +71,15 @@ export interface CourierBox<B = unknown> {
 /** The operations a courier box offers: these and no others. */
 export const COURIER_OPS = ['send', 'deposit', 'collect', 'reachable', 'status', 'close'] as const;
 
+/**
+ * Thrown by an arrival that could not keep the record (its disk failed, or its store is closing).
+ * The courier then does not say `delivered`, so the sender offers the record again. Any other error
+ * is the receiver's own business: the record arrived.
+ */
+export class NotKept extends Error {
+  override readonly name = 'NotKept';
+}
+
 export type CourierFault = 'closed' | 'bad-party' | 'bad-record' | 'too-large' | 'party-online';
 
 export class CourierError extends Error {
@@ -182,7 +191,8 @@ export class MemoryHub<B = unknown> {
         if (!there) return 'unreachable';
         try {
           await there(JSON.parse(json) as Rec<B>, party);
-        } catch {
+        } catch (e) {
+          if (e instanceof NotKept) return 'unreachable';
           // What the receiver does with a record is its own business; it arrived.
         }
         return 'delivered';
