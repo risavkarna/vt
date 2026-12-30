@@ -4,8 +4,8 @@
   it with the toolchain `spec/lean/lean-toolchain` pins, warnings as errors, so a `sorry` fails it (plan P.1).
   These are laws of the model, each under the assumption its statement names: `live_perm` (T4)
   for a log whose version ids are distinct, as content ids make them, and the T5 theorems for an
-  extension outside the cut. A proof here does not move the ratchet (`spec/laws.md`): T4 is kept
-  there by the election core's seeded test, and T5 is not yet kept by a test of vt's code.
+  extension outside the cut. A proof here does not move the ratchet (`spec/laws.md`): T4 and
+  T5 are kept there by the election core's seeded tests.
 -/
 
 namespace VoteTime

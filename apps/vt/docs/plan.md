@@ -550,4 +550,11 @@ signature tasks, elections and election.
       the first signature, never moved by later steps), the ballot seal (casting never widens the
       sealed ballot set), and the polls-closed witness seal (need-th earliest declared stamp,
       unique, unwitnessed by undeclared stamps alone). The other state machines are still open.)*
+      *(2026-12-30: beside them, `Quorum.lean` (E6), `Once.lean` (E3), `Tally.lean` (F9) and
+      `Secrecy.lean` (F2, T9), and behaviour models in `spec/spock/`. `spec/verification.md` lists
+      every theorem and model.)*
 - [ ] **P.3** Once-per-ballot as a linear resource; handler independence; conversion functoriality.
+      *(2026-12-30: all three open. `Once.count_nodup` proves that a count never holds a voter twice,
+      which is weaker than the linear resource. The papers prove handler independence for bisimilar
+      machines. G1 and G4 have no proof yet, so notes above that rest them on model proofs mean the
+      ones this task will write.)*

@@ -37,7 +37,8 @@ Start with `docs/adr/0000-what-vt-is.md`, then `docs/adr/0009-bisimulation.md` a
 | `spec/deviations.md` | Where vt deliberately differs from upstream, and what is compared instead |
 | `spec/laws.md` | The law catalogue A to H and T1 to T9 |
 | `spec/time-based-vote.md` | The vote: private drafts, a witnessed close, cast together |
-| `spec/lean/VoteTime.lean` | Lean model of the time laws, proved; `npm run vt:lean` checks it |
+| `spec/verification.md` | What is proved, model checked and tested, what each assumes, and what none of them covers |
+| `spec/lean/` | Lean models of the vote's time laws, the quorum, the seals, the count, the tally and private drafts, proved; `npm run vt:lean` checks them |
 | `spec/spock/` | Models of how records travel, what counts and how a result is sealed; `npm run vt:spock` checks them and replays the code against them |
 | `docs/handoff.md` | The brief for the session that starts the build |
 | `docs/baseline.md` | Upstream's baseline and what vt carries so far (plan 0.1) |
