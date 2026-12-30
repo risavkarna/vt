@@ -457,6 +457,22 @@ export function arrivalDoor(
       at.directory = state.member;
       return;
     }
+    // The kept directory with what is offered over it, unless an offered key is for a name it gives
+    // another key: adding every held device to a new one, for each voter's paperwork, cost a peer
+    // that receives every vote more for each voter (2026-12-30).
+    if (st.member === null || st.memberDirty) rebuildMember(state);
+    const kept = state.member!;
+    const clash = keys.some((r) => {
+      const had = kept.get(String(bodyOf(r).user));
+      return had !== undefined && had.key !== String(bodyOf(r).key);
+    });
+    if (!clash) {
+      const over = kept.child();
+      for (const r of keys) addKey(over, String(bodyOf(r).user), String(bodyOf(r).key));
+      selfKeyedRecords(over, offered);
+      at.directory = over;
+      return;
+    }
     // Offered keys and self-keyed requests come after the held directory and devices, as they do
     // when `deviceDirectoryOf` and `selfKeyed` read `held` plus the offered keys.
     const dir = state.plain.child();

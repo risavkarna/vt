@@ -183,6 +183,7 @@ import {
 import { KEYHOLDER_INVITE, presetExpiry, seatEntity } from './election/keyholders';
 import { canonicalOf } from './conversion/network';
 import { signatureRefusal, type Directory } from './signing';
+import { naming } from './grown';
 
 /** Why a peer on no network refuses every declared record. */
 export const NO_NETWORK = 'this peer is on no network yet';
@@ -1329,6 +1330,11 @@ const vrgOf = (r: Rec, authority: string, held: PenLog): Verdict => {
   return 'valid';
 };
 
+/** One request's steps, one step's challenges and one challenge's answers, among all that are held. */
+const stepsOn = naming(key(ASSOCIATION_DECISION), 'decides');
+const challengesOf = naming(key(ATTESTATION_CHALLENGE), 'of');
+const answersTo = naming(key(ATTESTATION_ANSWER), 'answers');
+
 /**
  * The association's arrows (ADR-0001 §2, law B4): `p→c`, then `c→a` or `c→r`, and re-association's
  * direct `p→r` when an officer does not approve it. An `a` or an attestation refusal follows a `c`
@@ -1338,26 +1344,14 @@ const vrgOf = (r: Rec, authority: string, held: PenLog): Verdict => {
 const associationArrow = (r: Rec, q: Rec, held: PenLog): Verdict => {
   const b = r.body as AssociationDecisionBody;
   if (b.status === 'c' || (b.status === 'r' && b.refusal === NOT_APPROVED)) return 'valid';
-  const steps = held
-    .ofConcept(key(ASSOCIATION_DECISION))
-    .filter(
-      (s) =>
-        targets(s, 'decides').includes(q.id) &&
-        (s.body as AssociationDecisionBody).status === 'c' &&
-        s.stamp <= r.stamp,
-    );
+  const steps = stepsOn(held, q.id).filter(
+    (s) => (s.body as AssociationDecisionBody).status === 'c' && s.stamp <= r.stamp,
+  );
   if (steps.length === 0) return { pending: `no challenge step on ${q.id} is held yet` };
   if (b.status !== 'a') return 'valid';
-  const stepIds = new Set(steps.map((s) => s.id));
-  const challenges = new Set(
-    held
-      .ofConcept(key(ATTESTATION_CHALLENGE))
-      .filter((c) => targets(c, 'of').some((t) => stepIds.has(t)))
-      .map((c) => c.id),
-  );
-  const answered = held
-    .ofConcept(key(ATTESTATION_ANSWER))
-    .some((a) => targets(a, 'answers').some((t) => challenges.has(t)));
+  const answered = steps
+    .flatMap((s) => challengesOf(held, s.id))
+    .some((c) => answersTo(held, c.id).length > 0);
   return answered ? 'valid' : { pending: `the challenge on ${q.id} is not answered yet` };
 };
 

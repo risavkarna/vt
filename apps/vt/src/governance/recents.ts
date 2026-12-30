@@ -30,14 +30,15 @@ const front = (list: readonly string[], hash: string): string[] => [
 
 /** The recent list after these events. */
 export function recentsOf(events: readonly RecentEvent[]): string[] {
-  let list: string[] = [];
-  for (const e of events) {
-    if ('add' in e) list = [...list, e.add];
-    else if ('open' in e) list = front(list, e.open);
-    else if ('forget' in e) list = [];
-    else for (const h of [...new Set(list)]) list = front(list, h);
-  }
-  return list;
+  return events.reduce<string[]>(after, []);
+}
+
+/** The list after one more event. */
+function after(list: string[], e: RecentEvent): string[] {
+  if ('add' in e) return [...list, e.add];
+  if ('open' in e) return front(list, e.open);
+  if ('forget' in e) return [];
+  return [...new Set(list)].reduce(front, list);
 }
 
 const isEvent = (x: unknown): x is RecentEvent =>
@@ -50,7 +51,8 @@ const isEvent = (x: unknown): x is RecentEvent =>
 
 export class Recents {
   private readonly path: string;
-  private events: RecentEvent[];
+  /** The fold of every event so far: an officer opens its network for each voter it admits. */
+  private now: string[];
 
   constructor(peerDir: string) {
     this.path = join(peerDir, 'recents.log');
@@ -60,26 +62,27 @@ export class Recents {
     } catch {
       // no networks yet
     }
-    this.events = [];
+    const events: RecentEvent[] = [];
     for (const line of text.split('\n')) {
       if (line === '') continue;
       try {
         const e: unknown = JSON.parse(line);
-        if (isEvent(e)) this.events.push(e);
+        if (isEvent(e)) events.push(e);
       } catch {
         // a torn last line from a crash: the events before it stand
       }
     }
+    this.now = recentsOf(events);
   }
 
   private take(e: RecentEvent): void {
     appendFileSync(this.path, `${JSON.stringify(e)}\n`, { mode: 0o600 });
-    this.events.push(e);
+    this.now = after(this.now, e);
   }
 
   /** The network hashes, most recent first. */
   list(): string[] {
-    return recentsOf(this.events);
+    return [...this.now];
   }
 
   /** A network this peer founded: added, then opened. */

@@ -174,3 +174,21 @@ voters who arrive just more slowly than the window.
 Rejected: closing at sixteen only, which leaves voters at one every 9 s waiting up to about two
 minutes, and counting the longest wait from the first voter alone, which would make a pool of three
 the moment a third arrived.
+
+## Amendment, 2026-12-30: an officer judges only what is new
+
+*Context.* The wait to vote grew as votes were cast (`docs/review/2026-12-30-voting-wait-traced.md`).
+To answer whether a vote counts, an officer's peer read every block, consent, stamp and device it held,
+and reused the answer for five times as long as the reading took. To find the blocks to stamp it read
+them all again, and then the whole log once for each stamp it wrote.
+
+- **The officer keeps an index of the blocks** (`src/election/block-index.ts`). A new record is judged
+  with the blocks it can change: those it names, and those that share a voter with them, directly or
+  through others. `judgeBlocks` in `src/election/countable.ts` stays the definition, and results are
+  still counted by it. A law test compares the two after every batch, with records in any order.
+- **An answer is never reused.** `vote` and `counted` are answered over everything the officer holds
+  when it is asked.
+- **An officer does not send a record back to the peer that sent it**, and its safety net for parties
+  that receive every record checks 256 held records at a time, where it checked and sorted them all.
+
+What counts does not change, nor does anything on the wire.

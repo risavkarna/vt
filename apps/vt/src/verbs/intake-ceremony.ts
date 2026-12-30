@@ -105,8 +105,8 @@ const syncTurns = new WeakMap<Peer, Promise<unknown>>();
 /** The election proposals of an authority, by record id. */
 function proposalsOf(all: PenLog, authority: string): Map<string, Rec<ElectionProposalBody>> {
   const out = new Map<string, Rec<ElectionProposalBody>>();
-  for (const r of all.records())
-    if (r.concept === key(ELECTION_PROPOSAL) && bodyOf(r).authority === authority)
+  for (const r of all.ofConcept(key(ELECTION_PROPOSAL)))
+    if (bodyOf(r).authority === authority)
       out.set(r.id, r as Rec<ElectionProposalBody>);
   return out;
 }

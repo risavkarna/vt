@@ -100,8 +100,11 @@ export function witnessedBlockAt(
   return witnessedFrom(election, blockAttestations(log, blockId));
 }
 
-/** A block's witnessed time from its tokens: need-th earliest of distinct declared TSAs, or null. */
-function witnessedFrom(election: ElectionBody, tokens: readonly Attestation[]): number | null {
+/** A witnessed time from its tokens: need-th earliest of distinct declared TSAs, or null. */
+export function witnessedFrom(
+  election: ElectionBody,
+  tokens: readonly Attestation[],
+): number | null {
   const out = sealCounts(tsaRule(election), tokens);
   return out.counts && out.at !== undefined ? out.at : null;
 }

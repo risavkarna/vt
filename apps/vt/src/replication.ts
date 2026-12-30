@@ -29,6 +29,8 @@ import { Interests, type Entitlement } from './interest';
 
 /** How many caught-up parties each push checks in full, in turn: a safety net. */
 const SWEEP = 4;
+/** How many held records a push checks again for a caught-up party that receives every vote. */
+const SWEEP_RECORDS = 256;
 /** The first wait before a party a send did not reach is tried again, and the longest. */
 const RETRY_FIRST_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
@@ -59,6 +61,12 @@ export class Replicator {
   private readonly waits: Wait[] = [];
   /** Where the sweep of caught-up parties is. */
   private sweep = 0;
+  /**
+   * How far the sweep has read the records held, for each party owed every vote. Checking such a
+   * party in full sorts every record held, which stopped an officer for longer the more voters had
+   * registered and voted (2026-12-30), so each of its turns checks the next few records.
+   */
+  private readonly swept = new Map<string, number>();
   /** The records every caught-up party has been checked against. */
   private readonly routed = new Set<string>();
   /** Every shared record this peer holds, indexed by whose interest it is in. */
@@ -92,7 +100,10 @@ export class Replicator {
     return user !== undefined && this.interests.entitlement(user).kind !== 'officer';
   }
 
-  /** Marks ids handed to a party without sending them: the cadre sent them as its join. */
+  /**
+   * Marks ids handed to a party without sending them: the cadre sent them as its join, or the party
+   * sent them here, so it holds them.
+   */
   handedTo(party: string, ids: Iterable<string>): void {
     let handed = this.handed.get(party);
     if (!handed) this.handed.set(party, (handed = new Set()));
@@ -192,6 +203,8 @@ export class Replicator {
     // cost of a push follows what is new and not the size of the network (2026-12-17).
     const visit = new Set<string>();
     const whole = new Set<string>(this.ready);
+    /** Caught-up parties owed every vote whose turn it is: the next few records are checked. */
+    const some = new Set<string>();
     this.ready.clear();
     const touched = this.interests.touchedBy(fresh);
     if (touched === 'all')
@@ -206,9 +219,11 @@ export class Replicator {
     }
     for (let k = 0; k < Math.min(SWEEP, this.seen); k++) {
       const p = this.cadre.partyAt(this.sweep++ % this.seen);
-      if (p !== undefined) whole.add(p);
+      if (p === undefined) continue;
+      if ((this.caughtUp.get(p)?.kind ?? 'member') === 'member') whole.add(p);
+      else if (!whole.has(p)) some.add(p);
     }
-    for (const p of whole) visit.add(p);
+    for (const p of [...whole, ...some]) visit.add(p);
     const users = this.cadre.memberUsers();
     const sendTo = async (party: string): Promise<void> => {
       const back = this.retry.get(party);
@@ -226,6 +241,13 @@ export class Replicator {
             ? this.interests.owedSince(EVERYTHING, null, [])
             : [...fresh]
           : this.interests.owedSince(e, was ?? null, fresh);
+      if (some.has(party)) {
+        const from = this.swept.get(party) ?? 0;
+        const next = this.interests.taken(from, SWEEP_RECORDS);
+        this.swept.set(party, next.length < SWEEP_RECORDS ? 0 : from + next.length);
+        const had = new Set(owed.map((r) => r.id));
+        owed.push(...next.filter((r) => !had.has(r.id) && this.interests.wants(e, r)));
+      }
       const pending = owed
         .filter((r) => !handed.has(r.id))
         .map((r, i) => ({ r, i }))

@@ -63,7 +63,7 @@ import { VOTE_BLOCK, VOTE_BLOCK_VOTER, key, sharedRegistry } from '../concepts';
 import { PoolWire } from '../pool-wire';
 import { CONCEPTS_FOR, arrivalDoor, type ArrivalDoor } from './arrival';
 import { Replicator } from '../replication';
-import { held } from '../verbs/officer';
+import { blockIndexOf, held } from '../verbs/officer';
 import { Counting } from './counting';
 import { WITNESS_POLL_MS, WITNESS_SOON_MS, stampDue } from './witness';
 import { handle, type Peer, type Registry } from './peer';
@@ -234,7 +234,10 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   cadre.onSynced = (party, ids) => replicator.handedTo(party, ids);
   // What the join door could not check goes on to the arrival door, as a pushed copy once did.
   cadre.onUnstored = (records) => door.arriveMany(records);
-  const counting = new Counting(() => held(peer));
+  const counting = new Counting(
+    () => held(peer),
+    () => blockIndexOf(peer),
+  );
   const pool = new PoolWire(
     () => (stopping ? null : courierNow),
     Date.now,
@@ -252,7 +255,17 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     if (isVote(r)) witnessSoon();
     return true;
   };
-  const settleReplication = async (from: string | undefined): Promise<void> => {
+  const settleReplication = async (
+    from: string | undefined,
+    records: readonly Rec[],
+  ): Promise<void> => {
+    // Who sent a record holds it. It was sent back to its sender, so an officer's peer that hands
+    // on what the other officers admit did that work twice (2026-12-30).
+    if (from !== undefined)
+      replicator.handedTo(
+        from,
+        records.map((r) => r.id),
+      );
     // An officer's peer hands what one member wrote on to the others (law C6) before it acknowledges
     // the record, so a member's verb returns once every member reachable now holds what it wrote.
     // Only the hub waits, and only on a member's push: a member that waited too could wait on the
@@ -275,11 +288,11 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       if (toDoor.length > 0) {
         await door.arriveMany(toDoor);
         if (toDoor.some(isVote)) witnessSoon();
-        await settleReplication(from);
+        await settleReplication(from, toDoor);
       }
       return;
     }
-    if (await enter(r)) await settleReplication(from);
+    if (await enter(r)) await settleReplication(from, [r]);
   };
   /** A boot that fails after the store is open closes it and gives the lock back. */
   const release = (): void => {

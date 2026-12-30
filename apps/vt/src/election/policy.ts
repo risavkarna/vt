@@ -159,23 +159,21 @@ const byName = <B extends { fieldName: string }>(a: Rec<B>, b: Rec<B>): number =
 
 /** The policy that stands for an election: every record of it that no retraction names. */
 export function policyOf(log: PenLog, election: string): PolicyView {
-  const rs = log.records();
   const gone = new Set<string>();
-  for (const r of rs)
-    if (r.concept === key(RETRACTION)) for (const t of targets(r, 'retracts')) gone.add(t);
+  for (const r of log.ofConcept(key(RETRACTION)))
+    for (const t of targets(r, 'retracts')) gone.add(t);
   const mine = <B>(concept: string): Rec<B>[] =>
-    rs.filter(
-      (r): r is Rec<B> =>
-        r.concept === concept &&
-        (r.body as { election?: unknown }).election === election &&
-        !gone.has(r.id),
-    );
+    log
+      .ofConcept(concept)
+      .filter(
+        (r): r is Rec<B> =>
+          (r.body as { election?: unknown }).election === election && !gone.has(r.id),
+      );
   // A requirement superseded stays superseded when the one after it is retracted: removing the
   // requirement reverts to the default, as upstream's delete of its one row does.
   const superseded = new Set<string>();
-  for (const a of rs)
-    if (a.concept === key(ATTESTATION_POLICY))
-      for (const t of targets(a, 'supersedes')) superseded.add(t);
+  for (const a of log.ofConcept(key(ATTESTATION_POLICY)))
+    for (const t of targets(a, 'supersedes')) superseded.add(t);
   const attestations = mine<AttestationBody>(key(ATTESTATION_POLICY));
   const heads = attestations
     .filter((a) => !superseded.has(a.id))

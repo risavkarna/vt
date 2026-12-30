@@ -15,7 +15,7 @@
 import { isAbsolute } from 'node:path';
 
 import { bytesToHex, signingPublicKey } from '@cosys/crypto';
-import { PenLog, targets, type Rec } from '@cosys/meta';
+import { PenLog, canonical, targets, type Rec } from '@cosys/meta';
 
 import {
   ASSOCIATION,
@@ -48,6 +48,7 @@ import {
   thresholdsOf,
   type RosterEntry,
 } from '../governance/admin';
+import { BlockIndex } from '../election/block-index';
 import { found as founding, userIdOf } from '../governance/found';
 import { acceptedInvitees, inviteeOf, type Invitee } from '../governance/invite';
 import { Directory, Signer } from '../signing';
@@ -143,6 +144,29 @@ export async function held(peer: Peer): Promise<PenLog> {
   return log;
 }
 
+/** Each daemon's index of which blocks count, and the reader of what its store adds. */
+const blockIndexes = new WeakMap<
+  Peer,
+  { index: Promise<BlockIndex>; feed: () => readonly Rec[] }
+>();
+
+/**
+ * Which blocks count over what this peer holds, advanced by what its store added since the last
+ * read, so a read costs what is new and not the votes already held.
+ */
+export async function blockIndexOf(peer: Peer): Promise<BlockIndex> {
+  if (!peer.tap) return new BlockIndex().add(await peer.storage.log());
+  let kept = blockIndexes.get(peer);
+  if (!kept) {
+    // As in `held`: the feed starts first, and a record in both is taken once.
+    const feed = peer.tap();
+    kept = { index: peer.storage.log().then((rs) => new BlockIndex().add(rs)), feed };
+    blockIndexes.set(peer, kept);
+  }
+  const index = await kept.index;
+  return index.add(kept.feed());
+}
+
 /** Each daemon's door log: one editable log fed by what its store adds. */
 const doorLogs = new WeakMap<Peer, { log: Promise<PenLog>; feed: () => readonly Rec[] }>();
 
@@ -176,7 +200,12 @@ export function directoryOf(log: PenLog, officer?: { id: string; key: string }):
     }
   };
   if (officer) add(officer.id, officer.key);
-  for (const r of log.records()) {
+  // By concept, in the log's order: an officer reads this for every sweep of votes to stamp, and a
+  // pass over the whole log cost more the more voters had registered and voted (2026-12-30).
+  const naming = [USER_KEY, ELECTION_WITNESS, INVITATION]
+    .flatMap((c) => log.ofConcept(key(c)))
+    .sort(canonical);
+  for (const r of naming) {
     if (r.concept === key(USER_KEY)) add(String(bodyOf(r).user), String(bodyOf(r).key));
     // A TSA an officer declared for an election signs its stamps with the key declared (X3).
     if (r.concept === key(ELECTION_WITNESS)) add(String(bodyOf(r).tsa), String(bodyOf(r).key));
