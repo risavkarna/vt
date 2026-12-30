@@ -61,6 +61,8 @@ const { values } = parseArgs({
     officers: { type: 'string', default: '1' },
     parallel: { type: 'string', default: '1' },
     'officer-procs': { type: 'boolean', default: false },
+    /** Keyholders each in their own process too: each holds and checks every vote. */
+    'keyholder-procs': { type: 'boolean', default: false },
     vote: { type: 'boolean', default: false },
     /** How long registration runs before voting opens; by default 400 ms a voter and ten minutes. */
     'vote-lead-ms': { type: 'string', default: '' },
@@ -69,6 +71,12 @@ const { values } = parseArgs({
     group: { type: 'string', default: '4' },
     /** Milliseconds over which each group's voters arrive, evenly; 0 is all at once. */
     'spread-ms': { type: 'string', default: '0' },
+    /**
+     * Milliseconds from one group's start to the next through each officer, the officers taking turns
+     * evenly within it; 0 starts each group as soon as the one before is done. With it, runs with
+     * different numbers of officers can bring voters online at one rate.
+     */
+    'every-ms': { type: 'string', default: '0' },
     /** How many of the registered voters vote (0: all). */
     votes: { type: 'string', default: '0' },
     /** A voter's `--pool-quiet-ms`: how long a topic is quiet before its pool closes. */
@@ -90,6 +98,8 @@ const OFFICERS = Math.max(1, Number(values.officers));
 const PARALLEL = Math.max(1, Number(values.parallel));
 /** Officers each in its own process, voters in this one: officers then use their own cores. */
 const OFFICER_PROCS = values['officer-procs'] === true;
+/** Keyholders' work grows with the votes cast, and in this process every voter waits behind it. */
+const KEYHOLDER_PROCS = values['keyholder-procs'] === true;
 /** Also charge the time a verb reports as its own, beside the whole call's. */
 const INSIDE = values.inside === true;
 const PROFILE_AT = new Set(values['profile-at'] ? values['profile-at'].split(',').map(Number) : []);
@@ -101,6 +111,7 @@ const POOL_GROUP = Math.max(3, Number(values.group));
 /** How long after a group's first vote is sent the next group waits for the rest of it. */
 const STRAGGLER_MS = 5_000;
 const SPREAD_MS = Number(values['spread-ms']);
+const EVERY_MS = Number(values['every-ms']);
 const VOTES = Number(values.votes);
 const VT_DIR = fileURLToPath(new URL('../', import.meta.url));
 const PARTY = 'cosys-net-bench';
@@ -190,26 +201,32 @@ const dirOf = (label: string): string => join(run, label);
 
 async function boot(role: Role, label: string): Promise<void> {
   const dir = dirOf(label);
-  if (MODE === 'procs' || (OFFICER_PROCS && role === 'officer')) {
+  if (
+    MODE === 'procs' ||
+    (OFFICER_PROCS && role === 'officer') ||
+    (KEYHOLDER_PROCS && role === 'keyholder')
+  ) {
     const p = launch(
       label,
-      [
-        'src/bin/vt.ts',
-        role,
-        'start',
-        '--state',
-        dir,
-        '--relay',
-        relayEnv,
-        '--party',
-        PARTY,
-        ...(role === 'officer' ? ['--accept-token-attestations'] : []),
-      ],
-      role === 'officer'
+      role === 'keyholder' && MODE === 'inproc'
+        ? ['scripts/bench-daemon.ts', role, label, PARTY, dir, relayEnv]
+        : [
+            'src/bin/vt.ts',
+            role,
+            'start',
+            '--state',
+            dir,
+            '--relay',
+            relayEnv,
+            '--party',
+            PARTY,
+            ...(role === 'officer' ? ['--accept-token-attestations'] : []),
+          ],
+      role !== 'voter'
         ? [
             '--heapsnapshot-signal=SIGUSR2',
             `--diagnostic-dir=${join(root, 'snaps')}`,
-            // An officer process's whole run, profiled, written when it exits.
+            // An officer's or keyholder's whole run, profiled, written when it exits.
             ...(process.env.OFFICER_CPU_PROF
               ? ['--cpu-prof', `--cpu-prof-dir=${process.env.OFFICER_CPU_PROF}`]
               : []),
@@ -508,11 +525,15 @@ async function vote(
     return done;
   };
   await Promise.all(
-    queues.map(async (groups) => {
+    queues.map(async (groups, turn) => {
       let carry: string[] = [];
       /** Voters still in a send from an earlier group, each until it ends. */
       const behind = new Set<Promise<void>>();
       for (let k = 0; k < groups.length || carry.length > 0; k++) {
+        if (EVERY_MS > 0) {
+          const starts = began + (k + turn / queues.length) * EVERY_MS;
+          await sleep(Math.max(0, starts - performance.now()));
+        }
         const g = [...carry, ...(groups[k] ?? [])];
         carry = [];
         const going = new Set<Promise<void>>();
@@ -537,6 +558,8 @@ async function vote(
         // A voter slower than the pool's quiet window misses its group's pool, and fewer than three
         // cannot form another. They wait for the next group, as voters do, rather than hold it up
         // until voting closes (2026-12-28: one such voter stopped a 4,096-voter run).
+        // Too few to pool with each other: nobody else may come, so they do not hold the run up.
+        if (g.length < POOL_MIN) first();
         const all = Promise.all([...going]).then(() => {});
         await Promise.race([
           all,
