@@ -375,6 +375,11 @@ export class Interests {
     return out;
   }
 
+  /** Up to `n` of the records taken in, from the `from`th on, in the order they were taken. */
+  taken(from: number, n: number): readonly Rec[] {
+    return this.all.slice(from, from + n);
+  }
+
   /** Everything a user is owed, in log order. */
   owed(user: string): Rec[] {
     return this.owedSince(this.entitlement(user), null, []);

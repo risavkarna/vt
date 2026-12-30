@@ -17,6 +17,7 @@ import { targets, type PenLog, type Rec } from '@cosys/meta';
 
 import { ASSOCIATION, REGISTRANT, REGISTRANT_PUBLIC, RETRACTION, key } from '../concepts';
 import { userIdOf } from '../governance/found';
+import { grown } from '../grown';
 import { canonicalJson, record, sha256 } from '../records';
 import type {
   AssociationDecisionBody,
@@ -295,30 +296,23 @@ export const liveAssociationsOf = (
   registrant: string,
 ): readonly Rec<AssociationBody>[] => liveIndex(log).byRegistrant.get(registrant) ?? [];
 
-/** The users each registrant's devices sign as, by the log's own array of associations and its size. */
-const everDevices = new WeakMap<
-  readonly Rec[],
-  { readonly size: number; readonly of: ReadonlyMap<string, ReadonlySet<string>> }
->();
+/** The users each registrant's devices sign as. */
+const everDevices = grown(
+  key(ASSOCIATION),
+  () => new Map<string, Set<string>>(),
+  (of, r) => {
+    const { registrant, deviceKey } = r.body as AssociationBody;
+    const users = of.get(registrant) ?? new Set<string>();
+    of.set(registrant, users.add(userIdOf(deviceKey)));
+  },
+);
 
 /**
  * Whether an association held, removed since or not, names `author` as a device of `registrant`.
- * Every vote a door checks asks this, so it is read from an index that only an association changes.
+ * Every vote a door checks asks this, so it is read from an index that takes in each association once.
  */
-export function everDeviceOf(log: PenLog, registrant: string, author: string): boolean {
-  const associations = log.ofConcept(key(ASSOCIATION)) as readonly Rec<AssociationBody>[];
-  let index = everDevices.get(associations);
-  if (index?.size !== associations.length) {
-    const of = new Map<string, Set<string>>();
-    for (const { body } of associations) {
-      const users = of.get(body.registrant) ?? new Set<string>();
-      of.set(body.registrant, users.add(userIdOf(body.deviceKey)));
-    }
-    index = { size: associations.length, of };
-    everDevices.set(associations, index);
-  }
-  return index.of.get(registrant)?.has(author) ?? false;
-}
+export const everDeviceOf = (log: PenLog, registrant: string, author: string): boolean =>
+  everDevices(log).some((of) => of.get(registrant)?.has(author) ?? false);
 
 /**
  * Upstream's device retirement: a re-association retired this device key, superseding an
