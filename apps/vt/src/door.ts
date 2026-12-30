@@ -2,7 +2,8 @@
  * The door a record enters a store by, from any source (plan 1.3, laws C5 and H4). Each record is
  * validated against what the store holds (`src/validation.ts`): a valid one is appended, a refused
  * one is quarantined with the reason, and one that names an election or a record the store does not
- * hold yet waits and is checked again each time the store takes a record. A daemon's door keeps what
+ * hold yet waits and is checked again each time the store takes a record, or, when it waits for one
+ * record it names, once that one is held. A daemon's door keeps what
  * waits on disk before the arrival is acknowledged (`boxes/waiting.ts`), so a restart loses nothing
  * a sender believes delivered; a door that lives for one call keeps it in memory. A waiting record
  * is in no view; past `limit` of them, the next is quarantined instead. A copy of a record the store
@@ -57,7 +58,7 @@ export type Prepare = ((
 
 export class Door {
   /** Waiting records, by their whole text: copies of one id that differ wait apart. */
-  private readonly waiting = new Map<string, Rec>();
+  private readonly waiting = new Map<string, { readonly r: Rec; readonly awaits?: string }>();
   /** The arrival being taken; the next waits for it. */
   private turn: Promise<unknown> = Promise.resolve();
 
@@ -68,7 +69,7 @@ export class Door {
     /** Where waiting records are kept across restarts, if anywhere. */
     private readonly kept?: WaitingBox,
   ) {
-    for (const r of kept?.load() ?? []) this.waiting.set(JSON.stringify(r), r);
+    for (const r of kept?.load() ?? []) this.waiting.set(JSON.stringify(r), { r });
     this.resume = this.waiting.size > 0;
   }
   /** Whether records kept from an earlier run have still to be checked once. */
@@ -128,7 +129,7 @@ export class Door {
 
   /** The records waiting for what they name. */
   pending(): Rec[] {
-    return [...this.waiting.values()];
+    return [...this.waiting.values()].map((w) => w.r);
   }
 
   private async check(
@@ -168,7 +169,7 @@ export class Door {
       const waits = this.waiting.has(text);
       if (waits || this.waiting.size < this.limit) {
         if (!waits) this.kept?.keep(text);
-        this.waiting.set(text, r);
+        this.waiting.set(text, { r, ...(v.awaits === undefined ? {} : { awaits: v.awaits }) });
         return { verdict: v, held, added: false };
       }
       const why = `too many records wait; this one for: ${v.pending}`;
@@ -180,7 +181,7 @@ export class Door {
     return { verdict: v, held, added: false };
   }
 
-  /** Checks the waiting records again, against `held`, until none moves. */
+  /** Checks the waiting records whose wait may be over again, against `held`, until none moves. */
   private async recheck(
     held: PenLog,
     prepare?: Prepare,
@@ -188,7 +189,10 @@ export class Door {
   ): Promise<{ held: PenLog; added: Rec | null }> {
     for (let moved = true; moved;) {
       moved = false;
-      for (const r of this.pending()) {
+      for (const { r, awaits } of [...this.waiting.values()]) {
+        // Checking every waiting record at every arrival made taking a generation of officers, whose
+        // records arrive before what they name, cost the cube of their number (2026-12-30).
+        if (awaits !== undefined && !held.get(awaits)) continue;
         prepare?.(held, r, added);
         added = null;
         const c = await this.check(r, held);

@@ -69,7 +69,8 @@ more officers still do not make it faster. Memory is unchanged as a limit: 40 to
   each run, before and after alike, were left with too few others to pool with.
 - **A voter took about 0.9 s to join with 32 officers**, before and after. Nearly all of it is the
   voter's own peer checking the network's setup, and the bench runs every voter in one process. It was
-  about 0.2 s with 16 officers, so it grows faster than their number. It has not been traced.
+  about 0.2 s with 16 officers, so it grows faster than their number. Traced and
+  fixed since: `2026-12-30-joining-with-many-officers.md`.
 - With 25 ms each way the wait is still 2 s longer than with none, as a vote takes many round trips.
 
 ## Running it
