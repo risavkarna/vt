@@ -47,19 +47,25 @@ export interface Relay {
   readonly stop: () => Promise<void>;
 }
 
-export function startRelay(relayId: string, port: number): Promise<Relay> {
+/** `delayMs` holds each record and each answer to a send that long, as a network would (a bench). */
+export function startRelay(relayId: string, port: number, delayMs = 0): Promise<Relay> {
   const sockets = new Set<Socket>();
   const online = new Map<string, Socket>();
   const mailboxes = new Mailboxes();
   const awaiting = new Map<number, Awaiting>();
   let nextArrival = 1;
+  // Equal waits end in the order they began, so a delay keeps the order of messages.
+  const later = (f: () => void): void => {
+    if (delayMs > 0) setTimeout(f, delayMs);
+    else f();
+  };
 
   const settle = (k: number, sent: Sent): void => {
     const a = awaiting.get(k);
     if (!a) return;
     awaiting.delete(k);
     clearTimeout(a.timer);
-    say(a.sender, { rid: a.rid, sent });
+    later(() => say(a.sender, { rid: a.rid, sent }));
   };
 
   const server = createServer((socket) => {
@@ -118,9 +124,8 @@ export function startRelay(relayId: string, port: number): Promise<Relay> {
           timer.unref();
           awaiting.set(k, { sender: socket, rid, to: there, timer });
           // The sender's party, as its hello named it: the receiver's hint of who pushed.
-          return void there.write(
-            `{"arrive":${k},"from":${JSON.stringify(party)},"record":${json}}\n`,
-          );
+          const line = `{"arrive":${k},"from":${JSON.stringify(party)},"record":${json}}\n`;
+          return later(() => void (there.destroyed || there.write(line)));
         }
         case 'collect': {
           const held = mailboxes.collect(party);

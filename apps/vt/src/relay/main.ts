@@ -20,12 +20,13 @@ import { startRelay } from './server';
 import { relayMultiaddr } from './wire';
 
 const { values } = parseArgs({
-  options: { 'key-file': { type: 'string' }, port: { type: 'string' } },
+  options: { 'key-file': { type: 'string' }, port: { type: 'string' }, 'delay-ms': { type: 'string' } },
 });
 const keyFile = values['key-file'];
 const port = values.port === undefined ? 0 : Number(values.port);
-if (!keyFile || !Number.isInteger(port) || port < 0 || port > 65535) {
-  process.stderr.write('usage: relay --key-file <path> [--port N]\n');
+const delayMs = Number(values['delay-ms'] ?? 0);
+if (!keyFile || !(delayMs >= 0) || !Number.isInteger(port) || port < 0 || port > 65535) {
+  process.stderr.write('usage: relay --key-file <path> [--port N] [--delay-ms N]\n');
   process.exit(2);
 }
 if (inside(resolve(keyFile), REPO_ROOT)) {
@@ -41,7 +42,7 @@ try {
   writeFileSync(keyFile, `${relayId}\n`, { mode: 0o600, flag: 'wx' });
 }
 
-const relay = await startRelay(relayId, port);
+const relay = await startRelay(relayId, port, delayMs);
 process.stdout.write(`RELAY_MULTIADDR=${relayMultiaddr(relay.address)}\nRELAY_READY\n`);
 process.on('SIGTERM', () => {
   void relay.stop();

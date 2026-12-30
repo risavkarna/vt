@@ -10,6 +10,10 @@
  * at a later push. A peer that boots again hands its whole log again; the receiving door keeps a copy
  * of a held record as the same fact.
  *
+ * Officers' peers hand records on for each other (`officer-tree.ts`), so each sends to a few of them
+ * however many there are. Two that become neighbours first compare what they hold by ranges, and only
+ * what differs travels.
+ *
  * Only shared records travel: an officer's authority records, drafts and final votes never leave the
  * peer through here (ADR-0005, law T9), as the shared registry does not admit them. Pushes are pen
  * only: a record once handed is never taken back, and a receiver only appends, so peers that have
@@ -18,14 +22,29 @@
  * @module
  */
 
+import { randomBytes } from 'node:crypto';
+
+import { bytesToHex } from '@cosys/crypto';
 import type { Rec, Registry as Concepts } from '@cosys/meta';
 
 import { bundled } from './bundles';
-import type { CourierBox } from './boxes/courier';
+import type { CourierBox, Sent } from './boxes/courier';
 import type { StorageBox } from './boxes/storage';
 import type { Cadre } from './cadre';
 import { INVITATION, INVITATION_ANSWER, USER_KEY, key } from './concepts';
 import { Interests, type Entitlement } from './interest';
+import type { OfficerTree, Routes } from './officer-tree';
+import { differing, parseRanges, rangesOf, widthFor } from './ranges';
+import { record } from './records';
+
+/** One officer's peer asks another what it holds, and its answer: messages, never records. */
+export const HOLDS_ASK = 'cosys-holds-ask';
+export const HOLDS_ANSWER = 'cosys-holds-answer';
+/** How long an answer is waited for before the party is sent everything. */
+const HOLDS_MS = 10_000;
+/** A party whose retry wait has grown to this has missed three sends: it is passed over. */
+const AWAY_WAIT_MS = 4_000;
+const NO_ROUTES: Routes = { to: new Set(), skip: new Set() };
 
 /** How many caught-up parties each push checks in full, in turn: a safety net. */
 const SWEEP = 4;
@@ -79,6 +98,15 @@ export class Replicator {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private timerAt = Infinity;
   private closed = false;
+  /** Officers' peers whose account in `handed` is complete, so nothing need be asked of them. */
+  private readonly squared = new Set<string>();
+  /** Officers' peers asked what they hold. */
+  private readonly asked = new Map<
+    string,
+    { readonly nonce: string; readonly timer: ReturnType<typeof setTimeout> }
+  >();
+  /** Which officers' peer is checked again next: some are no party of the cadre's. */
+  private near = 0;
 
   constructor(
     private readonly storage: StorageBox,
@@ -87,6 +115,8 @@ export class Replicator {
     private readonly shared: () => Concepts,
     /** The records the store added since the last call; without it, a push reads the whole log. */
     private readonly drain?: () => readonly Rec[],
+    /** On an officer's peer, which officers' peers it hands records to. */
+    private readonly tree?: OfficerTree,
   ) {}
 
   /**
@@ -108,6 +138,105 @@ export class Replicator {
     let handed = this.handed.get(party);
     if (!handed) this.handed.set(party, (handed = new Set()));
     for (const id of ids) handed.add(id);
+  }
+
+  /** Marks a party that was just sent everything it is owed, as its join. */
+  synced(party: string, ids: Iterable<string>): void {
+    this.handedTo(party, ids);
+    this.squared.add(party);
+  }
+
+  /** Whether a party is an officer's peer, or one this peer joined through. */
+  private isOfficer(party: string): boolean {
+    const user = this.cadre.memberUsers().get(party);
+    if (user !== undefined) return this.interests.entitlement(user).kind === 'officer';
+    return this.cadre.through(party) || (this.tree?.routes(this.known, this.away).to.has(party) ?? false);
+  }
+
+  private readonly known = (user: string): boolean => this.interests.isOfficer(user);
+  private readonly away = (party: string): boolean =>
+    (this.retry.get(party)?.wait ?? 0) >= AWAY_WAIT_MS;
+
+  /** Takes a message between officers' peers, if `r` is one. */
+  take(r: Rec, from: string | undefined): boolean {
+    if (!this.tree) return false;
+    if (this.tree.take(r)) {
+      void this.push().catch(() => undefined);
+      return true;
+    }
+    if (r.concept === HOLDS_ASK) {
+      if (from !== undefined) void this.answer(from, r).catch(() => undefined);
+      return true;
+    }
+    if (r.concept !== HOLDS_ANSWER) return false;
+    const b = r.body as { nonce?: unknown; ranges?: unknown } | null;
+    const party = from === undefined ? undefined : this.asked.get(from);
+    const ranges = parseRanges(b?.ranges);
+    if (from === undefined || party === undefined || party.nonce !== b?.nonce || !ranges) return true;
+    const all = this.interests.taken(0, Infinity);
+    const lacks = new Set(differing(all, ranges).map((x) => x.id));
+    this.handedTo(
+      from,
+      all.filter((x) => !lacks.has(x.id)).map((x) => x.id),
+    );
+    this.square(from);
+    return true;
+  }
+
+  /** Tells another officer's peer what this one holds, by ranges of ids. */
+  private async answer(to: string, r: Rec): Promise<void> {
+    if (!this.started) await this.push();
+    if (!this.isOfficer(to)) return;
+    const all = this.interests.taken(0, Infinity);
+    await this.courier()?.send(
+      to,
+      record({
+        concept: HOLDS_ANSWER,
+        author: 'cadre',
+        stamp: Date.now(),
+        entity: 'holds',
+        body: {
+          nonce: (r.body as { nonce?: unknown } | null)?.nonce ?? '',
+          ranges: rangesOf(all, widthFor(all.length)),
+        },
+      }),
+    );
+  }
+
+  /** Asks an officer's peer what it holds; false when it was not reached. */
+  private async ask(courier: CourierBox, party: string): Promise<boolean> {
+    const nonce = bytesToHex(randomBytes(8));
+    // No answer in time: it is sent everything, which it merges by id.
+    const timer = setTimeout(() => this.square(party), HOLDS_MS);
+    timer.unref?.();
+    this.asked.set(party, { nonce, timer });
+    const sent = await courier
+      .send(
+        party,
+        record({
+          concept: HOLDS_ASK,
+          author: 'cadre',
+          stamp: Date.now(),
+          entity: 'holds',
+          body: { nonce },
+        }),
+      )
+      .catch((): Sent => 'unreachable');
+    if (sent === 'delivered') return true;
+    this.unask(party);
+    return false;
+  }
+
+  private unask(party: string): void {
+    clearTimeout(this.asked.get(party)?.timer);
+    this.asked.delete(party);
+  }
+
+  private square(party: string): void {
+    this.unask(party);
+    this.squared.add(party);
+    this.ready.add(party);
+    if (!this.closed) void this.push().catch(() => undefined);
   }
 
   /** Hands every party what it lacks; pushes run one at a time, in call order. */
@@ -157,6 +286,31 @@ export class Replicator {
     this.closed = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    for (const party of [...this.asked.keys()]) this.unask(party);
+    this.tree?.close();
+  }
+
+  /** Where officers' peers sit now. Drops the account of each that another peer hands records to. */
+  private route(courier: CourierBox): Routes {
+    if (!this.tree) return NO_ROUTES;
+    const seats: [string, string][] = [];
+    for (const u of this.interests.officerUsers())
+      for (const p of this.cadre.partiesOf(u)) seats.push([p, u]);
+    this.tree.seat(seats);
+    this.tree.tell(
+      (to, r) => courier.send(to, r),
+      () => void this.push().catch(() => undefined),
+    );
+    const routes = this.tree.routes(this.known, this.away);
+    for (const p of routes.skip) {
+      this.handed.delete(p);
+      this.caughtUp.delete(p);
+      this.swept.delete(p);
+      this.retry.delete(p);
+      this.squared.delete(p);
+      this.unask(p);
+    }
+    return routes;
   }
 
   private async once(): Promise<void> {
@@ -191,6 +345,7 @@ export class Replicator {
     fresh = fresh.filter((r) => shared.admits(r));
     this.interests.add(fresh);
     for (const r of fresh) this.routed.add(r.id);
+    const routes = this.route(courier);
     const now = Date.now();
     // A party a send did not reach is checked in full once its wait is over.
     while (this.waits.length > 0 && (this.waits[0]?.at ?? Infinity) <= now) {
@@ -223,11 +378,29 @@ export class Replicator {
       if ((this.caughtUp.get(p)?.kind ?? 'member') === 'member') whole.add(p);
       else if (!whole.has(p)) some.add(p);
     }
-    for (const p of [...whole, ...some]) visit.add(p);
+    const near = [...routes.to];
+    const again = near[this.near++ % Math.max(1, near.length)];
+    if (again !== undefined && !whole.has(again) && this.caughtUp.has(again)) some.add(again);
+    for (const p of [...whole, ...some, ...near]) visit.add(p);
+    for (const p of routes.skip) visit.delete(p);
     const users = this.cadre.memberUsers();
     const sendTo = async (party: string): Promise<void> => {
       const back = this.retry.get(party);
       if (back && now < back.at) return;
+      const failed = (): void => {
+        this.caughtUp.delete(party);
+        const wait = Math.min(RETRY_MAX_MS, (back?.wait ?? RETRY_FIRST_MS / 2) * 2);
+        this.retry.set(party, { at: now + wait, wait });
+        pushWait(this.waits, { at: now + wait, party });
+      };
+      if (routes.to.has(party) && !this.squared.has(party)) {
+        // A few records cost less to send than to ask about.
+        if (this.interests.taken(0, SWEEP_RECORDS + 1).length > SWEEP_RECORDS) {
+          if (!this.asked.has(party) && !(await this.ask(courier, party))) failed();
+          return;
+        }
+        this.squared.add(party);
+      }
       let handed = this.handed.get(party);
       if (!handed) this.handed.set(party, (handed = new Set()));
       const user = users.get(party);
@@ -272,17 +445,18 @@ export class Replicator {
       if (reached) {
         this.caughtUp.set(party, e);
         this.retry.delete(party);
-      } else {
-        this.caughtUp.delete(party);
-        const wait = Math.min(RETRY_MAX_MS, (back?.wait ?? RETRY_FIRST_MS / 2) * 2);
-        this.retry.set(party, { at: now + wait, wait });
-        pushWait(this.waits, { at: now + wait, party });
-      }
+      } else failed();
     };
-    // One party at a time. Sixteen at once were tried (2026-12-18): each officer then had sixteen
+    // Officers' peers at once: there are a few, each on a machine of its own, and one after another
+    // a send waited for as many round trips as there were officers (2026-12-30).
+    const officers = [...visit].filter((p) => routes.to.has(p) && p !== courier.party);
+    const abreast = Promise.all(officers.map(sendTo));
+    // Members one at a time. Sixteen at once were tried (2026-12-18): each officer then had sixteen
     // sends in flight, the bench's in-process voters fell more than the relay's ten seconds behind
     // acknowledging them, and their senders backed off.
-    for (const party of visit) if (party !== courier.party) await sendTo(party);
+    for (const party of visit)
+      if (party !== courier.party && !routes.to.has(party)) await sendTo(party);
+    await abreast;
   }
 }
 

@@ -650,3 +650,41 @@ failure. `send` uses it (ADR-0005, same date).
 the reason. The boxes that wait inside one verb, such as an officer's `peer-sync`, live as long as the
 call and keep nothing. Fair delivery remains an assumption about the network: a party that is never
 online while a record waits for it does not receive it.
+
+## Amendment, 2026-12-30: officers pass records on for each other
+
+*Context.* An officer that joins knows only the officer it joined through, so with one founder every
+record any officer wrote went to the founder, and from there to each of the others, one at a time,
+each waiting for the one before. The founder's work for one record grew with the number of officers,
+and it set how fast anyone could join or vote (`docs/review/2026-12-30-voting-wait-traced.md`).
+
+*Decision.* An officer's peer seats the officers it admitted in a tree, itself at the root and at
+most four below each (`src/officer-tree.ts`), and tells them the plan. Each hands records only to its
+neighbours, all of them at once. A record crosses each branch once, from wherever it was written.
+Voters and keyholders are handed records as before. With four other officers or fewer nothing
+changes but the sending at once.
+
+- **The plan says where to send, not who may read.** It is a message, never a record. The hub signs it
+  with its peer key, which is its courier address, and an officer takes a plan only from a peer it
+  joined through. A peer sends to a seat only once its own log holds that seat's user as an officer.
+  Which address belongs to which officer is the hub's word, as it already was.
+- **Seats are only added**, so a longer plan is a newer one. Each is written once to the peer's
+  directory: an officer that starts again must still pass records on.
+- **An officer that is away is passed over** after three sends in a row fail. The one above it sends to
+  those below it, and they send above it. When the hub is away, those right below it send to each
+  other. Until now nothing passed between officers while the founder was away.
+- **The hub sends past an officer that has not acknowledged the plan**, so nobody is left out while
+  plans travel.
+- **Two officers that become neighbours compare first.** One asks what the other holds and is answered
+  with range summaries (`src/ranges.ts`), and what differs travels. An officer that starts again does
+  the same, where it sent its whole log to every officer.
+
+*Law.* C6 is unchanged: peers that have handed each other everything hold the same shared records. A
+law over random trees checks that the peers that are there stay joined whoever is away, and that both
+ends of a branch agree on it (`test/boxes/officer-tree.test.ts`).
+
+*Limits.* Every officer still checks every record. A record reaches the furthest of 100 officers in
+four steps down the tree, or up to seven from one end to the other. At a million voters the range
+summaries are coarse (4,096 ranges), so comparing resends more than what differs. An officer that acts
+on a plan judges who is away from its own sends alone. The 2026-12-18 rejection of a tree of relaying
+peers *below* the officers stands: these are the officers.
