@@ -14,6 +14,6 @@
     "test": "vitest run --config vitest.config.mts"
   },
   "dependencies": {
-    "cbor-core": "1.0.22"
+    "cbor-core": "1.0.24"
   }
 }
