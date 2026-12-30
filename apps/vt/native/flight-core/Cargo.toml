@@ -11,6 +11,9 @@ publish = false
 arrow = "=59.3.2"
 arrow-flight = { version = "=59.3.0", features = ["flight-sql-experimental"] }
 datafusion = { version = "=55.2.0", default-features = false, features = ["parquet", "sql", "unicode_expressions"] }
+# Substrait plans in and out, logical plans only (its default `physical` feature would turn on
+# DataFusion's Parquet), at DataFusion's own version (ADR-0010 amendment of 2026-12-26).
+datafusion-substrait = { version = "=55.2.0", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time"] }
 tokio-stream = "0.1"
 tonic = "0.14"

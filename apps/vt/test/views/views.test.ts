@@ -12,7 +12,13 @@ import { releaseCount } from '../../src/election/keys';
 import { approved, decide, requestRegistration } from '../../src/election/registration';
 import { KEY_RELEASE, key } from '../../src/concepts';
 import { record } from '../../src/records';
-import { approvedView, loadDataFusion, releasesView } from '../../src/views/views';
+import {
+  APPROVED_SQL,
+  approvedView,
+  loadDataFusion,
+  registrationTables,
+  releasesView,
+} from '../../src/views/views';
 import { forAllAsync } from '../support/law';
 
 const ENGINE = loadDataFusion(process.env);
@@ -123,5 +129,48 @@ describe.skipIf(ENGINE === null)('views through DataFusion', () => {
       await expect(
         engine.query({ officers: { columns: [['name', 'text']], rows: [] } }, sql),
       ).rejects.toThrow();
+  });
+
+  // Substrait (ADR-0010 amendment of 2026-12-26): a plan is another way to ask the same view, and
+  // is held to the same rules as SQL.
+  const substrait = (): Required<Pick<typeof engine, 'runSubstrait' | 'produceSubstrait'>> => {
+    const { runSubstrait, produceSubstrait } = engine;
+    if (!runSubstrait || !produceSubstrait) throw new Error('the views addon has no Substrait');
+    return { runSubstrait, produceSubstrait };
+  };
+
+  it('a Substrait plan answers the rows of the SQL it was produced from, for every seeded log', async () => {
+    const { runSubstrait, produceSubstrait } = substrait();
+    let some = 0;
+    await forAllAsync(
+      'substrait view',
+      registrationLog,
+      async (log) => {
+        const tables = registrationTables(log, E, el.id);
+        const viaSql = await engine.query(tables, APPROVED_SQL);
+        if (viaSql.length > 0) some++;
+        const plan = await produceSubstrait(tables, APPROVED_SQL);
+        return JSON.stringify(await runSubstrait(tables, plan)) === JSON.stringify(viaSql);
+      },
+      { seed: 73, runs: 60 },
+    );
+    expect(some).toBeGreaterThan(10);
+  });
+
+  it('plans are read-only too: no plan from a writing statement, no garbage, no table not handed in', async () => {
+    const { runSubstrait, produceSubstrait } = substrait();
+    const officers = { officers: { columns: [['name', 'text']] as [string, 'text'][], rows: [['o1']] } };
+    for (const sql of [
+      "CREATE EXTERNAL TABLE t STORED AS CSV LOCATION '/etc/passwd'",
+      'CREATE TABLE t AS SELECT 1',
+      'INSERT INTO officers VALUES (1)',
+      "SET datafusion.execution.batch_size = '1'",
+      "COPY (SELECT name FROM officers) TO '/tmp/vt-views-copy.csv'",
+    ])
+      await expect(produceSubstrait(officers, sql)).rejects.toThrow();
+    await expect(runSubstrait(officers, new TextEncoder().encode('not a plan'))).rejects.toThrow();
+    const plan = await produceSubstrait(officers, 'SELECT name FROM officers');
+    expect(await runSubstrait(officers, plan)).toEqual([{ name: 'o1' }]);
+    await expect(runSubstrait({}, plan)).rejects.toThrow();
   });
 });

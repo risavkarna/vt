@@ -14,6 +14,11 @@ path = "src/lib.rs"
 # tda ADR-01 (2026-11-04, pinned 2026-11-13): the same DataFusion SOMA's plans use, at the same
 # version and features, so the two never disagree on what SQL means.
 datafusion = { version = "=55.2.0", default-features = false, features = ["nested_expressions", "string_expressions", "unicode_expressions", "datetime_expressions", "sql"] }
+# Substrait plans in and out, logical plans only (its default `physical` feature would turn on
+# DataFusion's Parquet), at DataFusion's own version (ADR-0010 amendment of 2026-12-26).
+datafusion-substrait = { version = "=55.2.0", default-features = false }
+# Encodes a produced plan to bytes (the Message trait); the version datafusion-substrait carries.
+prost = "=0.14.6"
 serde_json = "=1.0.157"
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
 napi = { version = "3", default-features = false, features = ["napi4", "async", "tokio_rt"] }

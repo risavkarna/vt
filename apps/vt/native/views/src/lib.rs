@@ -18,7 +18,9 @@ use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::datasource::MemTable;
 use datafusion::execution::context::SQLOptions;
 use datafusion::prelude::SessionContext;
+use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
+use prost::Message;
 use serde_json::{Map, Value};
 
 fn bad(why: impl std::fmt::Display) -> napi::Error {
@@ -135,10 +137,18 @@ fn cell(array: &dyn Array, i: usize) -> Result<Value, napi::Error> {
     )))
 }
 
-/// Runs `sql` over the tables in `tables` (JSON, as the module says) and answers the rows as JSON.
-#[napi]
-pub async fn query(tables: String, sql: String) -> napi::Result<String> {
-    let parsed: Value = serde_json::from_str(&tables).map_err(bad)?;
+/// Queries only, for SQL and Substrait plans alike: no DDL (an external table would read a file),
+/// no DML or COPY (they write), no SET.
+fn read_only() -> SQLOptions {
+    SQLOptions::new()
+        .with_allow_ddl(false)
+        .with_allow_dml(false)
+        .with_allow_statements(false)
+}
+
+/// A fresh context holding the tables in `tables` (JSON, as the module says) and nothing else.
+fn context(tables: &str) -> napi::Result<SessionContext> {
+    let parsed: Value = serde_json::from_str(tables).map_err(bad)?;
     let specs = parsed
         .as_object()
         .ok_or_else(|| bad("tables are an object by name"))?;
@@ -147,20 +157,12 @@ pub async fn query(tables: String, sql: String) -> napi::Result<String> {
         ctx.register_table(name.as_str(), Arc::new(table(spec)?))
             .map_err(bad)?;
     }
-    // Queries only: no DDL (an external table would read a file), no DML, no SET.
-    let read_only = SQLOptions::new()
-        .with_allow_ddl(false)
-        .with_allow_dml(false)
-        .with_allow_statements(false);
-    let batches = ctx
-        .sql_with_options(&sql, read_only)
-        .await
-        .map_err(bad)?
-        .collect()
-        .await
-        .map_err(bad)?;
+    Ok(ctx)
+}
+
+fn rows_json(batches: &[RecordBatch]) -> napi::Result<String> {
     let mut out = Vec::new();
-    for batch in &batches {
+    for batch in batches {
         let schema = batch.schema();
         for i in 0..batch.num_rows() {
             let mut row = Map::new();
@@ -171,4 +173,54 @@ pub async fn query(tables: String, sql: String) -> napi::Result<String> {
         }
     }
     serde_json::to_string(&out).map_err(bad)
+}
+
+/// Runs `sql` over the tables in `tables` (JSON, as the module says) and answers the rows as JSON.
+#[napi]
+pub async fn query(tables: String, sql: String) -> napi::Result<String> {
+    let ctx = context(&tables)?;
+    let batches = ctx
+        .sql_with_options(&sql, read_only())
+        .await
+        .map_err(bad)?
+        .collect()
+        .await
+        .map_err(bad)?;
+    rows_json(&batches)
+}
+
+/// Runs a Substrait plan (protobuf bytes) over the same tables and answers the rows as JSON, the
+/// same rows as the SQL it was produced from. The consumer resolves each read by table name among
+/// the tables handed in and opens no file; a plan that would define, write or set anything is
+/// refused before it runs, as SQL is.
+#[napi]
+pub async fn query_substrait(tables: String, plan: Buffer) -> napi::Result<String> {
+    let ctx = context(&tables)?;
+    let plan = datafusion_substrait::serializer::deserialize_bytes(&plan).map_err(bad)?;
+    let logical =
+        datafusion_substrait::logical_plan::consumer::from_substrait_plan(&ctx.state(), &plan)
+            .await
+            .map_err(bad)?;
+    read_only().verify_plan(&logical).map_err(bad)?;
+    let batches = datafusion::dataframe::DataFrame::new(ctx.state(), logical)
+        .collect()
+        .await
+        .map_err(bad)?;
+    rows_json(&batches)
+}
+
+/// Produces Substrait plan bytes for `sql` over the same tables. The SQL is planned under the same
+/// read-only rule first, so nothing it names is defined or run while the plan is made.
+#[napi]
+pub async fn sql_to_substrait(tables: String, sql: String) -> napi::Result<Buffer> {
+    let ctx = context(&tables)?;
+    let logical = ctx
+        .sql_with_options(&sql, read_only())
+        .await
+        .map_err(bad)?
+        .into_optimized_plan()
+        .map_err(bad)?;
+    let plan = datafusion_substrait::logical_plan::producer::to_substrait_plan(&logical, &ctx.state())
+        .map_err(bad)?;
+    Ok(Buffer::from(plan.encode_to_vec()))
 }

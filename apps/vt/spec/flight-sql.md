@@ -1,7 +1,8 @@
 # Flight SQL requirements (ADR-0010 amendment of 2026-12-15, step 4)
 
 First slice implemented (`vt flight serve`, `native/flight-core`): loopback bind, HMAC-signed
-expiring tickets, streaming DoGet, and a Rust round-trip test. The metadata commands beyond
+expiring tickets, streaming DoGet, a read-only executor (requirement 5, enforced 2026-12-26), and
+Rust tests for the round trip and the refused writes. The metadata commands beyond
 statement queries are still stubs, and the audit log (requirement 6) is not written yet.
 
 Never inside a vt daemon or a health app: a listening gRPC server is an egress and
@@ -18,7 +19,8 @@ server core is a Rust crate behind a thin napi door.
    Parquet snapshot tables in `--dir`, which are projections of `@cosys/macer` records under
    electoral concepts; daemon verbs are unchanged.
 2. **Tickets are signed and expiring.** A ticket carries a statement hash, an expiry, and a
-   session id, signed by the server's local key. It never carries the raw SQL unsigned (anyone
+   session id, signed by the server's local key. Since 2026-12-26 a statement is SQL text or a Substrait plan
+   (`CommandStatementSubstraitPlan`, ADR-0010 amendment of 2026-12-26), and the ticket says which. It never carries the raw SQL unsigned (anyone
    who can reach the port could alter or replay it), and the handshake never returns the auth
    token to the client. Authentication is a local token file (0600, beside the server), checked
    with a constant-time compare.
@@ -33,7 +35,11 @@ server core is a Rust crate behind a thin napi door.
    documented as raw-Flight-only.
 5. **The executor is read-only.** The SQL it runs may query snapshot tables (step 1) and
    Parquet-backed tables (step 2); writes through Flight are refused at the executor, not by
-   convention.
+   convention. Every statement is planned with DDL, DML (COPY included) and session
+   statements disallowed, so it is refused before anything runs; until 2026-12-26 the executor
+   planned with DataFusion's defaults and `CREATE TABLE ... AS` went through. A Substrait plan is
+   checked with the same options after it is read, and reads only the snapshot tables by name.
+   Tested by `the_executor_refuses_writes` and `substrait_plans_read_only_the_snapshot_tables`.
 6. **Local audit.** Queries served are appended to a local log file: when, statement hash,
    rows served. The log stays on the machine; it is not telemetry and does not travel.
 
