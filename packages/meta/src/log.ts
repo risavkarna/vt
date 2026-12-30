@@ -134,6 +134,14 @@ export class PenLog<B = unknown> {
     return copy;
   }
 
+  /**
+   * The log this one adds a few records to, and those records, or null when it holds all its records
+   * itself. An index kept for the base then serves every log made from it (2026-12-30).
+   */
+  layers(): { readonly base: PenLog<B>; readonly own: Iterable<Rec<B>> } | null {
+    return this.base === null ? null : { base: this.base, own: this.byId.values() };
+  }
+
   /** Set union by id: the join of two logs. */
   merge(other: PenLog<B>): PenLog<B> {
     return this.appendAll(other.records());

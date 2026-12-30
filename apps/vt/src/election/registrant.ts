@@ -312,7 +312,7 @@ const everDevices = grown(
  * Every vote a door checks asks this, so it is read from an index that takes in each association once.
  */
 export const everDeviceOf = (log: PenLog, registrant: string, author: string): boolean =>
-  everDevices(log).get(registrant)?.has(author) ?? false;
+  everDevices(log).some((of) => of.get(registrant)?.has(author) ?? false);
 
 /**
  * Upstream's device retirement: a re-association retired this device key, superseding an

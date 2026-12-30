@@ -85,6 +85,7 @@ export class CeremonyIndex {
   /** Association and re-association requests by id. */
   private readonly requestById = new Map<string, Rec>();
   private readonly ceremonyById = new Map<string, Rec<CeremonyRequestBody>>();
+  private readonly ceremonyOf = new Map<string, Oldest<Rec<CeremonyRequestBody>>>();
   /** Each registration request's latest decision. */
   readonly decided = new Map<string, Rec<CeremonyDecisionBody>>();
   /** Each association request's latest step. */
@@ -176,6 +177,9 @@ export class CeremonyIndex {
         if (isCeremonyRequest(r)) {
           this.requests.push(r);
           this.ceremonyById.set(r.id, r);
+          const of = this.ceremonyOf.get(r.body.registrant) ?? new Oldest();
+          this.ceremonyOf.set(r.body.registrant, of);
+          of.push(r);
           this.selfKeyed(r);
         }
     }
@@ -255,9 +259,10 @@ export class CeremonyIndex {
 
   /** The authority's request a registrant id names, the oldest if more than one does. */
   requestOf(authority: string, registrant: string): Rec<CeremonyRequestBody> | undefined {
-    return this.requests
-      .all()
-      .find((r) => r.body.registrant === registrant && this.ofAuthority(r, authority));
+    return this.ceremonyOf
+      .get(registrant)
+      ?.all()
+      .find((r) => this.ofAuthority(r, authority));
   }
 
   /** The registration request an id names, if it is one of the authority's. */
