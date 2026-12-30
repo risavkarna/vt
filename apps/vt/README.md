@@ -17,7 +17,8 @@ packages it runs on (`@cosys/meta`, `@cosys/crypto`, `@cosys/cbor`, and `@cosys/
 
 - `npm run typecheck && npm test` from the repository root: typecheck and every test, including the
   laws, the ratchet and the differential runner against upstream's recorded answers, and
-  `npm run vt:lean` for the Lean proofs. Run all three before every push.
+  `npm run vt:lean` for the Lean proofs, `npm run vt:spock` for the behaviour models. Run all four
+  before every push.
 - `npm run relay -w vt -- --key-file <path>` starts vt's loopback relay; put the
   `RELAY_MULTIADDR=` line it prints in a 0600 `relay.env`.
 - `npm run vt -w vt -- <role> start --state <run>/<party>/<label> --relay <relay.env> --party <party>`
@@ -37,6 +38,7 @@ Start with `docs/adr/0000-what-vt-is.md`, then `docs/adr/0009-bisimulation.md` a
 | `spec/laws.md` | The law catalogue A to H and T1 to T9 |
 | `spec/time-based-vote.md` | The vote: private drafts, a witnessed close, cast together |
 | `spec/lean/VoteTime.lean` | Lean model of the time laws, proved; `npm run vt:lean` checks it |
+| `spec/spock/` | Models of how records travel, what counts and how a result is sealed; `npm run vt:spock` checks them and replays the code against them |
 | `docs/handoff.md` | The brief for the session that starts the build |
 | `docs/baseline.md` | Upstream's baseline and what vt carries so far (plan 0.1) |
 | `src/concepts.ts`, `src/schema/upstream-tables.ts` | vt's concepts in three registries, and each of upstream's 80 tables mapped to them or explained (plan 1.1, ADR-0001) |

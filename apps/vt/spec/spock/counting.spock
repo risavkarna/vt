@@ -1,0 +1,179 @@
+// Which vote blocks count, and what an officers' seal does to the answer.
+//
+// One machine receives blocks' witness stamps in any order. A block counts when a quorum of the
+// declared witnesses stamped it before the close and no voter of it is in a block that counts before
+// it, by witnessed time and then id (`src/election/countable.ts`: `judgeBlocks`). Once a list is
+// sealed the count is over that list (`soundIn`; laws E3, E4, E7). The officer who counted it held
+// other stamps than this machine, so the list may name a block this machine cannot count yet.
+type Witness;
+
+type Voter = 1..=4;
+
+const BLOCKS: Int;
+
+type Block = 1..=BLOCKS;
+
+type Time = 1..=3;
+
+const NEED: Int;
+// A stamp at this time or later is after the close.
+const CLOSE: Int;
+// Whether a count follows the sealed list once there is one.
+const SEALS: Bool;
+
+// Blocks 1 and 2 share voter 2. Block 3 shares nobody's.
+fn voters(b: Block) -> Set<Voter> {
+    if b == 1 { {1, 2} } else { if b == 2 { {2, 3} } else { {4} } }
+}
+
+struct Stamp {
+    by: Witness,
+    of: Block,
+    at: Time,
+}
+
+// The need-th earliest stamp of distinct witnesses, or 0 while there are too few.
+fn witnessed(held: Set<Stamp>, b: Block) -> Int {
+    let ok = {t for t in 1..=3 if {s.by for s in held if s.of == b && s.at <= t}.len() >= NEED};
+    if ok == {} { 0 } else { ok.min() }
+}
+
+fn timely(held: Set<Stamp>, b: Block) -> Bool {
+    witnessed(held, b) > 0 && witnessed(held, b) < CLOSE
+}
+
+fn before(held: Set<Stamp>, a: Block, b: Block) -> Bool {
+    witnessed(held, a) < witnessed(held, b) || (witnessed(held, a) == witnessed(held, b) && a < b)
+}
+
+// Only blocks 1 and 2 share a voter, so one look back decides.
+fn open_count(held: Set<Stamp>) -> Set<Block> {
+    {
+        b for b: Block if timely(held, b)
+        && !(
+            exists a: Block {
+                a != b && timely(held, a) && before(held, a, b) && voters(a) & voters(b) != {}
+            }
+        )
+    }
+}
+
+// Under a sealed list, its blocks that are seen witnessed in time, and no others.
+fn count(held: Set<Stamp>, sealed: Option<Set<Block>>) -> Set<Block> {
+    match sealed {
+        None => open_count(held),
+        Some(list) => ({b for b in list if timely(held, b)}),
+    }
+}
+
+struct State {
+    // When each witness stamps each block, fixed at the start and unknown to the machine.
+    clock: Map<(Witness, Block), Time>,
+    held: Set<Stamp>,
+    sealed: Option<Set<Block>>,
+    counted: Set<Block>,
+}
+
+impl State {
+    action init() -> State {
+        let clock = one_of(maps({(w, b) for w: Witness, b: Block}, 1..=3));
+        State { clock: clock, held: {}, sealed: None, counted: {} }
+    }
+
+    action receive(self, w: Witness, b: Block) -> State {
+        self.seeing(self.held | {Stamp { by: w, of: b, at: self.clock[(w, b)] }}, self.sealed)
+    }
+
+    // A quorum of officers signed what an officer counted, from whatever stamps had reached it.
+    action seal(self) -> State {
+        require SEALS;
+        require self.sealed == None;
+        let seen = one_of(self.stamps().subsets());
+        self.seeing(self.held, Some(open_count(seen)))
+    }
+
+    action next(self) -> State {
+        any {
+            any w: Witness,
+            b: Block {
+                self.receive(w, b)
+            },
+            self.seal(),
+        }
+    }
+
+    fn stamps(self) -> Set<Stamp> {
+        {Stamp { by: w, of: b, at: self.clock[(w, b)] } for w: Witness, b: Block}
+    }
+
+    // What this machine counts with these stamps, under the sealed list or without one.
+    fn seeing(self, held: Set<Stamp>, sealed: Option<Set<Block>>) -> State {
+        Self {
+            ..self,
+            held: held,
+            sealed: sealed,
+            counted: count(held, sealed),
+        }
+    }
+
+    // Law E3: each voter is in at most one block that counts.
+    fn once(self) -> Bool {
+        all a in self.counted,
+        b in self.counted {
+            a == b || voters(a) & voters(b) == {}
+        }
+    }
+
+    // Law E4: a block that counts has a quorum of stamps from before the close.
+    fn witnessed_in_time(self) -> Bool {
+        all b in self.counted {
+            {s.by for s in self.held if s.of == b && s.at < CLOSE}.len() >= NEED
+        }
+    }
+
+    // Law E7: under a seal the count only grows, and only towards the list.
+    fn sealed_grows(self, next: State) -> Bool {
+        self.sealed == None || self.counted <= next.counted
+    }
+
+    // With every stamp in, the count is the sealed list itself.
+    fn ends_at_list(self) -> Bool {
+        match self.sealed {
+            None => true,
+            Some(list) => self.counted <= list
+            && (self.held != self.stamps() || self.counted == list),
+        }
+    }
+
+    // Before a seal the count may move, which is why officers sign one.
+    fn count_only_grows(self, next: State) -> Bool {
+        self.counted <= next.counted
+    }
+}
+
+model two_of_three {
+    type Witness = {w1, w2, w3};
+    const BLOCKS = 2;
+    const NEED = 2;
+    const CLOSE = 3;
+    const SEALS = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::once,
+        State::witnessed_in_time,
+        State::ends_at_list,
+    ];
+    step_properties = [State::sealed_grows];
+    symmetry = [Witness];
+    deadlock = false;
+}
+
+// A later stamp can bring another block forward and put out one that counted.
+model open_count_moves {
+    ..two_of_three;
+    const BLOCKS = 3;
+    const SEALS = false;
+    step_properties = [State::count_only_grows];
+    expect = step_property(State::count_only_grows);
+}

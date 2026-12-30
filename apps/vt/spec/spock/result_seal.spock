@@ -1,0 +1,163 @@
+// The officers' result seal: which list a peer takes as sealed, as signatures travel.
+//
+// An officer signs the list its own peer counts. It signs nothing over a list its peer already holds
+// a quorum for (`src/verbs/results.ts`: `publish`). A peer takes a list as sealed when a quorum of
+// officers signed it and no other list has a quorum (`src/election/countable.ts`: `sealedList`).
+// What an officer counts is left open, any list at any time: `counting.spock` says how it moves.
+type Peer;
+
+type List;
+
+const OFFICERS: Set<Peer>;
+const NEED: Int;
+// Whether an officer may sign another list after its first, while none is sealed at its peer.
+const SIGNS_AGAIN: Bool;
+
+fn quorums(held: Set<(Peer, List)>) -> Set<List> {
+    {l for l: List if {o for (o, k) in held if k == l}.len() >= NEED}
+}
+
+// The one list with a quorum, or none.
+fn sealed_in(held: Set<(Peer, List)>) -> Option<List> {
+    let q = quorums(held);
+    if q.len() == 1 {
+        Some(
+            choose l in q {
+                true
+            }
+        )
+    } else {
+        None
+    }
+}
+
+struct State {
+    // held[p]: the signatures peer p holds, as (officer, list).
+    held: Map<Peer, Set<(Peer, List)>>,
+    // sealed[p]: the list p takes as sealed.
+    sealed: Map<Peer, Option<List>>,
+}
+
+impl State {
+    action init() -> State {
+        State { held: {p -> {} for p: Peer}, sealed: {p -> None for p: Peer} }
+    }
+
+    fn with(self, p: Peer, s: (Peer, List)) -> State {
+        let now = self.held[p] | {s};
+        Self { held: self.held.update(p, now), sealed: self.sealed.update(p, sealed_in(now)) }
+    }
+
+    action sign(self, o: Peer, l: List) -> State {
+        require o in OFFICERS;
+        require quorums(self.held[o]) == {};
+        require !((o, l) in self.held[o]);
+        require SIGNS_AGAIN
+        || !(
+            exists k: List {
+                (o, k) in self.held[o]
+            }
+        );
+        self.with(o, (o, l))
+    }
+
+    // One signature travels from a peer that holds it to another.
+    action pass(self, a: Peer, b: Peer) -> State {
+        require a != b;
+        let s = one_of(self.held[a] - self.held[b]);
+        self.with(b, s)
+    }
+
+    action next(self) -> State {
+        any {
+            any o: Peer,
+            l: List {
+                self.sign(o, l)
+            },
+            any a: Peer,
+            b: Peer {
+                self.pass(a, b)
+            },
+        }
+    }
+
+    // No two peers take different lists as sealed.
+    fn agree(self) -> Bool {
+        all a: Peer,
+        b: Peer {
+            self.sealed[a] == None || self.sealed[b] == None || self.sealed[a] == self.sealed[b]
+        }
+    }
+
+    // A quorum of signatures for two lists nowhere arises.
+    fn one_quorum(self) -> Bool {
+        all p: Peer {
+            quorums(self.held[p]).len() <= 1
+        }
+    }
+
+    // Law E6: once sealed at a peer, sealed there for good, and as the same list.
+    fn stays_sealed(self, next: State) -> Bool {
+        all p: Peer {
+            self.sealed[p] == None || next.sealed[p] == self.sealed[p]
+        }
+    }
+
+    fn some_seal_possible() -> Temporal {
+        always(
+            possibly(
+                fn(s: State) {
+                    exists p: Peer {
+                        s.sealed[p] != None
+                    }
+                }
+            )
+        )
+    }
+}
+
+// Three officers, two needed, and a peer that only reads. Each officer signs one list.
+model one_list_each {
+    type Peer = {o1, o2, o3, reader};
+    type List = {la, lb};
+    const OFFICERS = {o1, o2, o3};
+    const NEED = 2;
+    const SIGNS_AGAIN = false;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::agree,
+        State::one_quorum,
+    ];
+    step_properties = [State::stays_sealed];
+    symmetry = [List];
+    deadlock = false;
+}
+
+// An officer that may sign a second list.
+model signs_again {
+    ..one_list_each;
+    const SIGNS_AGAIN = true;
+    expect = step_property(State::stays_sealed);
+    invariants = [];
+}
+
+// What `scripts/spock-check.mjs` replays the real signatures and seals against.
+model signs_again_steps {
+    ..signs_again;
+    step_properties = [];
+    symmetry = [];
+    expect = ok;
+}
+
+// With one list each and three candidate lists, the officers can be left with no quorum.
+model one_list_can_stall {
+    ..one_list_each;
+    type Peer = {o1, o2, o3};
+    type List = {la, lb, lc};
+    invariants = [];
+    step_properties = [];
+    symmetry = [];
+    properties = [State::some_seal_possible];
+    expect = property(State::some_seal_possible);
+}

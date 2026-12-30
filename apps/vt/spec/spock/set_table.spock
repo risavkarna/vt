@@ -1,0 +1,211 @@
+// vt's log as a set table. `numbered_log.spock` checks that one numbered log refines it.
+//
+// A record names its parents by id. A machine is handed records in any order, more than once, and
+// from any other machine. A record whose parents are not held yet waits, and joins the log when they
+// arrive (`src/door.ts`: `check`, `recheck`). The model takes validation as passed: a refused record
+// is in no log and changes no state here.
+//
+// Five records, in one of two partial orders:
+// - the diamond: 2 and 3 name 1, 4 names 2 and 3, and 5 stands alone;
+// - vt's own: 1 is an election, 2 a vote block of it, 3 and 4 two voters' consents to the block, and
+//   5 another election. The replay of the real door uses this one.
+type Machine;
+
+type Row = 1..=5;
+
+// Whether a record waits for its parents. vt's door does; the bug model drops the wait.
+const WAITS: Bool;
+const DIAMOND: Bool;
+
+fn parents(r: Row) -> Set<Row> {
+    if r == 1 || r == 5 {
+        {}
+    } else {
+        if r == 2 { {1} } else { if DIAMOND { if r == 3 { {1} } else { {2, 3} } } else { {2} } }
+    }
+}
+
+fn closed(s: Set<Row>) -> Bool {
+    all r in s {
+        parents(r) <= s
+    }
+}
+
+// What a set of arrivals admits: every record all of whose ancestors have arrived too.
+fn admits(arrived: Set<Row>) -> Set<Row> {
+    {
+        r for r in arrived if parents(r) <= arrived
+        && all p in parents(r) {
+            parents(p) <= arrived
+        }
+    }
+}
+
+// One pass of the door over what waits, repeated until none moves. The order is three deep.
+fn pass(held: Set<Row>, waiting: Set<Row>) -> Set<Row> {
+    held | {r for r in waiting if parents(r) <= held}
+}
+
+fn settle(held: Set<Row>, waiting: Set<Row>) -> Set<Row> {
+    pass(pass(pass(held, waiting), waiting), waiting)
+}
+
+struct State {
+    // Records written so far, by anyone. A writer holds the parents it names.
+    written: Set<Row>,
+    held: Map<Machine, Set<Row>>,
+    waiting: Map<Machine, Set<Row>>,
+}
+
+impl State {
+    action init() -> State {
+        State { written: {}, held: {m -> {} for m: Machine}, waiting: {m -> {} for m: Machine}, }
+    }
+
+    action write(self, m: Machine, r: Row) -> State {
+        require !(r in self.written);
+        require parents(r) <= self.held[m];
+        Self {
+            ..self,
+            written: self.written | {r},
+            held: self.held.update(m, self.held[m] | {r}),
+        }
+    }
+
+    // Any written record reaches any machine, again as often as the network likes.
+    action deliver(self, m: Machine, r: Row) -> State {
+        require r in self.written;
+        let had = self.held[m];
+        let queue = self.waiting[m] | {r};
+        let now = if WAITS { settle(had, queue) } else { had | {r} };
+        Self {
+            ..self,
+            held: self.held.update(m, now),
+            waiting: self.waiting.update(m, queue - now),
+        }
+    }
+
+    action next(self) -> State {
+        any m: Machine, r: Row { self.write(m, r), self.deliver(m, r) }
+    }
+
+    // Each machine's log holds the parents of all it holds: it is a consistent cut.
+    fn cuts(self) -> Bool {
+        all m: Machine {
+            closed(self.held[m])
+        }
+    }
+
+    // The log is a function of the set that arrived, so the order of arrival leaves no mark.
+    fn order_free(self) -> Bool {
+        all m: Machine {
+            self.held[m] == admits(self.held[m] | self.waiting[m])
+        }
+    }
+
+    fn only_written(self) -> Bool {
+        all m: Machine {
+            self.held[m] <= self.written
+        }
+    }
+
+    // Law A4: a step keeps every record.
+    fn grows(self, next: State) -> Bool {
+        self.written <= next.written
+        && all m: Machine {
+            self.held[m] <= next.held[m]
+        }
+    }
+
+    fn full(self) -> Bool {
+        all m: Machine {
+            self.held[m] == 1..=5
+        }
+    }
+
+    // What is written reaches every machine's log.
+    fn converges() -> Temporal {
+        all m: Machine,
+        r: Row {
+            leads_to(fn(s: State) { r in s.written }, fn(s: State) { r in s.held[m] })
+        }
+    }
+
+    // Two machines that hold different sets, neither containing the other.
+    fn comparable(self) -> Bool {
+        all a: Machine,
+        b: Machine {
+            self.held[a] <= self.held[b] || self.held[b] <= self.held[a]
+        }
+    }
+}
+
+spec table {
+    init = State::init;
+    next = State::next;
+}
+
+model two_machines {
+    type Machine = {a, b};
+    const DIAMOND = true;
+    const WAITS = true;
+    spec = table;
+    invariants = [
+        State::cuts,
+        State::order_free,
+        State::only_written,
+    ];
+    step_properties = [State::grows];
+    symmetry = [Machine];
+    deadlock = false;
+}
+
+model three_machines {
+    ..two_machines;
+    type Machine = {a, b, c};
+}
+
+// vt's own records; `scripts/spock-check.mjs` replays the real door against this model.
+model vt_records {
+    ..two_machines;
+    const DIAMOND = false;
+    symmetry = [];
+}
+
+// Without the wait a machine's log is no longer a cut.
+model no_wait {
+    ..two_machines;
+    const WAITS = false;
+    expect = invariant(State::cuts);
+}
+
+// Machines may hold different cuts with neither ahead: the cuts are a lattice, not a line.
+model cuts_not_in_line {
+    ..two_machines;
+    invariants = [State::comparable];
+    expect = invariant(State::comparable);
+}
+
+// Fair delivery: a record that can still be delivered is, to each machine.
+model fair_delivery {
+    type Machine = {a, b};
+    const DIAMOND = true;
+    const WAITS = true;
+    init = State::init;
+    next = State::next;
+    properties = [State::converges];
+    fairness = [
+        all m: Machine,
+        r: Row {
+            weakly_fair(fn(s: State) { s.deliver(m, r) })
+        },
+    ];
+    deadlock = false;
+}
+
+// Without that assumption safety still holds, and arrival is no longer promised.
+model unfair_delivery {
+    ..fair_delivery;
+    fairness = [];
+    expect = property(State::converges);
+}

@@ -20,6 +20,21 @@ proving each step") and the specs-as-laws method.
 4. **The ratchet.** `spec/laws.md` lists what does not hold yet. A task closes when its laws pass, and
    the list only shrinks. A test is never skipped or weakened to make a law pass.
 
+## Amendment, 2026-12-30: behaviour models in Spock
+
+*Context.* The Lean models prove laws of folds. How records travel, in which order, and what fair
+delivery adds were tested and not modelled.
+
+*Decision.* `spec/spock/` holds small models of behaviours, checked over every state by Spock.
+`npm run vt:spock` runs them, with models meant to fail among them, and replays recorded runs of the
+code. Spock is a tool on the machine, as Lean is, pinned by `spec/spock/spock-version`; vt does not
+depend on it.
+
+*Alternatives.* TLA+ with TLC gave the same answers on the models compared on this date, and has no
+static types; replaying a recorded run there takes a trace specification of its own. Spock 0.21.0's
+export to TLA+ drops the next-state side of a step property that reads the state through a function,
+so an exported file is no evidence until that is corrected.
+
 ## Laws
 
 All of them; this ADR is how each is kept.

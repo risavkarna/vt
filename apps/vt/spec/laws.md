@@ -216,6 +216,18 @@ polls-closed seal characterised as the need-th earliest declared stamp, unique w
 never witnessed by undeclared stamps alone. Model proofs move no law off the list above: H5 left it
 on its code test the same day.
 
+Checked on behaviour models, 2026-12-30, in `spec/spock/` (Spock, a model checker with TLA+'s
+semantics; every state of a small model, where Lean proves for all sizes). `set_table.spock` states
+the log as a set table: under every order of arrival, with repeats, each machine's log holds the
+parents of what it holds and is a function of the set that arrived (A4, C5), and it converges when
+delivery is weakly fair (C6). `numbered_log.spock` checks that one numbered log refines it.
+`counting.spock` covers E3, E4 and E7: a voter counts once, and under a sealed list the count only
+grows towards that list. `result_seal.spock` covers E5 and E6 as signatures travel. When each officer
+signs one list, peers agree and a seal stays, but three different first lists leave no quorum. When
+an officer may sign again while none is sealed at its peer, two lists can each reach a quorum, which
+is the conflict `sealedList` reports. `npm run vt:spock` checks the models and replays seeded runs of
+the door, the count and the seal against them. These too move no law off the list.
+
 E2, T4, F3 and B3 are kept on the election core in `src/election/`, by seeded tests in
 `test/election/election.test.ts` (from PR #718, 2026-12-11): a sealed roll does not change, the live
 draft is the latest unstruck one on every device, every vote block holds as many votes as voters,

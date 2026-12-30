@@ -11,6 +11,7 @@
     "script": "tsx src/script/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lean": "node scripts/lean-check.mjs",
+    "spock": "node scripts/spock-check.mjs",
     "views-addon": "node scripts/build-views-addon.mjs",
     "parquet-addon": "node scripts/build-parquet-addon.mjs",
     "flight-addon": "node scripts/build-flight-addon.mjs",

@@ -1,0 +1,77 @@
+// The set table's records in one numbered log, which each machine reads from the start: it refines
+// the set table (`set_table.spock`), so what is proved safe of the table holds of the log.
+type Machine;
+
+use spock::set_table as table {
+    type Machine = Machine;
+    const DIAMOND = true;
+    const WAITS = true;
+}
+
+struct Log {
+    log: Seq<table::Row>,
+    read: Map<Machine, Int>,
+}
+
+fn prefix(log: Seq<table::Row>, n: Int) -> Set<table::Row> {
+    {log[i] for i in 0..log.len() if i < n}
+}
+
+impl Log {
+    action init() -> Log {
+        Log { log: [], read: {m -> 0 for m: Machine} }
+    }
+
+    // The writer has read the log to its end, so an append is one agreed position.
+    action extend(self, m: Machine, r: table::Row) -> Log {
+        require !(r in prefix(self.log, self.log.len()));
+        require self.read[m] == self.log.len();
+        require table::parents(r) <= prefix(self.log, self.log.len());
+        Self { log: self.log.push(r), read: self.read.update(m, self.log.len() + 1) }
+    }
+
+    action advance(self, m: Machine) -> Log {
+        require self.read[m] < self.log.len();
+        Self {
+            ..self,
+            read: self.read.update(m, self.read[m] + 1),
+        }
+    }
+
+    action next(self) -> Log {
+        any {
+            any m: Machine,
+            r: table::Row {
+                self.extend(m, r)
+            },
+            any m: Machine {
+                self.advance(m)
+            },
+        }
+    }
+
+    // Forget the positions and a set table is left.
+    fn as_table(self) -> table::State {
+        table::State {
+            written: prefix(self.log, self.log.len()),
+            held: {m -> prefix(self.log, self.read[m]) for m: Machine},
+            waiting: {m -> {} for m: Machine},
+        }
+    }
+
+    // In a log one machine is always ahead of the other: what the set table does not promise.
+    fn in_line(self) -> Bool {
+        let s = self.as_table();
+        s.comparable()
+    }
+}
+
+model log_refines_table {
+    type Machine = {a, b};
+    init = Log::init;
+    next = Log::next;
+    invariants = [Log::in_line];
+    refines = [table::table via Log::as_table];
+    symmetry = [Machine];
+    deadlock = false;
+}
