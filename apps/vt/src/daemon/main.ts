@@ -62,6 +62,7 @@ import { Cadre } from '../cadre';
 import { VOTE_BLOCK, VOTE_BLOCK_VOTER, key, sharedRegistry } from '../concepts';
 import { PoolWire } from '../pool-wire';
 import { CONCEPTS_FOR, arrivalDoor, type ArrivalDoor } from './arrival';
+import { OfficerTree } from '../officer-tree';
 import { Replicator } from '../replication';
 import { blockIndexOf, held } from '../verbs/officer';
 import { Counting } from './counting';
@@ -109,17 +110,19 @@ function lock(dir: string): string | null {
   }
 }
 
-function peerKey(dir: string): string {
+/** The peer's own key: its public half is its courier address. */
+function peerKey(dir: string): { readonly id: string; readonly secret: Uint8Array } {
   const path = join(dir, 'node', 'peer-key.json');
   mkdirSync(join(dir, 'node'), { recursive: true, mode: 0o700 });
   try {
     const held = JSON.parse(readFileSync(path, 'utf8')) as { secret: string };
-    return bytesToHex(signingPublicKey(hexToBytes(held.secret)));
+    const secret = hexToBytes(held.secret);
+    return { id: bytesToHex(signingPublicKey(secret)), secret };
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('peer-key');
     const secret = generateSigningKey();
     write(path, `${JSON.stringify({ secret: bytesToHex(secret) })}\n`);
-    return bytesToHex(signingPublicKey(secret));
+    return { id: bytesToHex(signingPublicKey(secret)), secret };
   }
 }
 
@@ -137,8 +140,9 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   if (locked) return fail(locked);
   const unlock = (): void => unlinkSync(join(peerDir, LOCK_FILE));
   let peerId: string;
+  let peerSecret: Uint8Array;
   try {
-    peerId = peerKey(peerDir);
+    ({ id: peerId, secret: peerSecret } = peerKey(peerDir));
   } catch {
     unlock();
     return fail('peer-key');
@@ -228,10 +232,15 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
     cadre,
     sharedRegistry,
     watching.drain,
+    role === 'officer'
+      ? new OfficerTree(join(peerDir, 'cadre', 'tree'), peerId, peerSecret, (p) =>
+          cadre.through(p),
+        )
+      : undefined,
   );
   // A party the cadre just sent the whole shared log to as a join has it already: the replicator
   // need not hand it the same records again.
-  cadre.onSynced = (party, ids) => replicator.handedTo(party, ids);
+  cadre.onSynced = (party, ids) => replicator.synced(party, ids);
   // What the join door could not check goes on to the arrival door, as a pushed copy once did.
   cadre.onUnstored = (records) => door.arriveMany(records);
   const counting = new Counting(
@@ -248,8 +257,9 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
   const isVote = (r: Rec): boolean =>
     r.concept === key(VOTE_BLOCK) || r.concept === key(VOTE_BLOCK_VOTER);
   /** One record's way in: the pool, then the cadre, then the door. True when it reached the door. */
-  const enter = async (r: Rec): Promise<boolean> => {
+  const enter = async (r: Rec, from?: string): Promise<boolean> => {
     if (await pool.take(r)) return false;
+    if (replicator.take(r, from)) return false;
     if (await cadre.take(r)) return false;
     await door(r);
     if (isVote(r)) witnessSoon();
@@ -292,7 +302,7 @@ export async function runDaemon(opts: StartOptions, deps: DaemonDeps): Promise<D
       }
       return;
     }
-    if (await enter(r)) await settleReplication(from, [r]);
+    if (await enter(r, from)) await settleReplication(from, [r]);
   };
   /** A boot that fails after the store is open closes it and gives the lock back. */
   const release = (): void => {

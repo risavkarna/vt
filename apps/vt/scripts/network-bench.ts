@@ -37,12 +37,15 @@ import { parseArgs } from 'node:util';
 
 import { bytesToHex } from '@cosys/crypto';
 
+import { openCosysStorage } from '../src/boxes/stacks';
 import { runCli, type Caller } from '../src/cli/cli';
-import type { Role } from '../src/ctl/protocol';
+import { sharedRegistry } from '../src/concepts';
+import { STORE_FILE, type Role } from '../src/ctl/protocol';
 import { handle } from '../src/daemon/peer';
 import { runDaemon, type Daemon } from '../src/daemon/main';
 import { POOL_MIN } from '../src/election/count';
 import { userIdOf } from '../src/governance/found';
+import { digestOf } from '../src/governance/join-code';
 import { Vault } from '../src/vault';
 
 const { values } = parseArgs({
@@ -77,6 +80,8 @@ const { values } = parseArgs({
      * different numbers of officers can bring voters online at one rate.
      */
     'every-ms': { type: 'string', default: '0' },
+    /** Milliseconds the relay holds each record and each answer to a send, as a network would. */
+    'delay-ms': { type: 'string', default: '0' },
     /** How many of the registered voters vote (0: all). */
     votes: { type: 'string', default: '0' },
     /** A voter's `--pool-quiet-ms`: how long a topic is quiet before its pool closes. */
@@ -191,7 +196,7 @@ const officerRss = (): number =>
 
 const relayEnv = join(root, 'relay.env');
 async function startRelay(): Promise<void> {
-  const relay = launch('relay', ['src/relay/main.ts', '--key-file', join(root, 'relay.key')]);
+  const relay = launch('relay', ['src/relay/main.ts', '--key-file', join(root, 'relay.key'), '--delay-ms', String(values['delay-ms'])]);
   await until(() => relay.out.includes('RELAY_READY'), 60_000, 'the relay');
   const line = relay.out.split('\n').find((l) => l.startsWith('RELAY_MULTIADDR='));
   writeFileSync(relayEnv, `${String(line)}\n`, { mode: 0o600 });
@@ -595,6 +600,33 @@ async function vote(
   console.log(`vote: the voters' shared thread was busy ${(busy * 100).toFixed(0)}% of the time`);
 }
 
+/** Whether every officer ends holding the same shared records, waiting a little for the last ones. */
+async function agree(officers: readonly string[]): Promise<void> {
+  const shared = sharedRegistry();
+  const end = Date.now() + 30_000;
+  for (;;) {
+    const held = await Promise.all(
+      officers.map(async (label) => {
+        const s = openCosysStorage(join(dirOf(label), STORE_FILE));
+        try {
+          return (await s.box.log()).filter((r) => shared.admits(r));
+        } finally {
+          s.close();
+        }
+      }),
+    );
+    const same = new Set(held.map(digestOf)).size === 1;
+    if (!same && Date.now() < end) {
+      await sleep(1000);
+      continue;
+    }
+    console.log(
+      `officers: ${same ? 'each holds the same' : 'NOT the same records:'} ${[...new Set(held.map((h) => h.length))].join(', ')} shared records`,
+    );
+    return;
+  }
+}
+
 async function main(): Promise<void> {
   mkdirSync(join(root, 'snaps'), { recursive: true });
   await startRelay();
@@ -799,6 +831,7 @@ async function main(): Promise<void> {
   console.log(
     ' voters   elapsed s   ms a voter (last window)   officer rss MB   total rss MB   MB a voter',
   );
+  const joinCpu = cpuNow();
   // One voter joins through its officer and is registered by it, end to end.
   const admitted = new Map<string, number>();
   /** Each officer's registered voters, for the vote. */
@@ -938,9 +971,14 @@ async function main(): Promise<void> {
   console.log(
     `stopped: ${stop ?? `reached --max ${String(MAX)}`}; ${String(joined)} voters joined and registered`,
   );
+  const used = cpuNow();
+  console.log(
+    `joining: processor ms a voter: ${[...used].map(([k, v]) => `${k} ${((1000 * (v - (joinCpu.get(k) ?? 0))) / Math.max(1, joined)).toFixed(1)}`).join(', ')}`,
+  );
   if (VOTE && (stop === null || closed)) await vote(byOfficer, created + leadMs, n, e);
   const settle = Number(values['settle-ms']);
   if (settle > 0) await new Promise((r) => setTimeout(r, settle));
+  if (officers.length > 1) await agree(officers);
   await stopAll();
 }
 

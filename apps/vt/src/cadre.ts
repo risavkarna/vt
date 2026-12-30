@@ -314,6 +314,11 @@ export class Cadre {
     return [...this.made().order].sort();
   }
 
+  /** Whether this peer was admitted to a network through a party. */
+  through(party: string): boolean {
+    return [...this.read().joined.values()].some((ps) => ps.includes(party));
+  }
+
   /** How many parties this peer replicates with, and the `i`th in the order first seen. */
   partyCount(): number {
     return this.made().order.length;

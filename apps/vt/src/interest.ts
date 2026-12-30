@@ -340,6 +340,15 @@ export class Interests {
     return o === null || o.some((x) => e.names.has(x) || e.ancestry.has(x));
   }
 
+  /** The users the records hold as officers. */
+  officerUsers(): Iterable<string> {
+    return this.officers;
+  }
+
+  isOfficer(user: string): boolean {
+    return this.officers.has(user);
+  }
+
   /** The users that are officers or workers: every push checks them. */
   wide(): Iterable<string> {
     return [...this.officers, ...this.workers];
