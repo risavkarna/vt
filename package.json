@@ -11,7 +11,8 @@
   "scripts": {
     "test": "npm run test -w vt",
     "typecheck": "tsc --noEmit -p apps/vt/tsconfig.json",
-    "vt:lean": "npm run lean -w vt"
+    "vt:lean": "npm run lean -w vt",
+    "vt:spock": "npm run spock -w vt"
   },
   "devDependencies": {
     "typescript": "6.0.3",
