@@ -32,8 +32,15 @@ depend on it.
 
 *Alternatives.* TLA+ with TLC gave the same answers on the models compared on this date, and has no
 static types; replaying a recorded run there takes a trace specification of its own. Spock 0.21.0's
-export to TLA+ drops the next-state side of a step property that reads the state through a function,
-so an exported file is no evidence until that is corrected.
+export to TLA+ drops the next-state side of a step property that reads the state through a function
+([leostera/spock#112](https://github.com/leostera/spock/issues/112)), so an exported file is no
+evidence until those lines are read and corrected by hand.
+
+*Where it stands.* `spec/verification.md` lists the theorems and models with what each assumes.
+Decision 1 is met in part: the Lean models cover the vote's versions, the quorum, the seals, the count,
+the tally and private drafts, and the other state machines have none yet (plan P.2). The catalogue
+called some laws proved whose proof is in the papers or still to be written; its *Kept by* column now
+says which.
 
 ## Laws
 
